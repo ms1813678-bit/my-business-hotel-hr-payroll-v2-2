@@ -3,7 +3,7 @@
 The template audit (`scripts/i18n_audit.py`) reads what a page says. This gate reads what the code raises and labels, so a
 refusal cannot reach the owner as a bare code, and a stored action or conflict code cannot reach a screen untranslated.
 
-Six groups, each with its own failure rule:
+Nine groups, each with its own failure rule:
 
 1. `refusal_codes`      every refusal code the backend raises needs an owner sentence, or an entry in
                         `app.refusal_messages.GENERIC_ON_PURPOSE` saying why it can never reach the owner.
@@ -12,13 +12,23 @@ Six groups, each with its own failure rule:
                         a non-Arabic one is replaced by the handler's own sentence, so it is not user-facing.
 4. `reason_sentences`   every sentence `app.ai_error_display._REASONS` maps to must have English and Chinese.
 5. `action_labels`      every audit action code the backend writes needs a label, and every label needs English and
-                        Chinese.
+                        Chinese. `unlabelled_actions` names the codes that have no label at all.
 6. `sync_conflicts`     the five sync conflict reasons need a label and English and Chinese.
+7. `audit_reasons`      a reason code written into an AuditLog row needs a label in REASON_LABELS_AR for its action,
+                        and that label needs English and Chinese.
+8. `owner_sentences`    every sentence in `OWNER_MESSAGES` reaches a screen as a variable, so it needs English and
+                        Chinese in the catalog.
+9. `label_maps`         every Arabic value in a label map needs English and Chinese in the catalog. A dict of labels
+                        raises no refusal and its values are not codes, so nothing else in this gate sees it:
+                        `TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English and
+                        Chinese screens (Main, 10 Dec 2026). The map is found by shape, not by name: any dict whose
+                        values are at least 80% Arabic needs an entry for each of them, whatever it is called. A map
+                        that never prints its Arabic is listed in `NOT_PRINTED` with a reason, and an exclusion whose
+                        map no longer exists fails the gate, so the list cannot quietly outlive its reason.
 
 Read-only: parses the source and prints what it found.
 """
 import ast
-import io
 import re
 import sys
 from pathlib import Path
@@ -107,15 +117,101 @@ def codes_from_constraint(source):
     return re.findall(r"'([a-z_]+)'", match.group(1))
 
 
+def audit_reason_pairs(app_dir=None):
+    """(action, reason) pairs written as constants into an AuditLog row, which is how three codes reached the screen raw."""
+    pairs = {}
+    for path in app_files(app_dir):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+            if name != "AuditLog":
+                continue
+            keywords = {kw.arg: kw.value for kw in node.keywords}
+            action, reason = keywords.get("action"), keywords.get("reason")
+            if (isinstance(action, ast.Constant) and isinstance(action.value, str)
+                    and isinstance(reason, ast.Constant) and isinstance(reason.value, str)):
+                pairs.setdefault((action.value, reason.value), set()).add(f"{path.name}:{node.lineno}")
+    return pairs
+
+
 def sync_conflict_codes():
     """The reason codes a sync conflict row may hold: the check constraint in app/models.py is the one place that lists
     them, so the gate reads it instead of keeping a second copy that can drift."""
     return codes_from_constraint((ROOT / "app" / "models.py").read_text(encoding="utf-8"))
 
 
+LABEL_MAP_NAME = re.compile(r"^[A-Z_]*_LABELS_AR$")
+
+# Maps that hold Arabic and never print it. Each needs a reason a reader can check, and the gate fails when one of them
+# stops existing: a stale exclusion does not hide a defect, but it does lie about what the gate covers.
+NOT_PRINTED = {
+    "app/ai_intent_router.py:FRANCO":
+        "transliteration table the intent router matches typed Arabic against; never shown to anyone",
+    "app/ai_agent.py:_SUMMARY_INSTRUCTIONS":
+        "instructions sent to the model with the prompt, not wording the owner reads",
+    "app/salary_words.py:_DUAL_TO_CONSTRUCT":
+        "Arabic grammar table for the dual form of a written amount; feeds the amount in words, never printed itself",
+    "app/schedule_workbook.py:WEEKDAYS_AR":
+        "weekday names written into the Arabic weekly export workbook that the department manager fills in by hand",
+}
+LABEL_SHARE = 0.8      # a dict this Arabic is a label table, whatever it is called
+LABEL_MINIMUM = 2      # TYPE_LABELS_AR holds two entries, and that map is what started this group
+
+
+def label_map_values(app_dir=None):
+    """Every Arabic value a label map holds, mapped to where it is written, plus the maps that were skipped by name.
+
+    Read from the source, not from the imported modules: a map can live behind an import this gate does not make, and
+    the point is to see the value where somebody wrote it. A map counts as a label table when it is named `*_LABELS_AR`
+    or when its values are mostly Arabic, so a table called `part_labels` or `DONE_TEXT` is covered too. A map built by
+    a comprehension is skipped; every map in this tree is a literal.
+    """
+    found, seen = {}, set()
+    for path in app_files(app_dir):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign):
+                targets, value = [node.target], node.value
+            else:
+                continue
+            if not isinstance(value, ast.Dict):
+                continue
+            values = {item.value for item in value.values
+                      if isinstance(item, ast.Constant) and isinstance(item.value, str)}
+            if len(values) < LABEL_MINIMUM:
+                continue
+            arabic = {value for value in values if ARABIC.search(value)}
+            for target in targets:
+                if not isinstance(target, ast.Name):
+                    continue
+                named = bool(LABEL_MAP_NAME.match(target.id))
+                if not named and len(arabic) / len(values) < LABEL_SHARE:
+                    continue
+                try:
+                    where = f"{path.relative_to(ROOT)}:{target.id}"
+                except ValueError:
+                    where = f"{path}:{target.id}"
+                seen.add(where)
+                for value in arabic:
+                    found.setdefault(value, set()).add(where)
+    return found, seen
+
+
 def audit(app_dir=None):
     """The six groups for `app_dir` (default: this repository's app). The parameter exists so a test can point the gate
     at a directory holding one injected refusal and watch it fail."""
+    # Every router merges its own TEXT into the catalog at import (app/i18n.py keeps one catalog, the feature modules
+    # add to it). Checking the catalog without them reports values that are already translated as missing, which is how
+    # this gate once called the schedule labels untranslated while the screen read English (Main, 10 Dec 2026).
+    try:
+        from app import main as _main  # noqa: F401  imported for the TEXT merges its routers perform
+    except Exception as exc:      # a tree that cannot import the app still gets the static groups
+        print(f"note: app.main did not import ({exc}); label maps may look untranslated", file=sys.stderr)
+
     from app import i18n
     from app import refusal_messages as rm
     from app.audit_display import ACTION_LABELS
@@ -127,8 +223,13 @@ def audit(app_dir=None):
     from app.i18n import EN, ZH
 
     refusal_codes, internal_texts, http_details = {}, {}, {}
-    for path in _owner_modules(app_dir):
-        catches = _module_catches_with_owner_message(path)
+    owner_paths = set(_owner_modules(app_dir))
+    for path in app_files(app_dir):
+        # A detail raised anywhere reaches the error page, so every module is scanned for one; a refusal code only
+        # counts in a module that can hand it to an owner sentence (`owner_message`). forms_routes.py was invisible to
+        # this gate and shipped a 28-character Arabic 404 into the English and Chinese pages (Main, 10 Dec 2026).
+        in_owner_module = path in owner_paths
+        catches = _module_catches_with_owner_message(path) if in_owner_module else False
         for line, kind, text in raised_literals(path):
             try:
                 where = f"{path.relative_to(ROOT)}:{line}"
@@ -141,6 +242,8 @@ def audit(app_dir=None):
                     for language, table in (("en", EN), ("zh", ZH)):
                         if text not in table:
                             http_details.setdefault(text, set()).add(f"{where} ({language})")
+                continue
+            if not in_owner_module:
                 continue
             if CODE.match(text):
                 if text not in owner_messages and text not in on_purpose:
@@ -180,9 +283,60 @@ def audit(app_dir=None):
             if label not in table:
                 sync_conflicts.setdefault(code, set()).add(language)
 
+    # Every owner sentence can reach a screen: the refusal routes pass it into the template as a variable, so it is
+    # translated by the same catalog a literal template string uses. Checking one group of codes (reason_sentences)
+    # while 97 sentences of OWNER_MESSAGES had no English or Chinese entry is how the gate stayed green on a red tree
+    # (Main, 10 Dec 2026).
+    owner_sentences = {}
+    for _code, sentence in rm.OWNER_MESSAGES.values():
+        if not sentence:
+            continue
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            printed = table.get(sentence)
+            if printed is None:
+                owner_sentences.setdefault(sentence, set()).add(f"{language} missing")
+            elif ARABIC.search(printed):
+                owner_sentences.setdefault(sentence, set()).add(f"{language} prints Arabic")
+
+    audit_reasons = {}
+    from app.audit_display import REASON_LABELS_AR
+    for (action, reason), where in audit_reason_pairs(app_dir).items():
+        if not CODE.match(reason):
+            # An English sentence stored as a reason is a different family (a sentence to translate, item 3 of the open
+            # items). This group is about a bare code reaching the screen where a label belongs.
+            continue
+        label = REASON_LABELS_AR.get((action, reason))
+        if not label:
+            audit_reasons.setdefault(f"{action} / {reason}", set()).update(where)
+            continue
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            if label not in table:
+                audit_reasons.setdefault(f"{action} / {reason}", set()).add(language)
+
+    # A label map is the one place a screen prints wording the backend holds as data: nothing raises it, nothing lists
+    # it as a code, so a value with no catalog entry is Arabic on every page and no group above notices.
+    values, seen_maps = label_map_values(app_dir)
+    label_maps = {}
+    for value, where in values.items():
+        if where <= set(NOT_PRINTED):
+            continue          # every map that holds this value is on the not-printed list, with its reason
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            printed = table.get(value)
+            if printed is None:
+                label_maps.setdefault(value, set()).update((where - set(NOT_PRINTED)) | {f"{language} missing"})
+            elif ARABIC.search(printed):
+                label_maps.setdefault(value, set()).add(f"{language} prints Arabic")
+    # An exclusion whose map is gone, or whose name changed, would keep the gate quiet about nothing.
+    for where, reason in NOT_PRINTED.items():
+        if not reason.strip():
+            label_maps.setdefault(f"exclusion {where}", set()).add("no reason written")
+        elif where not in seen_maps:
+            label_maps.setdefault(f"exclusion {where}", set()).add("map no longer exists")
+
     return dict(refusal_codes=refusal_codes, internal_texts=internal_texts, http_details=http_details,
                 reason_sentences=reason_sentences, action_labels=action_labels,
-                unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts)
+                unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts,
+                audit_reasons=audit_reasons, owner_sentences=owner_sentences, label_maps=label_maps)
 
 
 def report(result):
@@ -200,6 +354,9 @@ def report(result):
     dump("ACTION LABELS MISSING EN/ZH", result["action_labels"])
     dump("ACTION CODES WITH NO LABEL", result["unlabelled_actions"])
     dump("SYNC CONFLICT CODES MISSING A LABEL OR EN/ZH", result["sync_conflicts"])
+    dump("AUDIT REASON CODES MISSING A LABEL OR EN/ZH", result["audit_reasons"])
+    dump("OWNER SENTENCES MISSING EN/ZH", result["owner_sentences"])
+    dump("LABEL MAP VALUES MISSING EN/ZH", result["label_maps"])
 
 
 def check(result):

@@ -106,7 +106,9 @@ def test_9_hour_night_rate_is_basic_only_over_30_over_divisor():
         expected_amount = expected * 2
     result = preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=9)
     assert result.hourly_rate == expected and result.hourly_rate != Decimal(20)
-    assert result.amount_before_rounding == expected_amount and abs(result.amount_before_rounding - Decimal("44.4444")) < Decimal("0.0001")
+    # Re-pinned 10 Dec 2026: used to pin the 50-digit product 44.444...; the amount is now the payroll's money for the
+    # same hours, 6000*2/30/9 = 44.444... -> 44.44 (ORDER-1/2, Main 10 Dec 2026). The rate above still pins 50 digits.
+    assert result.amount_before_rounding == Decimal("44.44") and abs(result.amount_before_rounding - Decimal("44.4444")) < Decimal("0.01")
     with pytest.raises(ValueError):
         preview(date(2026, 11, 30), date(2026, 11, 30), "2", divisor=12)
 

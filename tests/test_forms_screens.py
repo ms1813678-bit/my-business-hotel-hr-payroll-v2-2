@@ -224,12 +224,16 @@ def test_error_keeps_typed_values_and_prints_nothing(forms_client):
 
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
-def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_client, language):
-    """Mo, 28 Nov 2026: one sheet with both languages, each statement once, one signature per party."""
+def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_client, monkeypatch, language):
+    """Mo, 28 Nov 2026: one sheet with both languages, each statement once, one signature per party.
+
+    This used to post the typed form with no employee. A sheet now needs a linked employee to print at all (F-O2), so
+    the case runs from the employee's own record; what it pins about the sheet is unchanged.
+    """
     client = forms_client
-    login(client)
+    login(client); _seed_leaver(client); _complete(monkeypatch)
     client.cookies.set("my_hr_language", language)
-    page = post(client, "/forms/clearance/print", {**GOOD, "employee_name": "<script>alert(1)</script>"})
+    page = post(client, "/forms/clearance/print", {**GOOD, "employee_id": "1", "employee_name": "<script>alert(1)</script>"})
     assert page.status_code == 200
     assert "<script>alert(1)</script>" not in page.text and "&lt;script&gt;alert(1)&lt;/script&gt;" in page.text
     assert page.text.count('<section class="sheet') == 1 and "data-sheet=" not in page.text
@@ -253,16 +257,16 @@ def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_
     assert "@page" in page.text and "A4" in page.text
 
 
-def test_docx_download_is_a_filled_word_file(forms_client):
+def test_docx_download_is_a_filled_word_file(forms_client, monkeypatch):
     client = forms_client
-    login(client)
-    response = post(client, "/forms/clearance/docx", {**GOOD, "employee_name": "A/B:C"})
+    login(client); _seed_leaver(client); _complete(monkeypatch)
+    response = post(client, "/forms/clearance/docx", {**GOOD, "employee_id": "1", "employee_name": "A/B:C"})
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     assert "filename*=UTF-8''" in response.headers["content-disposition"] and "A/B" not in response.headers["content-disposition"]
     xml = zipfile.ZipFile(BytesIO(response.content)).read("word/document.xml").decode("utf-8")
     assert "{{" not in xml and "A/B:C" in xml and "4,901" in xml  # whole pounds on the printed sheet
-    bad = post(client, "/forms/clearance/docx", {**GOOD, "basic_salary": "x"})
+    bad = post(client, "/forms/clearance/docx", {**GOOD, "employee_id": "1", "basic_salary": "x"})
     assert bad.status_code == 200 and bad.headers["content-type"].startswith("text/html")
 
 
@@ -295,6 +299,33 @@ def test_sidebar_link_only_for_system_admin(forms_client):
     client.cookies.clear()
     login(client, "forms-finance")
     assert 'href="/forms"' not in client.get("/reports").text
+
+
+REFUSAL = {
+    "ar": "لا يمكن طباعة ورقة إخلاء الطرف بدون موظف مرتبط",
+    "en": "A clearance sheet cannot be printed without a linked employee",
+    "zh": "未关联员工时不能打印离职清算表",
+}
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_a_sheet_without_a_linked_employee_is_refused_in_the_clerk_language(forms_client, language):
+    """F-O2: without an employee nothing can be checked against the dues or the debt, so no sheet prints.
+
+    It used to print with a toolbar warning that the dues/debt check could not run. A signed clearance sheet carries
+    figures nobody verified and the paper does not say so. Each language shows its own sentence.
+    """
+    client = forms_client
+    login(client)
+    client.cookies.set("my_hr_language", language)
+    for path in ("/forms/clearance/print", "/forms/clearance/docx"):
+        page = post(client, path, GOOD)
+        assert page.status_code == 200
+        assert page.headers["content-type"].startswith("text/html") and '<section class="sheet' not in page.text
+        alert = re.search(r'role="alert">(.*?)</span>', page.text, re.S).group(1)
+        assert REFUSAL[language] in alert, alert
+        if language != "ar":
+            assert not ARABIC.search(alert), alert
 
 
 # ---- clearance dues prefill wiring (?employee_id=) ----------------------------
@@ -498,10 +529,13 @@ def test_bad_employee_id_is_handled_not_500(forms_client):
         assert r.status_code == 200 and "الموظف غير صالح" in r.text
 
 
-def test_typed_page_shows_the_convenience_gate_notice(forms_client, monkeypatch):
+def test_typed_page_says_it_does_not_print_without_an_employee(forms_client, monkeypatch):
+    """The typed screen used to warn that it printed without checking a debt. It does not print at all now (F-O2),
+    so the notice says that instead; the screen opened from an employee record carries no such notice."""
     login(forms_client); _seed_leaver(forms_client); _complete(monkeypatch)
-    assert "لا تتحقق من وجود دين" in forms_client.get("/forms/clearance").text
-    assert "لا تتحقق من وجود دين" not in forms_client.get("/forms/clearance?employee_id=1").text
+    notice = "لا تُطبع ورقة إخلاء الطرف من هذه الشاشة بدون موظف"
+    assert notice in forms_client.get("/forms/clearance").text
+    assert notice not in forms_client.get("/forms/clearance?employee_id=1").text
 
 
 @pytest.mark.parametrize("language", ["en", "zh"])
@@ -732,21 +766,44 @@ def test_application_form_links_are_labelled_in_the_page_language(forms_client, 
         assert not CHINESE.search(visible.replace("米亚酒店", ""))
 
 
-def test_blank_employee_print_still_prints_and_warns_the_check_could_not_run(forms_client):
-    """Finding H7: gate() returned nothing when no employee was selected, so the
-    dues/debt check vanished silently. Decision 3 keeps the typed form warn-only."""
+def test_blank_employee_print_is_refused_and_nothing_is_printed(forms_client):
+    """It pinned the warn-only branch: a clearance sheet with no employee still printed, with the warning in the
+    toolbar and not on the paper. It pins the refusal now (F-O2, Main 9 Dec 2026): without a linked employee nothing
+    can be checked against the dues or the debt, and the paper does not carry that it was unchecked, so no sheet and
+    no Word file come out at all. A typed amount that differs from the computed dues is still warn-only."""
     client = forms_client
     login(client)
     page = post(client, "/forms/clearance/print", GOOD)  # GOOD carries no employee_id
     assert page.status_code == 200
-    assert page.text.count('<section class="sheet') == 1
-    assert "نموذج إخلاء طرف موظف" in page.text and "员工离职清算表" in page.text
-    assert "لم يُحدَّد موظف" in page.text
-    warning_at = page.text.index('class="warn"')
-    assert warning_at < page.text.index('<section class="sheet')  # toolbar only, never on the paper
+    assert page.text.count('<section class="sheet') == 0
+    assert "لا يمكن طباعة ورقة إخلاء الطرف بدون موظف مرتبط" in page.text
     docx = post(client, "/forms/clearance/docx", GOOD)
-    assert docx.status_code == 200
-    assert docx.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")
+    assert "application/vnd.openxmlformats-officedocument" not in docx.headers["content-type"]
+    assert "لا يمكن طباعة ورقة إخلاء الطرف بدون موظف مرتبط" in docx.text
+
+
+def test_a_refused_one_sheet_is_kept_off_the_paper(forms_client):
+    """FORMS-5 (Main 9 Dec 2026): the print stylesheet hid only the toolbar, so a sheet the script refused to print
+    still came out of the printer. A refused page now prints the refusal sentence alone, and the sheet is hidden."""
+    from pathlib import Path
+
+    source = Path("app/templates/forms_single_print.html").read_text()
+    assert "body.sheet-refused .sheet { display: none; }" in source
+    assert "classList.add('sheet-refused')" in source
+
+
+def test_the_clearance_chinese_paragraph_names_the_leaving_compensation():
+    """F-O5 (Main 9 Dec 2026): the second Chinese paragraph called the leaving compensation 服务终奖 (a service
+    bonus); the term is 离职补偿金. Nothing else in the paragraph moves."""
+    from app.forms_texts import CLEARANCE_ZH_PARAGRAPHS
+
+    paragraph = CLEARANCE_ZH_PARAGRAPHS[1]
+    assert "离职补偿金" in paragraph
+    assert "服务终奖" not in paragraph
+    assert paragraph == (
+        "这些应得款项包括（但不限于）：基本工资、津贴、加班工资、年假补偿、离职补偿金，"
+        "以及因劳动合同或现行劳动制度所产生的任何其他补偿。"
+    )
 
 def test_the_forms_pages_say_one_sheet_in_the_three_languages(forms_client):
     """Approved sentence (Mo, 5 Dec 2026, through Main 18:41): one sheet in both languages, not Arabic on the front and

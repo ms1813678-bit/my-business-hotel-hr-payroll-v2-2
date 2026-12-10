@@ -9,7 +9,7 @@ OTHER role made the edit and this role has not marked it read."""
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import func, select
 
@@ -26,10 +26,14 @@ PROBLEM_MESSAGES = {
     "date_invalid": "تاريخ سريان التعديل مطلوب.",
     "date_before_hire": "تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.",
     "month_closed": SALARY_CHANGE_CLOSED_MONTH_MESSAGE,
-    "date_older_than_later_change": "فيه تغيير راتب أحدث بالفعل أو بنفس تاريخ السريان. التعديل من شاشة الرواتب.",
     "employee_incomplete": "بيانات هذا الموظف لم تكتمل بعد.",
     "no_change": "الراتب الجديد يساوي الراتب الحالي.",
 }
+
+
+def problem_message(db, emp, problem):
+    """The sentence for a problem name. Kept as one entry point so a refusal that needs a value can format it here."""
+    return PROBLEM_MESSAGES[problem]
 
 
 def later_salary_change_date(db, emp):
@@ -40,17 +44,18 @@ def later_salary_change_date(db, emp):
         EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
 
 
-def problem_message(db, emp, problem):
-    """The sentence for a problem name. Kept as one entry point so a refusal that needs a value can format it here."""
-    return PROBLEM_MESSAGES[problem]
-
-
-def problem_detail(db, emp, problem):
-    """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 9 Dec 2026)."""
+def problem_detail(db, emp, problem, language='ar'):
+    """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 10 Dec 2026:
+    naming the date the refusal is about is what lets the employee see the problem; the line comes back)."""
     if problem != "date_older_than_later_change":
         return None
     later = later_salary_change_date(db, emp)
-    return None if later is None else "آخر تاريخ سريان: " + later.isoformat()
+    if later is None:
+        return None
+    # The label is translated before the date is joined to it: a "label: value" node never matches a catalog key,
+    # so translate_html cannot help here (Main, 10 Dec 2026).
+    from app.i18n import translate_text
+    return f"{translate_text('آخر تاريخ سريان', language)}: {later.isoformat()}"
 
 
 def salary_change_problem(db, emp, new, reason, when):
@@ -59,8 +64,17 @@ def salary_change_problem(db, emp, new, reason, when):
         return "employee_not_found"
     if not isinstance(reason, str) or not reason.strip() or reason != reason.strip():
         return "reason_invalid"
-    if not isinstance(new, Decimal) or not new.is_finite() or new < 0 or new != new.quantize(Decimal("0.01")) \
-            or new >= Decimal(10) ** 10:
+    if not isinstance(new, Decimal) or not new.is_finite() or new < 0:
+        return "amount_invalid"
+    # The range is judged before the two-decimal check. quantize() raises InvalidOperation when the result would carry
+    # more digits than the decimal context allows, so Decimal("1E+40"), Decimal("1e400") and a 29-digit entry came back
+    # as a 500 instead of amount_invalid (Claude review through Main, 9 Dec 2026, SAL-1).
+    if new >= Decimal(10) ** 10:
+        return "amount_invalid"
+    try:
+        if new != new.quantize(Decimal("0.01")):
+            return "amount_invalid"
+    except InvalidOperation:
         return "amount_invalid"
     if not isinstance(when, date):
         return "date_invalid"
@@ -72,16 +86,11 @@ def salary_change_problem(db, emp, new, reason, when):
         return "date_before_hire"
     if salary_change_blocked(db, when):
         return "month_closed"
-    # An effective date older than a change main already applied is a stale edit arriving late, not a second opinion to
-    # decide between. Measured on 9 Dec 2026: main applied 5400 on 2026-12-08, an offline laptop sent 5200 on 2026-12-02,
-    # the answer was applied with zero conflicts and the salary dropped 200 a month with nothing on any screen. Refused,
-    # and a reviewed correction on the payroll screen is the legitimate route (Main, 9 Dec 2026).
-    # Same day counts as "not newer" (Main, 9 Dec 2026): a device holding an older copy that writes on the same date is an
-    # old copy winning, and the date alone cannot tell a genuine new edit from a late old one. The reviewed correction on
-    # the payroll screen is the legitimate route.
-    later = later_salary_change_date(db, emp)
-    if later is not None and when <= later:
-        return "date_older_than_later_change"
+    # source: none - reverted, behaviour inherited from 5f7cd790^: an effective date at or before the newest change
+    # already applied is accepted here. The refusal that stood here was attributed to a decision and a measurement that
+    # no message or recorded decision item supports, and it stopped every employee who had one salary change from
+    # taking a second one on the same effective date. A stale salary arriving from an offline device belongs in the
+    # conflict list (Mo, 27 Nov 2026 (2)), not in a refusal on the notice screen.
     if emp.status == "incomplete":
         return "employee_incomplete"
     if emp.basic_salary == new:

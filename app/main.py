@@ -1,5 +1,6 @@
 import os
 from app.pay_basis_routes import pay_basis_router
+from app.payroll_math import money
 from app.attendance_reasons import attendance_reason, is_reason_text, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
@@ -11,7 +12,6 @@ from app.leave_manual_opening_routes import manual_opening_router
 from app.overtime_review_routes import overtime_preparation_router
 from app.leave_workbench_routes import leave_workbench_router
 import asyncio
-import itertools
 import logging
 import functools
 import hashlib
@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 import re
+import zlib
 import secrets
 import time as time_module
 
@@ -44,6 +45,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual, pair_from
 from app.digits import western_digits
+from app.ar_translit import latin_name
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin
 from app.db import SessionLocal, engine, get_db  # noqa: F401  engine stays importable here: tests patch app.main.engine
@@ -443,6 +445,48 @@ templates = Jinja2Templates(directory="app/templates")
 
 
 @jinja2.pass_context
+def _person_name_filter(context, employee):
+    """An employee's name in the page's own language.
+
+    Mo, 1 Dec 2026 (through Main, 10 Dec 2026): names are entered in Arabic and the Latin spelling appears in the English
+    and Chinese pages; a name HR typed in Latin is never overwritten. One function decides the spelling
+    (app/ar_translit.latin_name), so a template prints {{ e|person_name }} and never reaches for full_name itself.
+    """
+    if employee is None:
+        return ""
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    if language in ("en", "zh"):
+        from app.ar_translit import latin_name
+        latin = latin_name(employee)
+        if latin:
+            return latin
+    if isinstance(employee, dict):
+        return employee.get("full_name") or ""
+    return getattr(employee, "full_name", "") or ""
+
+
+@jinja2.pass_context
+def _doc_name_filter(context, name):
+    """A frozen employee name string in the page's own language: Latin on an English or Chinese page.
+
+    A payroll row freezes the name it was paid under, and the Latin snapshot is empty for anyone HR entered in
+    Arabic only, so the English and Chinese pages printed an Arabic name (Main, 10 Dec 2026).
+    """
+    text = (name or "").strip()
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    if language in ("en", "zh"):
+        from app.ar_translit import transliterate
+        return transliterate(text) or text
+    return text
+
+
+templates.env.filters["person_name"] = _person_name_filter
+templates.env.filters["doc_name"] = _doc_name_filter
+
+
+@jinja2.pass_context
 def _reason_text_filter(context, value):
     request = context.get("request")
     return reason_text(value, getattr(getattr(request, "state", None), "language", "ar"))
@@ -451,15 +495,21 @@ def _reason_text_filter(context, value):
 templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
-# 62b: the two credits alternate on each page rendered, instead of being tied to URL prefixes.
+# The developer credit: the two names are Mo's sons and alternate BETWEEN PAGES (Mo, 21 Nov 2026 05:00-05:33; "keep as
+# each page has it", 1 Dec 2026 19:41). The old counter advanced on every render, so one page changed its name on
+# refresh (Main, 10 Dec 2026). The page decides now, through a stable hash of its own path: a refresh keeps the name and
+# two pages still differ. The year stays 2027 (1 Dec 2026 19:41-19:42).
 _CREDIT_NAMES = ("Abu Younes", "Abu Dalida")
-_credit_counter = itertools.count()
+
+
+def _credit_name_for_path(path: str) -> str:
+    return _CREDIT_NAMES[zlib.crc32((path or "/").encode("utf-8")) % len(_CREDIT_NAMES)]
 
 
 def _credit_name(request):
     name = getattr(request.state, "credit_name", None)
     if name is None:
-        name = _CREDIT_NAMES[next(_credit_counter) % 2]
+        name = _credit_name_for_path(getattr(getattr(request, "url", None), "path", "/"))
         request.state.credit_name = name
     return name
 
@@ -479,16 +529,30 @@ templates.env.filters["fmtcount"] = _report_fmt_count
 
 
 def _fmt_money(value):
-    """Money on screen: thousands separators and always two decimals."""
-    if value is None:
-        return "—"
-    from decimal import Decimal as _Decimal, InvalidOperation
-    try:
-        return f"{_Decimal(str(value)):,.2f}"
-    except (InvalidOperation, ValueError, TypeError):
-        return str(value)
+    """Money on screen: thousands separators and always two decimals, rounded the way the ledger rounds.
+
+    format() rounds half to even, so a stored 12.125 showed on screen as 12.12 while the payroll stores 12.13
+    (DISP-1, Main 9 Dec 2026). Every screen showing money through this filter now agrees with the stored figure,
+    including the advance ceiling card, which computes its own product in the template.
+    """
+    from app.payroll_math import money_text as _money_text
+    return _money_text(value)
 
 
+def _iso_input(value):
+    """A stored date as the ISO text an input or a link needs: `type=date` fields and `min=` take nothing else.
+
+    This filter is the only place a date is allowed to leave a template in ISO form, so the render-time guard
+    can refuse every other date that reaches the page (Main, 10 Dec 2026).
+    """
+    if value is None or value == "":
+        return ""
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d")
+    return str(value)
+
+
+templates.env.filters["iso_input"] = _iso_input
 templates.env.filters["fmt_money"] = _fmt_money
 
 
@@ -549,8 +613,23 @@ def _fmt_m(value):
 # then localizes the Arabic label into EN/ZH from the catalogs.
 
 
+_SALARY_SOURCE_AR = {
+    "employee_file": "من ملف الموظف",
+    "salary_history": "من سجل الرواتب",
+    "last_closed_month": "من آخر شهر مقفول",
+}
+
+
+def _salary_source_label(value):
+    """The stored code for where the certificate's basic salary came from, as a sentence the owner reads."""
+    return _SALARY_SOURCE_AR.get(value, value)
+
+
 def _status_label(value):
-    return _STATUS_AR.get(value, value)
+    # The five sync conflict reasons live in ACTION_LABELS, not in the status map: the conflicts screen printed them raw
+    # in all three languages while the label sat one catalog away (Main, 10 Dec 2026).
+    from app.audit_display import ACTION_LABELS as _ACTION_LABELS
+    return _STATUS_AR.get(value) or _ACTION_LABELS.get(value, value)
 
 
 # Employee field keys rendered as Arabic labels; translate_html localizes them.
@@ -613,6 +692,18 @@ def _attendance_notes_display(value, language):
     return "; ".join(parts)
 
 
+def _fmt_time(value):
+    """A clock time as the owner reads it: 08:00, never 08:00:00."""
+    if value is None:
+        return "—"
+    if hasattr(value, "strftime"):
+        return value.strftime("%H:%M")
+    text = str(value)
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2}(\.\d+)?)?", text.strip())
+    return f"{int(match.group(1)):02d}:{match.group(2)}" if match else text
+
+
+templates.env.filters["fmt_time"] = _fmt_time
 templates.env.filters["fmt_dt"] = _fmt_dt
 templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS
@@ -634,6 +725,7 @@ templates.env.globals["page_intro"] = _page_intro
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_m"] = _fmt_m
 templates.env.filters["status_label"] = _status_label
+templates.env.filters["salary_source_label"] = _salary_source_label
 
 
 # Link lines emitted by the structured answer formatters look like
@@ -1891,15 +1983,6 @@ def attendance_import_upload(
     context = {
         "admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
         "error": None, "batch": None, "issues": [],
-        "issue_labels": {
-            "unknown_employee": "رقم أو اسم الموظف غير معروف",
-            "invalid_or_missing_date": "تاريخ مفقود أو غير صالح",
-            "invalid_time_value": "وقت بصمة غير صالح",
-            "duplicate_punch": "بصمة مكررة تم استبعادها",
-            "invalid_row_column_count": "عدد أعمدة الصف لا يطابق عناوين الملف",
-            "duplicate_date": "تاريخ مكرر",
-            "missing_day_columns": "أعمدة الأيام لا تغطي الفترة المطلوبة",
-        },
     }
     try:
         if source_type not in {"program_report", "fingerprint"}:
@@ -2788,7 +2871,7 @@ def employee_work_start_receipt_docx(
             job_title=employee.position,
             national_id=national_id,
             start_date=employee.hire_date.isoformat(),
-            employee_name_latin=(employee.full_name_latin or "").strip(),
+            employee_name_latin=latin_name(employee),
         )
         try:
             body = forms_receipt.render_receipt_docx(data)
@@ -3145,7 +3228,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 (Decimal(item.amount) for item in employee_requests),
                 Decimal("0.00"),
             )
-            cap = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
+            cap = money(advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100))
             advance_summary[employee.id] = {
                 "latest": employee_requests[0] if employee_requests else None,
                 "total": total,
@@ -3158,7 +3241,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:
-                default_limit = (advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100)).quantize(Decimal("0.01"))
+                default_limit = money(advance_cap_basis(db, employee.id, payroll_month_for_advance(today_cairo()), Decimal(str(employee.basic_salary))) * (ordinary_percent / 100))
                 advance_summary[employee.id] = {
                     "latest": None,
                     "total": Decimal("0.00"),
@@ -3563,7 +3646,7 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
     """Own page for what a leaver still owes (Mo, 29 Nov 2026 2:05:03 AM "توصياتك": own page linked from the payroll page; 2:08:38 AM "توصيتك":
     no write-off inside the system). Four payment methods for the whole system (app/payment_methods.py)."""
     from app.employee_debts import paid_total
-    from app.models import EmployeeDebt, EmployeeDebtPayment, StaffAction
+    from app.models import EmployeeDebt, EmployeeDebtPayment
     part_labels = {"sanction": "جزاء لم يخصم من الأجر", "reward": "مكافأة لم تدفع"}
     with SessionLocal() as db:
         rows = []
@@ -4433,7 +4516,9 @@ def add_payroll_payment_route(
             )
     except PayrollPaymentNotWholePoundsError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
-    except (ValueError, SQLAlchemyError):
+    # ArithmeticError as well as ValueError: a decimal operation that fails on an amount the form let through is a
+    # refusal the clerk can act on, not a 500 (Main, 10 Dec 2026, 03:41).
+    except (ValueError, ArithmeticError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 

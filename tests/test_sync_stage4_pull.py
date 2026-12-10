@@ -68,6 +68,10 @@ def env(monkeypatch):
         stamp_main_seq(db, db.query(SyncChangeLog).filter(SyncChangeLog.main_seq.is_(None))
                        .order_by(SyncChangeLog.id).all())
         factory.base = stamp_main_seq(db, [])
+        # The stamping above has to be committed before the pull runs. Closing the session rolls it back, so `base`
+        # counted rows that were still unnumbered in the database: the pull then numbered one of them with the value
+        # `base` itself, `main_seq > since` dropped it, and the test saw one row fewer than it wrote (P1).
+        db.commit()
     before = len(app.router.routes)
     register_sync_pull_routes(app, enabled=True, main_device_id=factory.main_id)
     try:

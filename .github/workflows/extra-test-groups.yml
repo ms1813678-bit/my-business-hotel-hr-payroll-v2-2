@@ -7,6 +7,12 @@ name: Extra test groups outside tests
 # "app.windows_job_isolation" from the candidate's own app/ package, and the product's
 # app/ package at the repository root would shadow it (as run_native.py also runs it).
 
+# One Linux job per push and no shards, so the workflow-level group is the whole story: a new push cancels the
+# run it supersedes instead of leaving it queued behind the ones before it (Main, 10 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:

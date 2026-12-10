@@ -23,7 +23,7 @@ def prior_year(history_context, request):
     from datetime import timedelta
     from decimal import Decimal
     from sqlalchemy import select
-    from app.models import Employee, EmployeeServicePeriod, LeaveRegisterEntry, LeaveType
+    from app.models import Department, Employee, EmployeeServicePeriod, LeaveRegisterEntry, LeaveType
     from app.leave_policy_preview import LeavePolicy
     from app.leave_policy_store import persist_policy_version
     from app.leave_manual_opening_groups import persist_manual_opening_group
@@ -36,9 +36,13 @@ def prior_year(history_context, request):
     # person who already had one, and on a database that had been used before the fixture refused in setup with
     # "Opening source selection changed; review current source first." (Main, 9 Dec 2026: the fixture makes its own
     # employee; that is the fix, not weakening the test).
-    base = db.get(Employee, fact.employee_id)
+    # Its own department, created here and used by the id it returns. Copying the department off the history employee
+    # meant this fixture depended on a row another file's purge could remove, and the insert then failed with
+    # employees_department_id_fkey for a reason that had nothing to do with this chain (Main, 10 Dec 2026).
+    department = Department(name='Synthetic prior year department ' + uuid4().hex[:8], active=True)
+    db.add(department); db.flush()
     employee = Employee(code='SYN-PRIOR-' + uuid4().hex[:8], full_name='Synthetic prior year',
-        department_id=base.department_id, position='Synthetic', status='active', basic_salary=Decimal(1),
+        department_id=department.id, position='Synthetic', status='active', basic_salary=Decimal(1),
         daily_hours=Decimal(8), hire_date=options.get('hire_date', date(2025, 11, 25)))
     db.add(employee); db.flush()
     # Only when the employee has no open period yet: this chain can be built twice in one run, and a second open

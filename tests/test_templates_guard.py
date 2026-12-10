@@ -1,0 +1,85 @@
+"""Guard on the templates themselves, not on the pages that happen to be tested.
+
+A regex rewrite across 90+ templates can leave a literal `{{ '{{` artifact or truncate a filter name, and only the
+pages a test happens to open would go red. These checks read every template in app/templates.
+"""
+import re
+from pathlib import Path
+
+import pytest
+
+TEMPLATES = sorted(Path(__file__).resolve().parents[1].joinpath("app", "templates").glob("*.html"))
+# Only expressions are scanned: CSS and text inside the markup also carry "|".
+EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
+FILTER_USE = re.compile(r"\|\s*([a-zA-Z_][a-zA-Z0-9_]*)")
+# Sizes, not money: the only amounts allowed to format outside fmt_money.
+NOT_MONEY = {("backup.html", 158)}
+# The month filter fmt_m is a real filter; it is a strict prefix of fmt_money, so a truncation looks legal.
+# Only these positions may use it - every other fmt_m* must be spelled fmt_money.
+FMT_M_ALLOWED = {
+    ("payroll.html", 58),
+    ("payroll_run.html", 6),
+    ("staff_actions.html", 346),
+    ("staff_actions.html", 348),
+}
+
+
+def test_every_template_compiles():
+    from app.main import templates
+    broken = []
+    for path in TEMPLATES:
+        try:
+            templates.env.get_template(path.name)
+        except Exception as error:  # noqa: BLE001 - the point is to name every broken file, not the first
+            broken.append(f"{path.name}: {error}")
+    assert broken == [], "\n".join(broken)
+
+
+def test_no_regex_rewrite_artifacts():
+    artifacts = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "{{ '{{" in line or '{{ "{{' in line or "{{ '{%" in line:
+                artifacts.append(f"{path.name}:{number}")
+    assert artifacts == [], f"leftover brace artifacts: {artifacts}"
+
+
+def test_every_filter_used_is_registered():
+    from app.main import templates
+    known = set(templates.env.filters)
+    unknown = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for name in FILTER_USE.findall(" ".join(EXPRESSION.findall(line))):
+                if name not in known:
+                    unknown.append(f"{path.name}:{number} |{name}")
+    assert unknown == [], f"filters a page uses but nothing registers: {unknown}"
+
+
+def test_money_filter_is_never_truncated_to_the_month_filter():
+    stray = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for match in re.finditer(r"\|\s*(fmt_m(?!oney)[a-zA-Z0-9_]*)", line):
+                if (path.name, number) not in FMT_M_ALLOWED:
+                    stray.append(f"{path.name}:{number} uses |{match.group(1)}")
+    assert stray == [], "fmt_m where the amount needs fmt_money: " + "; ".join(stray)
+
+
+def test_no_amount_formatted_outside_fmt_money():
+    offenders = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if '"%.2f"|format' in line and (path.name, number) not in NOT_MONEY:
+                offenders.append(f"{path.name}:{number}")
+    assert offenders == [], "%.2f formatting still used on a screen: " + str(offenders)
+
+
+def test_no_amount_goes_through_float():
+    offenders = []
+    for path in TEMPLATES:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for expression in EXPRESSION.findall(line):
+                if "fmt_money" in expression and "|float" in expression:
+                    offenders.append(f"{path.name}:{number}")
+    assert offenders == [], f"a money figure converted to float before fmt_money: {offenders}"

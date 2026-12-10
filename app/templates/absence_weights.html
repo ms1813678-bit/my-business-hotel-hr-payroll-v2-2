@@ -23,8 +23,8 @@
   <form method="post" action="/attendance/absence-weights">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="employee_id" value="{{ d.employee.id }}">
-    <input type="hidden" name="work_date" value="{{ d.entry.work_date }}">
-    <bdi data-no-translate>{{ d.employee.code }} {{ d.employee.full_name }}</bdi> —
+    <input type="hidden" name="work_date" value="{{ d.entry.work_date|iso_input }}">
+    <bdi data-no-translate>{{ d.employee.code }} {{ (d.employee|person_name) }}</bdi> —
     <bdi dir="ltr">{{ d.entry.work_date|fmt_d }}</bdi> —
     <select name="weight" aria-label="وزن الغياب">
       <option value="1" {% if d.weight == 1 %}selected{% endif %}>يوم واحد</option>

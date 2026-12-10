@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import zipfile
 from io import BytesIO
 
@@ -232,3 +234,148 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     assert 'name="amount_received"' in template
     # The hidden confirm fields are what let a clerk print a differing amount knowingly, in one more click.
     assert 'name="confirm_amount"' in template
+
+# ---- FORMS-4: one field at its maximum length must not push the sheet to a second page -------------------------
+
+def _page_count(tmp_path, docx_bytes, name):
+    pdf_dir = tmp_path / "pdf"
+    pdf_dir.mkdir(exist_ok=True)
+    source = tmp_path / (name + ".docx")
+    source.write_bytes(docx_bytes)
+    subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(pdf_dir), str(source)],
+                   check=True, capture_output=True, timeout=110)
+    info = subprocess.run(["pdfinfo", str(pdf_dir / (name + ".pdf"))], check=True, capture_output=True, text=True)
+    return int(re.search(r"Pages:\s+(\d+)", info.stdout).group(1))
+
+
+def test_every_long_field_at_seventy_characters_together_prints_one_page(tmp_path):
+    """FORMS-4 (Claude review through Main, 9 Dec 2026): one box at its longest made the Word sheet two pages, the
+    second carrying only the signature block.
+
+    Measured on this box by rendering the Word sheet: with all five long text fields at 70 characters at the same
+    time the sheet is one page; at 75 it is two. The three long fields other than the names now stop at 70 for that
+    reason, and the two name boxes keep the screen's 120 (each of them alone at 120 is one page). It used to fill
+    every field at 60 and stop there; 70 is the measured ceiling of this layout (Main, 10 Dec 2026).
+    """
+    if not (shutil.which("soffice") and shutil.which("pdfinfo")):
+        pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
+    from dataclasses import replace
+
+    # Unbroken text, the way a clerk fills a box: spaced words wrap differently and passed while the real input did not
+    # (Main, 10 Dec 2026, 02:45).
+    fillers = {"employee_name": "ا", "job_title": "ب", "job_title_zh": "员",
+               "employee_name_latin": "A", "reason_other": "ج"}
+    data = dummy_clearance_data()
+    for attribute, filler in fillers.items():
+        data = replace(data, **{attribute: filler * 70})
+    data = replace(data, reason=ClearanceReason.OTHER)
+    pages = _page_count(tmp_path, render_clearance_docx(data), "all_fields_70")
+    assert pages == 1, f"every long field at 70 characters printed {pages} pages"
+
+
+def test_a_field_past_its_screen_maximum_is_refused_by_name():
+    from dataclasses import replace
+
+    data = replace(dummy_clearance_data(), job_title="وظيفة " * 40)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "المسمى الوظيفي" in str(caught.value) and "70" in str(caught.value)
+    # The national id keeps the screen's own 20, not the 120 of the name boxes.
+    data = replace(dummy_clearance_data(), national_id="1" * 21)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "الرقم القومي" in str(caught.value) and "20" in str(caught.value)
+
+
+def test_the_word_sheet_refuses_a_total_it_cannot_hold_on_one_page():
+    """The Word file had no page check at all: two names at 120 characters each print two pages even with the other
+    three fields empty, and the employee was handed the file without a word (Main, 10 Dec 2026). The budget is the one
+    measured by rendering this template, in characters, because LibreOffice is not on the hotel laptop."""
+    from dataclasses import replace
+
+    from app.forms_clearance import NAME_CHARACTER_BUDGET, TEXT_CHARACTER_BUDGET
+
+    assert (NAME_CHARACTER_BUDGET, TEXT_CHARACTER_BUDGET) == (180, 210)
+    # Each name inside its own 120 is still refused together: 120 + 120 is past the 180 the page holds.
+    data = replace(dummy_clearance_data(), employee_name="ا" * 120, employee_name_latin="A" * 120)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "صفحة واحدة" in str(caught.value) and "180" in str(caught.value)
+    # The text budget is the sum of the three field limits (3 x 70), so the per-field refusal is what enforces it; a
+    # fourth field or a raised limit would meet the budget instead of printing a second page.
+    assert TEXT_CHARACTER_BUDGET == 70 * 3
+    data = replace(dummy_clearance_data(), job_title="ب" * 70, job_title_zh="员" * 70,
+                   reason_other="ج" * 71, reason=ClearanceReason.OTHER)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "70" in str(caught.value)
+    # At the budget it renders.
+    data = replace(dummy_clearance_data(), employee_name="ا" * 90, employee_name_latin="A" * 90,
+                   job_title="ب" * 70, job_title_zh="员" * 70, reason_other="ج" * 70,
+                   reason=ClearanceReason.OTHER)
+    assert render_clearance_docx(data)[:2] == b"PK"
+
+
+def test_solid_text_at_seventy_characters_on_all_three_fields_prints_one_page(tmp_path):
+    """The same render as the hotel clerk gets, with unbroken text: 210 characters across the three text fields.
+
+    Measured before the layout change: 204 characters printed one page and 205 printed two, the second holding only the
+    Chinese signature line, so the 210 budget was a claim the layout did not keep. The fix was in the layout (paragraph
+    spacing), not the limits: lowering a field to 68 to make room was refused because it squeezes the content instead
+    (Main, 10 Dec 2026, 02:44). This test measures pages from the rendered file, never from a character count.
+    """
+    if not (shutil.which("soffice") and shutil.which("pdfinfo")):
+        pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
+    from dataclasses import replace
+
+    data = replace(dummy_clearance_data(), employee_name="ا" * 20, employee_name_latin="A" * 20,
+                   job_title="ب" * 70, job_title_zh="员" * 70, reason_other="ج" * 70,
+                   reason=ClearanceReason.OTHER)
+    assert len(data.job_title) + len(data.job_title_zh) + len(data.reason_other) == 210
+    docx_bytes = render_clearance_docx(data)
+    pages = _page_count(tmp_path, docx_bytes, "solid_three_fields_70")
+    assert pages == 1, f"three solid fields at 70 characters each printed {pages} pages"
+
+    # The Chinese signature line is the block that used to spill, so it has to be on that one page.
+    from app import forms_clearance as fc
+    import zipfile
+    import io as _io
+    with zipfile.ZipFile(_io.BytesIO(docx_bytes)) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8")
+    assert "人力资源部签字" in xml, "the Chinese signature line is missing from the rendered sheet"
+
+
+def test_a_latin_name_is_generated_when_hr_typed_none():
+    """Names are entered in Arabic and the Latin spelling appears in the English and Chinese pages (Mo, 1 Dec 12:59).
+
+    The generator only ran in the suggestion flow, so an employee typed in Arabic only left the Latin field empty and
+    a legal sheet printed a dash in the name field. A dash or a blank in a name field is never allowed on a printed
+    page (Main, 10 Dec 2026, 03:48).
+    """
+    from types import SimpleNamespace
+    from app.ar_translit import latin_name
+
+    typed = SimpleNamespace(full_name="أحمد محمد علي", full_name_latin="Ahmed Mohamed Ali")
+    assert latin_name(typed) == "Ahmed Mohamed Ali"          # what HR typed wins
+    for empty in (None, "", "   "):
+        untyped = SimpleNamespace(full_name="أحمد محمد علي", full_name_latin=empty)
+        assert latin_name(untyped) == "Ahmed Mohamed Ali"     # generated, never a dash
+    assert latin_name(SimpleNamespace(full_name="عبد الرحمن سيد", full_name_latin=None)) == "Abdelrahman Sayed"
+    # Nothing to spell: the Arabic name is the only name there is.
+    assert latin_name(SimpleNamespace(full_name="محمد", full_name_latin=None)) == "Mohamed"
+
+
+def test_the_four_print_paths_take_the_latin_name_from_one_place():
+    """Clearance, the salary certificate, the work-start receipt and a bilingual report all print a Latin name.
+
+    Four callers agreeing by accident is not one source: each must take it from latin_name(employee), and none may
+    read the stored column for printing (Main, 10 Dec 2026, 03:51).
+    """
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for relative in ("app/forms_routes.py", "app/salary_certificate.py", "app/main.py", "app/report_builder.py"):
+        text = (root / relative).read_text(encoding="utf-8")
+        assert "from app.ar_translit import latin_name" in text, relative
+        assert "latin_name(employee)" in text, relative
+    for relative in ("app/salary_certificate.py", "app/report_builder.py"):
+        assert "full_name_latin" not in (root / relative).read_text(encoding="utf-8"), relative

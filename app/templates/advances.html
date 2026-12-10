@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_label_value.html" import kv_pair %}
 {% set active_nav = "advances" %}
 {% block title %}السلف | M.Y. Business Hotel{% endblock %}
 {% block content %}
@@ -15,6 +16,7 @@
   {% if error %}
   <section class="notice error">
     {% if error == "request" %}تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.
+    {% elif error == "request_amount_invalid" %}تعذر تسجيل السلفة: أدخل المبلغ بالجنيه أكبر من صفر، بمنزلتين عشريتين على الأكثر (مثال: 100 أو 1500.50)، وبحد أقصى 9,999,999,999.99.
     {% elif error in ("request_window", "request_future", "request_month", "request_type", "request_amount", "employee_inactive", "request_basic", "request_key", "request_missing") %}تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.
     {% elif error == "cap_exception" %}الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.
     {% elif error == "window_exception" %}الاستثناء من فترة الطلب غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب.
@@ -42,7 +44,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }} ({{ e.basic_salary }})</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary }})</option>{% endfor %}</select>
         </label>
         <label>تاريخ الطلب<span class="field-hint">{{ field_hint('advances','request_date') }}</span><input type="date" name="request_date" max="{{ today }}" required></label>
         <label>نوع السلفة
@@ -87,7 +89,7 @@
     {% for e in employees %}
     {% set s = advance_summary.get(e.id) %}
     <tr>
-      <td>{{ e.code }} — {{ e.full_name }}</td>
+      <td>{{ e.code }} — {{ (e|person_name) }}</td>
       <td>{% if s.latest %}<bdi>{{ s.latest.amount|fmt_money }}</bdi> <span>ج.م</span> · {{ s.latest.request_date|fmt_d }}{% else %}—{% endif %}</td>
       <td><bdi>{{ s.total|fmt_money }}</bdi> <span>ج.م</span></td>
       <td><bdi>{{ s.deducted|fmt_money }}</bdi> <span>ج.م</span></td>
@@ -122,7 +124,7 @@
         <strong>{{ employee_names.get(a.employee_id, "—") }} <span class="muted small">{{ employee_codes.get(a.employee_id, "—") }}</span></strong>
         <span class="badge {{ 'badge-warning' if a.status == 'pending' else ('badge-success' if a.status in ('approved', 'paid') else 'badge-muted') }}">{{ state_labels.get(a.status, a.status) }}</span>
       </div>
-      <p class="adv-card-amounts"><span>المبلغ</span> <bdi>{{ a.amount|fmt_money }}</bdi> <span>ج.م</span> · <span>الحد</span> {% if a.advance_type == "installment" %}غير مطبق{% else %}<bdi>{{ (a.salary_basis * a.ordinary_percent_snapshot / 100)|fmt_money }}</bdi> <span>ج.م</span>{% endif %} · {% if a.advance_type == "installment" %}مقسطة{% else %}<span>عادية</span>{% endif %} · {{ a.request_date|fmt_d }}</p>
+      <p class="adv-card-amounts">{{ kv_pair('المبلغ', a.amount|fmt_money) }} <span>ج.م</span> · {% if a.advance_type == "installment" %}{{ kv_pair('الحد', 'غير مطبق') }}{% else %}{{ kv_pair('الحد', (a.salary_basis * a.ordinary_percent_snapshot / 100)|fmt_money) }} <span>ج.م</span>{% endif %} · {% if a.advance_type == "installment" %}مقسطة{% else %}<span>عادية</span>{% endif %} · {{ a.request_date|fmt_d }}</p>
       <p class="small"><a href="/advances/{{ a.id }}/form.pdf" target="_blank" rel="noopener">طباعة نموذج الطلب</a></p>
       <p class="muted small"><span>السبب:</span> {{ a.reason }}{% if a.rejection_reason %} · <span>سبب الرفض:</span> {{ a.rejection_reason }}{% endif %}</p>
       {% if a.status == "pending" %}
@@ -138,7 +140,7 @@
       <div class="adv-card-actions">
         <form method="post" action="/advances/{{ a.id }}/paid" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <label>تاريخ الصرف الفعلي<input type="date" name="paid_date" value="{{ today }}" min="{{ a.request_date.isoformat() }}" max="{{ today }}" required></label>
+          <label>تاريخ الصرف الفعلي<input type="date" name="paid_date" value="{{ today }}" min="{{ a.request_date|iso_input }}" max="{{ today }}" required></label>
           {% if a.advance_type == "installment" %}<label>بدء الخصم<select name="start_delay"><option value="0">في شهر تاريخ الصرف (الافتراضي)</option><option value="1">بعد شهر واحد</option><option value="2">بعد شهرين</option></select></label>{% endif %}
           <label>سبب التسجيل المتأخر (مطلوب فقط إذا انتهت مهلة شهر التاريخ)<input name="reason"></label>
           <p class="muted">يُحدد شهر الخصم بتاريخ الصرف الفعلي. يمكن تسجيل تاريخ شهر ما حتى اليوم الخامس من الشهر التالي (اليوم الخامس نفسه مشمول). بعد ذلك يُسجَّل القسط في الشهر الحالي مع السبب وعبارة بأثر رجعي.</p>

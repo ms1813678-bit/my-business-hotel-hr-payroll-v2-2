@@ -34,9 +34,24 @@ def csrf(response):
     return m.group(1)
 
 
+def _login_diagnosis(username):
+    """Why a sign-in could answer 401: the row, its flag, and whether the restore passphrase is armed."""
+    from sqlalchemy import text
+    from app.models import AdminAccount
+    from app.security import verify_password
+    with SessionLocal() as db:
+        rows = db.scalars(select(AdminAccount).where(AdminAccount.username == username)).all()
+        flag = db.execute(text("SELECT value FROM system_settings WHERE key = 'post_restore_passphrase_required'")).scalar()
+        return dict(rows=[(r.username, r.active) for r in rows],
+                    password_ok=bool(rows) and verify_password(PASSWORD, rows[0].password_hash),
+                    passphrase_flag=flag)
+
+
 def login(client, username):
-    assert client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
-                       follow_redirects=False).status_code == 303
+    response = client.post('/login', data=dict(csrf_token=csrf(client.get('/login')), username=username, password=PASSWORD),
+                           follow_redirects=False)
+    # The body and the state behind it, so a red run on another runner says why instead of only 401 (Main, 10 Dec 2026).
+    assert response.status_code == 303, f'{response.status_code} {_login_diagnosis(username)} {response.text[:400]}'
 
 
 def seed(tag):
@@ -66,7 +81,7 @@ def test_screen_roles_review_save_and_secondary(monkeypatch):
     with TestClient(main.app) as fin:
         login(fin, f'syn-ins-finance-{tag}')
         page = fin.get(url)
-        assert page.status_code == 200 and code in page.text and '1990-05-01' in page.text
+        assert page.status_code == 200 and code in page.text and '01/05/1990' in page.text
         assert f'{url}/{eid}' in page.text
         assert page.headers['cache-control'] == 'no-store'
         assert fin.get(f'{url}/{eid}').status_code == 200
@@ -75,7 +90,7 @@ def test_screen_roles_review_save_and_secondary(monkeypatch):
     with TestClient(main.app) as asst:
         login(asst, f'syn-ins-assistant_manager-{tag}')
         page = asst.get(url)
-        assert f'{url}/{eid}' in page.text and '1990-05-01' in page.text
+        assert f'{url}/{eid}' in page.text and '01/05/1990' in page.text
         form = asst.get(f'{url}/{eid}')
         assert form.status_code == 200 and 'insurance-edit' in form.text
         token = csrf(form)
@@ -83,7 +98,7 @@ def test_screen_roles_review_save_and_secondary(monkeypatch):
                       human_confirmed='no')
         assert asst.post(f'{url}/{eid}/review', data={k: v for k, v in fields.items() if k != 'csrf_token'}).status_code == 403
         review = asst.post(f'{url}/{eid}/review', data=fields)
-        assert review.status_code == 200 and 'insurance-preview' in review.text and '2026-11-20' in review.text
+        assert review.status_code == 200 and 'insurance-preview' in review.text and '20/11/2026' in review.text
         with SessionLocal() as db:   # review writes nothing
             assert db.scalars(select(EmployeeInsuranceEntry).where(EmployeeInsuranceEntry.employee_id == eid)).all() == []
         no_confirm = asst.post(f'{url}/{eid}/save', data={**fields, 'csrf_token': csrf(review)})

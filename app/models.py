@@ -85,6 +85,9 @@ class Employee(SyncUidMixin, Base):
                         name="ck_employee_prior_insurance_nonnegative"),
         CheckConstraint("previous_service_years IS NULL OR previous_service_years >= 0",
                         name="ck_employee_previous_service_nonnegative"),
+        # A basic salary below zero is not a record of anything: it makes every rate built on it negative
+        # (MOD-1, review 9 Dec 2026). The form and the import already refuse it; the table now refuses it too.
+        CheckConstraint("basic_salary >= 0", name="ck_employee_basic"),
         *sync_uid_constraints("employees"),
     )
     probation_start_date: Mapped[date | None] = mapped_column(Date)
@@ -1312,6 +1315,24 @@ class PayrollItem(Base):
     )
 
     allowances: Mapped[list['PayrollItemAllowance']] = relationship(back_populates='item', order_by='PayrollItemAllowance.id', lazy='selectin')
+
+
+class PayrollItemDayRate(Base):
+    """The rate in force on one day payroll charged the employee for, and how much of that day.
+
+    A basic salary that changes inside the month has two daily prices, so a single stored salary_basis cannot
+    reproduce the printed figure after a later raise. One row per charged day keeps the arithmetic reproducible
+    and lets the employee be shown the day and its price (Main, 10 Dec 2026).
+    """
+
+    __tablename__ = "payroll_item_day_rates"
+    payroll_item_id: Mapped[int] = mapped_column(
+        ForeignKey("payroll_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    work_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)
 
 
 class PayrollItemAllowance(Base):

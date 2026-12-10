@@ -62,6 +62,9 @@ def annual_tier_preview(*, service_year: int, age_years: int | None,
     # another employer is not added here: Mo decided the ten years are ten years in the hotel, and that service reaches
     # the tier through the insurance-years counter instead. `day_tier` never counted it, and this used to, so the
     # workbook printed one tier while the month was earned from another (Main, 9 Dec 2026).
+    # Source: /memory/knowledge/decisions/my-business-hotel-leave-attendance-rules.md, "Tiers (15 / 21 / 30 days)",
+    # the 30-day bullet (line 27): voice 00:43 and 01:26 of 30 Nov 2026, reconfirmed Dec 1, 2026 19:31. A comment that
+    # attributes a rule to a person carries its source (Main, 10 Dec 2026, 03:10).
     if disability:
         return AnnualTierPreview(45, ())
     if service_year - 1 >= 10:

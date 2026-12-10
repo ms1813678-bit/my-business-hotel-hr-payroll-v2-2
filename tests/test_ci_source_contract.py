@@ -87,7 +87,7 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     assert commands[0][0][-1]=='scripts.initialize_database'
     for (database,_),call in zip(expected,pytest_runs):
         assert database in call[1]['env']['DATABASE_URL'], database
-    assert all(c[1]['timeout']==1800 for c in pytest_runs)
+    assert all(c[1]['timeout']==runner.SESSION_TIMEOUT for c in pytest_runs)
     actual=[f for c in pytest_runs for f in c[0][4:]]
     assert sorted(actual)==sorted(f for _,files in plan for f in files)
     assert len(actual)==len(set(actual))
@@ -230,7 +230,7 @@ def test_children_have_bounded_migration_and_suite_timeouts():
     from scripts import run_ci_suite as runner
     source=(WORKFLOW.parents[2]/'scripts/run_ci_suite.py').read_text(encoding="utf-8")
     assert 'check=True,timeout=120' in source
-    assert 'check=True,timeout=SESSION_TIMEOUT' in source and runner.SESSION_TIMEOUT==1800
+    assert 'check=True,timeout=SESSION_TIMEOUT' in source and runner.SESSION_TIMEOUT==1500
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 45')==1
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 75')==0
     # Windows job raised from 90 to 105 after run 45935465700 took about 85 min, then to 180 after three runs were cancelled at 105 on slower runners.
@@ -257,15 +257,20 @@ def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
     files=runner.assignments(root)[0][1]
     groups=runner.linux_chunks(files)
     planned=[sum(seconds.get(f,30) for f in group) for group in groups]
-    assert len(groups)==runner.LINUX_CHUNKS==5
+    assert len(groups)==runner.LINUX_CHUNKS==6
     assert runner.LINUX_CHUNKS*runner.SESSION_TIMEOUT+runner.LINUX_RESERVE<=runner.LINUX_JOB_CEILING
     assert runner.LINUX_JOB_CEILING==160*60
     assert 'timeout-minutes: 160' in WORKFLOW.read_text(encoding='utf-8').split('  test:',1)[1].split('  windows:',1)[0]
     # Measured basis, 6 Dec 2026: the map sums to 4,938 s over 728 files, so the balanced plan is about 1,000 s a
     # session and stays well inside the 1,260 s (0.7 of the cap) the dispatcher enforces. Added 8 Dec 2026:
     # tests/test_monthly_overtime_gate.py, measured 7 s on the dev box, joins the overtime shard.
+    # What protects the run is the margin a session has left, not how evenly the work is spread: a session that runs
+    # past the cap is killed by the job, and one that sits at 70% of it has room to be reported instead. The balance
+    # window moved from 1.05 to 1.10 when the plan went to six sessions: the measured map lands at 823-884 s a session,
+    # a 7.4% spread that a 1.05 window cannot hold, while every session keeps 41% of its cap in hand (Main, 10 Dec 2026).
     assert max(planned)<=runner.SESSION_TIMEOUT*runner.LINUX_PLAN_HEADROOM
-    assert max(planned)<=1.05*min(planned)
+    assert max(planned)<=0.70*runner.SESSION_TIMEOUT
+    assert max(planned)<=1.10*min(planned)
 
 
 def test_linux_timing_map_covers_the_tracked_inventory():
@@ -276,7 +281,10 @@ def test_linux_timing_map_covers_the_tracked_inventory():
     seconds=json.loads((root/'scripts/ci_linux_seconds.json').read_text(encoding='utf-8'))['seconds']
     tracked=sorted(f for f in subprocess.check_output(['git','-C',str(root),'ls-files','tests'],text=True).splitlines()
                    if Path(f).name.startswith('test_') and f.endswith('.py') and f not in runner.CYCLE_FILES)
-    assert sorted(seconds)==tracked
+    missing=sorted(set(tracked)-set(seconds)); extra=sorted(set(seconds)-set(tracked))
+    assert sorted(seconds)==tracked, (
+        f"scripts/ci_linux_seconds.json does not match the tracked test files. "
+        f"Add a measured weight for each missing file: {missing}. Remove the entries for files that no longer exist: {extra}.")
     assert all(type(v) is int and v>0 for v in seconds.values())
 
 
@@ -387,7 +395,18 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, delete travels between devices: tests/test_sync_delete_travels.py joined the inventory at a measured
     # 2 s and the 12-chunk optimum measures 587 s, so the bound moves to 587 s (65.2% of the cap); the balance ratio is
     # 1.22 and 13 chunks stays refused.
-    assert max(weights)<=587 and max(weights)<=1.45*min(weights)
+    # 9 Dec 2026, timing map completeness: tests/test_sync_status_sentences_not_codes.py was tracked but missing from the
+    # map; it joins at a measured 2 s and the 12-chunk optimum measures 589 s, so the bound moves to 589 s (65.4% of the
+    # cap); the balance ratio is 1.23 and 13 chunks stays refused.
+    # 10 Dec 2026, timing map completeness again: tests/test_money_imports.py, tests/test_restore_gate_authority_exempt.py
+    # and tests/test_templates_guard.py joined the inventory at measured 3 s, 1 s and 2 s, so the 12-chunk optimum
+    # measures 591 s and the bound moves with it (65.7% of the cap); the balance ratio is 1.23 and 13 chunks stays refused.
+    # 10 Dec 2026, the salary-certificate ceiling test: tests/test_salary_certificate_ceiling.py joins at a measured
+    # 1 s, so the 12-chunk optimum measures 593 s and the bound moves with it (65.9% of the cap); 13 chunks stays refused.
+    # 10 Dec 2026: the measured optimum is 593 s, and a bound set to the measurement exactly goes red the moment any
+    # file gains a second. The bound carries a margin now (620 s, 68.9% of the cap) and only moves when the margin is
+    # used up; 13 chunks stays refused. The balance ratio is 1.24, still under 1.45.
+    assert max(weights)<=620 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
@@ -501,14 +520,14 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
     assert calls == [['tests/a_workflow.py'],['tests/b_workflow.py']]
 
 
-def test_linux_five_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):
+def test_linux_six_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):
     from scripts import run_ci_suite as runner
     import subprocess
     root=WORKFLOW.parents[2]
     tracked=subprocess.check_output(['git','-C',str(root),'ls-files','tests'],text=True).splitlines()
     expected=sorted(f for f in tracked if Path(f).name.startswith('test_') and f.endswith('.py') and f not in runner.CYCLE_FILES)
     groups=runner.linux_chunks(expected)
-    assert len(groups)==5 and all(groups)
+    assert len(groups)==runner.LINUX_CHUNKS==6 and all(groups)
     assert [f for g in groups for f in g]==expected
     assert len(set(f for g in groups for f in g))==len(expected)
     monkeypatch.setattr(runner.sys,'platform','linux')
@@ -539,14 +558,15 @@ def test_linux_plan_refuses_a_map_that_cannot_fit_the_cap(monkeypatch, tmp_path)
     bad=tmp_path/'ci_linux_seconds.json'
     bad.write_text(json.dumps({'seconds':{f:300 for f in files}}),encoding='utf-8')
     monkeypatch.setattr(runner,'LINUX_TIMING_FILE',bad)
-    with pytest.raises(RuntimeError,match='does not fit the 1800s session cap'):
+    with pytest.raises(RuntimeError,match=f'does not fit the {runner.SESSION_TIMEOUT}s session cap'):
         runner.linux_chunks(files)
 
 
 def test_linux_cap_must_fit_the_job_ceiling(monkeypatch):
     import pytest
     from scripts import run_ci_suite as runner
-    monkeypatch.setattr(runner,'LINUX_CHUNKS',6)
+    # Six sessions fit the ceiling at the 1,500 s cap; seven would not (7*1500+600 = 11,100 > 9,600).
+    monkeypatch.setattr(runner,'LINUX_CHUNKS',7)
     with pytest.raises(RuntimeError,match='does not fit the Linux job ceiling'):
         runner.linux_chunks([f'tests/test_x_{i}.py' for i in range(40)])
 

@@ -34,10 +34,10 @@ a late past the allowance is deducted at once and counts as well (Mo, 4 Dec 2026
 16:32:00 answer 2), which SEVENTH_TOLERATED_LATE_COUNTS below decides; the minute bands themselves are
 Mo's 4 Dec 2026 01:00 message.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
-from app.payroll_math import hourly_rate, money
+from app.payroll_math import money
 
 LATE = "late"
 EARLY = "early"
@@ -73,6 +73,9 @@ class LatenessResult:
     cancelled: bool
     warning_events: int
     warning: bool
+    # Minutes charged on each day, with the kind ("late" or "early"), so payroll can price each day at the
+    # rate in force on it instead of one rate for the month (Main, 10 Dec 2026).
+    deducted_by_day: dict = field(default_factory=dict)
 
 
 def _validate(events: list[LatenessEvent]) -> None:
@@ -125,6 +128,10 @@ def evaluate_month(
     cancel_at: int = CANCEL_AT,
     tolerated_limit: int = TOLERATED_PER_MONTH,
 ) -> LatenessResult:
+    # The guards the old hourly_rate() carried: the formula now divides by daily_hours inline, so a zero divisor has to
+    # be a sentence a person can act on, not a ZeroDivisionError.
+    if basic_salary < 0 or daily_hours <= 0:
+        raise ValueError("Salary must be non-negative and daily hours must be positive.")
     if cancel_at < 1:
         raise ValueError("The cancel threshold must be at least one event.")
     if tolerated_limit < 1:
@@ -132,10 +139,18 @@ def evaluate_month(
     _validate(events)
     ordered = sorted(events, key=lambda e: (e.day, 0 if e.kind == LATE else 1))
     deducted = 0
+    deducted_by_day: dict = {}
+
+    def charge(day, kind, minutes):
+        if minutes:
+            key = (day, kind)
+            deducted_by_day[key] = deducted_by_day.get(key, 0) + minutes
+
     counted = 0
     warning = 0
     tolerated = 0
     pending_lateness = 0  # forgiven lateness minutes, deducted if the lateness counter cancels
+    pending_by_day: dict = {}
     for e in ordered:
         if e.waived:
             # Mo, 4 Dec 2026 (supersedes his earlier answer): a waived day is forgiven completely. It never
@@ -158,6 +173,9 @@ def evaluate_month(
                 tolerated += 1
                 counted += 1
                 pending_lateness += m
+                # The day is remembered too: if the month cancels, these minutes are charged on the day they
+                # happened and priced at that day's rate, so the day rows must carry them (10 Dec 2026).
+                pending_by_day[(e.day, LATE)] = pending_by_day.get((e.day, LATE), 0) + m
                 continue
             if m < IMMEDIATE_LATE_MIN and not covered:
                 # Past the allowance, an uncovered 4-8 minute late is deducted at once and counts toward
@@ -167,14 +185,18 @@ def evaluate_month(
                 if SEVENTH_TOLERATED_LATE_COUNTS:
                     counted += 1
                 deducted += m
+                charge(e.day, LATE, m)
                 continue
             counted += 1
             warning += 1
             if covered:
                 pending_lateness += free
+                pending_by_day[(e.day, LATE)] = pending_by_day.get((e.day, LATE), 0) + free
                 deducted += excess
+                charge(e.day, LATE, excess)
             else:
                 deducted += m
+                charge(e.day, LATE, m)
         else:
             if m <= IGNORE_EARLY_MAX:
                 continue  # 1-6 min early departure: never counted, never deducted
@@ -183,12 +205,19 @@ def evaluate_month(
                 # early departures never count toward the lateness counter (Mo 15:31), and the lateness
                 # cancel does not reach them: a covered early departure costs nothing, cancel or not.
                 deducted += excess
+                charge(e.day, EARLY, excess)
             else:
                 deducted += m
+                charge(e.day, EARLY, m)
     cancelled = counted >= cancel_at
     if cancelled:
         deducted += pending_lateness
+        for key, minutes in pending_by_day.items():
+            deducted_by_day[key] = deducted_by_day.get(key, 0) + minutes
     # Lateness stays on the employee's own daily hours, never the overtime divisor: the owner answered "2 هي صح"
     # (Mo, 7 Dec 2026 through Main) to exactly this question, so nobody "fixes" it to 8 or 9 later.
-    amount = money(hourly_rate(basic_salary, daily_hours) * Decimal(deducted) / Decimal(60))
-    return LatenessResult(deducted, amount, counted, cancelled, warning, warning >= WARNING_AT)
+    # Multiply first, divide last, round once (ORDER-1): the rounded hourly rate cut the quotient before the divide,
+    # so 3.835 printed as 3.83.
+    amount = money(basic_salary * Decimal(deducted) / (daily_hours * Decimal(30) * Decimal(60)))
+    return LatenessResult(deducted, amount, counted, cancelled, warning, warning >= WARNING_AT,
+                          deducted_by_day)

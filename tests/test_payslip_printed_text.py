@@ -106,3 +106,27 @@ def test_a_carried_shortfall_prints_no_rounding_gap(factory):
     text = _printed_text(pdf)
     assert "فرق التقريب" not in text, text
     assert "مرح" in text, "the carried line must still print"
+
+
+def test_an_english_payslip_carries_the_latin_name_of_an_employee_entered_in_arabic(factory):
+    """Mo, 1 Dec 2026 (through Main, 10 Dec 2026): the Latin spelling appears on the English and Chinese documents.
+
+    The payroll item freezes the name it was paid under, and a Latin snapshot is stored only when HR typed one. The
+    payslip spelled the frozen Arabic name on the English sheet; it now spells it through app/ar_translit.
+    """
+    from app.ar_translit import transliterate
+
+    with factory() as db:
+        from sqlalchemy import select
+
+        from app.models import PayrollItem, PayrollRun
+        item = db.scalar(select(PayrollItem))
+        item.employee_name_snapshot = "منى عبد الرحمن سيد"
+        item.employee_name_latin_snapshot = None
+        run = db.get(PayrollRun, item.payroll_run_id)
+        db.commit()
+        pdf = build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"), datetime(2026, 12, 7, 12, 0),
+                                language="en")
+    text = _printed_text(pdf)
+    assert transliterate("منى عبد الرحمن سيد") in text, text[:400]
+    assert "منى" not in text

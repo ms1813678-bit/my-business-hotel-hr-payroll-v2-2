@@ -13,7 +13,6 @@ from sqlalchemy import delete, select
 from app import i18n, schedule_routes
 from app.attendance_reasons import reason_text
 from app.main import app as main_app
-from app.main import templates
 
 # app.schedule_routes is in app.threeway_plugins.PLUGIN_MODULES, so importing app.main mounts it on the app above.
 
@@ -403,6 +402,21 @@ def test_the_register_status_shows_in_the_page_language(schedule_client, monkeyp
     assert "Not exported yet" in page.text
     client.cookies.set("my_hr_language", "zh")
     assert "已导出" in client.get("/schedules?month=2026-12").text
+
+
+def test_the_month_is_read_as_a_month_not_as_a_machine_code(schedule_client, monkeypatch):
+    """Main, 10 Dec 2026: the Security tile printed the raw "2026-12" next to the export button. The owner reads a month
+    name in his own language and word order; the machine value stays in the form field and nowhere else."""
+    client = schedule_client
+    login(client)
+    expected = {"ar": "ديسمبر 2026", "en": "December 2026", "zh": "2026年12月"}
+    for language, label in expected.items():
+        client.cookies.set("my_hr_language", language)
+        page = client.get("/schedules?month=2026-12")
+        assert page.status_code == 200, language
+        assert label in page.text, (language, label)
+        # The visible text never carries the machine code; the input's value attribute still does.
+        assert ">2026-12<" not in page.text, language
 
 
 def test_every_page_is_pure_in_its_own_language(schedule_client, monkeypatch):

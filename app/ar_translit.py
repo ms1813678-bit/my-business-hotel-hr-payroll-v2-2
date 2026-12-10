@@ -106,6 +106,36 @@ def _word(word: str) -> str:
     return text.capitalize() if text else ""
 
 
+def latin_name(employee) -> str:
+    """The name a printed English or Chinese page carries: what HR typed, else the generated Latin spelling.
+
+    Names are entered in Arabic and the Latin spelling is meant to appear in the English and Chinese pages
+    (Mo, 1 Dec 12:59). The generator only ran in the suggestion flow, so an employee typed in Arabic only left the
+    Latin field empty and a legal sheet printed a dash in the name field (Main, 10 Dec 2026, 03:48). A dash or a
+    blank in a name field is never allowed on a printed page: when nothing is stored, the generator runs here.
+    Falls back to the Arabic name only when the name has no Arabic letters to spell.
+    """
+    typed = (getattr(employee, "full_name_latin", None) or "").strip()
+    if typed:
+        return typed
+    arabic = (getattr(employee, "full_name", None) or "").strip()
+    return transliterate(arabic) or arabic
+
+
+def document_person_name(item, language: str) -> str:
+    """The name a document carries: the Latin spelling on an English or Chinese sheet, the Arabic on an Arabic one.
+
+    Mo, 1 Dec 2026: the Latin spelling appears on the English and Chinese pages. A payroll item freezes the name it was
+    paid under, and the Latin snapshot is only stored when HR typed one, so an employee entered in Arabic only reached
+    the English register and payslip as Arabic (Main, 10 Dec 2026). The frozen Arabic snapshot is spelled here.
+    """
+    arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
+    if language not in ("en", "zh"):
+        return arabic
+    latin = (getattr(item, "employee_name_latin_snapshot", None) or "").strip()
+    return latin or transliterate(arabic) or arabic
+
+
 def transliterate(name: str) -> str:
     """Latin spelling of an Arabic person name. Always Latin letters; '' only for text with no Arabic letters."""
     words = [w for w in re.split(r"\s+", (name or "").strip()) if w]

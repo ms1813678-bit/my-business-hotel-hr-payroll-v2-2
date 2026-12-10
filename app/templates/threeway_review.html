@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_label_value.html" import kv, kv_block %}
 {% set active_nav = "attendance" %}
 {% block title %}مراجعة المصادر الثلاثة{% endblock %}
 {% block content %}
@@ -25,7 +26,7 @@
     <label for="threeway-year">السنة</label>
     <input id="threeway-year" name="year" type="number" min="2000" max="2100" value="{{ year }}" required>
     <label for="threeway-month">الشهر</label>
-    <input id="threeway-month" name="month" type="number" min="1" max="12" value="{{ month }}" required>
+    <input id="threeway-month" name="month" type="number" min="1" max="12" value="{{ month|iso_input }}" required>
     <button type="submit">تشغيل المقارنة</button>
   </form>
 </section>
@@ -33,29 +34,26 @@
 <section class="notice">
   <p><strong>{{ open_count }}</strong> <span>الأيام المفتوحة</span></p>
   {% if run %}
-  <p><span>آخر تشغيل</span> <bdi dir="ltr">{{ run.at }}</bdi> <bdi data-no-translate>{{ run.actor }}</bdi>
-    <span>—</span> <span>تلقائي</span> <bdi dir="ltr">{{ run.auto }}</bdi> <span>·</span>
-    <span>مراجعة</span> <bdi dir="ltr">{{ run.review }}</bdi></p>
+  {{ kv('آخر تشغيل', run.at, inline=True) }}
+  {{ kv('تلقائي', run.auto, inline=True) }}
+  {{ kv('مراجعة', run.review, inline=True) }}
   {% endif %}
 </section>
 
 {% for item in items %}
 <section class="notice">
   <h2><bdi data-no-translate>{{ item.employee_code }} {{ item.employee_name }}</bdi> <span>—</span>
-    <bdi dir="ltr">{{ item.date }}</bdi></h2>
+    <bdi dir="ltr">{{ item.date|fmt_d }}</bdi></h2>
   {% for issue in item.issues %}
-  <p><span>السبب</span> <bdi>{{ issue.reason }}</bdi></p>
+  {{ kv('السبب', issue.reason) }}
   {% if issue.difference_rows %}
-  <p><span>الفرق</span>
-    {% for label, value in issue.difference_rows %}<bdi>{{ label }}</bdi>
-    <bdi dir="ltr" data-no-translate>{{ value }}</bdi>{% if not loop.last %} <span>·</span> {% endif %}{% endfor %}
-  </p>
+  {% call kv_block('الفرق') %}{% for label, value in issue.difference_rows %}<span class="kv-pair"><span class="kv-label">{{ label }}</span><span class="kv-value" dir="ltr" data-no-translate>{{ value }}</span></span>{% endfor %}{% endcall %}
   {% endif %}
   {% endfor %}
   <form method="post" action="/attendance/threeway-review/{{ item.id }}/pass">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="year" value="{{ year }}">
-    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="month" value="{{ month|iso_input }}">
     <label for="threeway-reason-{{ item.id }}">سبب المراجعة والاعتماد</label>
     <input id="threeway-reason-{{ item.id }}" name="reason" type="text" maxlength="400" required>
     <button type="submit">اعتماد</button>

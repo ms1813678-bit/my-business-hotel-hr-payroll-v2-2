@@ -8,11 +8,11 @@
 <section class="notice">
 <form method="post" action="/forms/receipt/print" id="receipt-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <div class="form-grid">
-<label>التاريخ<span class="field-hint">{{ field_hint('forms_receipt','date') }}</span><input type="date" name="date" value="{{ values.get('date','') }}" required></label>
+<label>التاريخ<span class="field-hint">{{ field_hint('forms_receipt','date') }}</span><input type="date" name="date" value="{{ values.get('date','')|iso_input }}" required></label>
 <label>اسم الموظف<span class="field-hint">{{ field_hint('forms_receipt','employee_name') }}</span><input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
 <label>المسمى الوظيفي<span class="field-hint">{{ field_hint('forms_receipt','job_title') }}</span><input name="job_title" value="{{ values.get('job_title','') }}" maxlength="120" required></label>
 <label>الرقم القومي<span class="field-hint">{{ field_hint('forms_receipt','national_id') }}</span><input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>
-<label>تاريخ مباشرة العمل<span class="field-hint">{{ field_hint('forms_receipt','start_date') }}</span><input type="date" name="start_date" value="{{ values.get('start_date','') }}" required></label>
+<label>تاريخ مباشرة العمل<span class="field-hint">{{ field_hint('forms_receipt','start_date') }}</span><input type="date" name="start_date" value="{{ values.get('start_date','')|iso_input }}" required></label>
 </div>
 <button class="primary" type="submit">معاينة وطباعة</button>
 </form></section>

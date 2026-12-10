@@ -266,7 +266,7 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
             comparison=client.post('/leave/departments/compare',data={'csrf_token':csrf,'export_id':export_id},
                 files={'department_workbook':('department.xlsx',exported.content),
                     'fingerprint_workbook':('fingerprint.xlsx',fingerprint)})
-            assert comparison.status_code==200 and '2026-05-17T08:00:00' in comparison.text
+            assert comparison.status_code==200 and '17/05/2026 08:00' in comparison.text
             with SessionLocal() as compare_db:
                 stored=compare_db.scalar(select(DepartmentFingerprintPreparation))
                 assert stored.fingerprint_bytes==fingerprint

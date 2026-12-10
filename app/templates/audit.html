@@ -25,10 +25,10 @@
       </select>
     </label>
     <label>من تاريخ
-      <input type="date" name="from_date" value="{{ filters.from_date }}">
+      <input type="date" name="from_date" value="{{ filters.from_date|iso_input }}">
     </label>
     <label>إلى تاريخ
-      <input type="date" name="to_date" value="{{ filters.to_date }}">
+      <input type="date" name="to_date" value="{{ filters.to_date|iso_input }}">
     </label>
     <div><button type="submit" class="btn-primary">تصفية</button> <a class="button-link btn-soft" href="/settings/audit">إظهار الكل</a></div>
   </form>

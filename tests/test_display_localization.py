@@ -1,5 +1,6 @@
 """Items 47/48/50: upload picker labels, review-status and department display
 localization, and visible day/month/year date examples."""
+import re
 from pathlib import Path
 
 from app.audit_display import STATUS_LABELS_AR
@@ -50,3 +51,164 @@ def test_date_picker_shows_day_month_year_example_placeholder():
     assert "25/10/2026" in js
     assert "DD/MM/YYYY" in js
     assert "PLACEHOLDER_TEXT" in js
+
+
+# A stored timestamp printed raw is developer text: the departments page showed
+# `2026-12-10T05:02:28+02:00` next to "open the review" until this gate, and the experience certificate printed
+# `2023-03-01` inside a sentence while every other date on the program reads `01/03/2023`.
+# A value inside a tag attribute (a date input's value/min, a link's query string) is machine-facing and stays raw:
+# that is the shape the browser and the server both need, and formatting it there breaks the form.
+_HELPER_KEY = re.compile(r"^field_hint\(")
+_URL_VALUE = re.compile(r"\|\s*urlencode\b")
+# Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
+# recorded exclusion stops occurring, so a dead exception cannot keep guarding itself.
+# A pattern-shaped excuse let `{{ x.paid_on if x.paid_on else '-' }}`, `{{ row.get('paid_on') }}` and a
+# strftime with any format walk past the gate (Main, 10 Dec 2026). Each place that is not a date is named
+# here by file and line, and the gate fails if one of them stops being flagged.
+_UNFORMATTED_BY_LINE = {
+    ("ai.html", 137): "a label choice over field keys, prints words",
+    ("ai.html", 140): "a label choice over field keys, prints words",
+    ("leave.html", 78): "a leave year number, prints four digits",
+    ("leave_carry_grant.html", 4): "a source year number, prints four digits",
+    ("leave_carry_grant.html", 7): "a source and target year number, prints four digits",
+    ("leave_carry_grant.html", 8): "a target year number, prints four digits",
+    ("leave_departments.html", 9): "a dict lookup turning a day kind into its label, prints words",
+    ("leave_month_earning.html", 8): "a policy year number, prints four digits",
+    ("leave_month_review.html", 11): "a dict lookup turning a day kind into its label, prints words",
+    ("leave_policies.html", 11): "a policy year number, prints four digits",
+    ("leave_zero_decision.html", 11): "a leave type label and a source year number, prints words and four digits",
+}
+_RECORDED_EXCLUSIONS = {
+    "helper key": "field_hint('screen','field') returns a hint key, not a date",
+    "url value": "a urlencode()d filter value is a query parameter, not text on a screen",
+}
+
+
+def _inside_tag_attribute(text, start):
+    return text.rfind("<", 0, start) > text.rfind(">", 0, start)
+
+
+def _raw_timestamp_prints():
+    """Every `{{ ... }}` that prints a stored date or timestamp without a formatting filter, outside attributes."""
+    found, used = [], set()
+    templates = Path(__file__).resolve().parents[1] / "app" / "templates"
+    for path in sorted(templates.glob("*.html")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\{\{(.+?)\}\}", text, re.S):
+            expression = " ".join(match.group(1).split())
+            if _URL_VALUE.search(expression):
+                used.add("url value")
+                continue
+            if _HELPER_KEY.search(expression):
+                used.add("helper key")
+                continue
+            if _inside_tag_attribute(text, match.start()):
+                continue
+            # A date is recognised by the filter it goes through, not only by the name it carries: `_on`, `_start`,
+            # `_end`, `_time`, `_from`, `_to`, `_day`, `_month` and `_year` were slipping past the name rule
+            # (Muse review, Main, 10 Dec 2026).
+            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m|fmt_time)\b", expression)
+            program_strftime = re.search(r"strftime\(\s*['\"](%H:%M|%d/%m/%Y %H:%M|%d/%m/%Y)['\"]\s*\)", expression)
+            date_name = re.search(r"\b\w+_(at|date|dates|on|start|end|time|from|to|day|month|year)\b", expression)
+            if "isoformat()" in expression or (date_name and not (formatted or program_strftime)):
+                line = text.count("\n", 0, match.start()) + 1
+                if (path.name, line) in _UNFORMATTED_BY_LINE:
+                    used.add((path.name, line))
+                    continue
+                found.append((path.name, f"line {line}: {expression}"))
+    return found, used
+
+
+def test_no_template_prints_a_stored_date_or_timestamp_raw():
+    found, used = _raw_timestamp_prints()
+    unexpected = [f"{name}: {expression}" for name, expression in found]
+    assert unexpected == [], "raw date or timestamp on a screen: " + "; ".join(unexpected)
+    # An allowlist entry that stops being flagged is a place the gate no longer reaches, so it fails here.
+    gone = sorted(f"{name}:{line}" for name, line in set(_UNFORMATTED_BY_LINE) - used)
+    assert gone == [], "allowlisted places that are no longer flagged: " + ", ".join(gone)
+
+
+def test_every_recorded_exclusion_still_occurs():
+    used = _raw_timestamp_prints()[1]
+    missing = sorted(set(_RECORDED_EXCLUSIONS) - used)
+    assert missing == [], f"recorded exclusions that no longer occur: {missing}"
+
+
+_DISPLAY_KEYWORDS = {"reason", "message", "detail", "note", "label", "summary", "text"}
+
+
+def test_no_isoformat_builds_display_text():
+    """`.isoformat()` may build a machine value, never a sentence a person reads.
+
+    A sentence assembled in Python with isoformat() reaches the screen through a template that has no
+    date in its expression, so the template gate cannot see it (Main, 10 Dec 2026). This walks the
+    program instead: an f-string that calls isoformat() and lands in a display keyword fails here.
+    """
+    import ast
+
+    root = Path(__file__).resolve().parents[1] / "app"
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        parents = {}
+        for node in ast.walk(tree):
+            for child in ast.iter_child_nodes(node):
+                parents[child] = node
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.JoinedStr):
+                continue
+            calls_isoformat = any(
+                isinstance(part, ast.FormattedValue)
+                and isinstance(part.value, ast.Call)
+                and getattr(part.value.func, "attr", "") == "isoformat"
+                for part in node.values
+            )
+            if not calls_isoformat:
+                continue
+            key = parents.get(node)
+            name = getattr(key, "arg", None) or getattr(key, "id", None)
+            if name in _DISPLAY_KEYWORDS:
+                offenders.append(f"{path.name}:{node.lineno} -> {name}")
+    assert offenders == [], "isoformat() building display text: " + "; ".join(offenders)
+
+
+_SCREENS_UNDER_THE_RENDER_GUARD = (
+    "/",
+    "/settings/audit",
+    "/leave/insurance-years",
+    "/leave/tier-recalc",
+    "/leave/balance-explanation",
+    "/leave/late-year",
+    "/payroll",
+    "/attendance/review",
+)
+
+
+def test_no_screen_lets_a_stored_date_reach_the_page():
+    """Render the screens with a guard that refuses a date object, not a gate that reads names.
+
+    A template gate sees only what a template says; this sees the value. A screen that prints a date through a
+    path the gate cannot read fails here (Main, 10 Dec 2026).
+    """
+    from fastapi.testclient import TestClient
+
+    import app.main as main_module
+    from app.render_guard import strict_finalize
+
+    original = main_module.templates.env.finalize
+    main_module.templates.env.finalize = strict_finalize
+    try:
+        with TestClient(main_module.app) as client:
+            page = client.get("/login")
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
+            client.post("/login", data=dict(csrf_token=token, username="admin", password="admin123"),
+                        follow_redirects=False)
+            reached = []
+            for path in _SCREENS_UNDER_THE_RENDER_GUARD:
+                try:
+                    client.get(path)
+                except Exception as exc:  # the guard raises through the render
+                    reached.append(f"{path}: {exc}")
+            assert reached == [], "a stored date reached a page: " + "; ".join(reached)
+    finally:
+        main_module.templates.env.finalize = original

@@ -124,6 +124,36 @@ def test_a_payment_must_be_whole_pounds(payroll_client):
     assert "付款金额必须是整数埃及镑" in c.get(f"/payroll/runs/{run_id}?error=payment_not_whole").text
 
 
+@pytest.mark.parametrize("amount,status,expected,message", [
+    ("NaN", 422, None, "outside the allowed range"),
+    ("Infinity", 422, None, "outside the allowed range"),
+    ("0.004", 303, "payment_not_whole", "\u062c\u0646\u064a\u0647 \u0635\u062d\u064a\u062d"),
+])
+def test_an_amount_that_cannot_be_a_payment_is_refused_not_crashed(payroll_client, amount, status, expected, message):
+    """NaN raised InvalidOperation on the first comparison, infinity raised inside money(), and 0.004 stored 0.00 and
+    broke the column's amount > 0 check as an IntegrityError (Main, 10 Dec 2026, 03:41).
+
+    Through the form, NaN and infinity never reach the domain: the form layer refuses the string (422). The guard in
+    add_payroll_payment is what protects a caller that builds the Decimal itself, so both halves are checked here.
+    """
+    c = payroll_client; login(c)
+    run_id, item_id = _closed_item(c)
+    token = csrf(c.get(f"/payroll/runs/{run_id}"))
+    r = c.post(f"/payroll/items/{item_id}/payments",
+               data={"csrf_token": token, "amount": amount, "paid_date": "2026-11-05", "method": "cash",
+                     "reference": "x"}, follow_redirects=False)
+    assert r.status_code == status, r.status_code         # never a 500
+    if expected:
+        assert f"error={expected}" in r.headers["location"]
+    with c.test_session_factory() as db:
+        assert db.scalar(select(PayrollPayment)) is None
+        item = db.get(PayrollItem, item_id)
+        with pytest.raises(ValueError) as raised:
+            pw.add_payroll_payment(db, item, amount=D(amount), paid_date=date(2026, 11, 5), method="cash",
+                                   reference=None, actor="t")
+    assert message in str(raised.value)
+
+
 def test_a_correction_must_be_whole_pounds(payroll_client):
     """A correction replaces a recorded payment, so it obeys the same whole-pound rule as the payment: a
     fractional correction put the item back above its recomputed net and the printed payslip disagreed with what

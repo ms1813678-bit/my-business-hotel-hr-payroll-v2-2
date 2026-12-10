@@ -1,6 +1,6 @@
 """Printed money: whole pounds, rounded line by line before anything is added up.
 
-Mo, 5 Dec 2026 through Main: printed amounts carry no piastres ("احبها كده
+Mo, WhatsApp 6 Dec 2026 22:17–22:19 (through Main): printed amounts carry no piastres ("احبها كده
 0123456789"). Each line is rounded to the nearest pound first and the printed
 total is the sum of those printed lines, so a sheet can never show a total that
 disagrees with the rows above it. The arithmetic behind the figures keeps its

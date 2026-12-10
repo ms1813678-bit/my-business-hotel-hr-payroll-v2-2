@@ -211,13 +211,16 @@ WINDOWS_SECONDS_8E1={
 }
 DEFAULT_SECONDS=2
 CHUNKS=12
-LINUX_CHUNKS=5
+LINUX_CHUNKS=6
 LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
 # The per-session cap and the Linux job ceiling have to agree, or a session that hits the cap is killed by the
 # job instead of being reported by the suite. Run 47643395646 lost session 3 of 5 to the cap at 73% with every
-# test passing, and the 90-minute job had no room left to say so. Five sessions at the cap plus the checkout,
+# test passing, and the 90-minute job had no room left to say so. Six sessions at the cap plus the checkout,
 # setup, migration, init and teardown reserve is 9,600 s, which is the Linux job ceiling in tests.yml (160 min).
-SESSION_TIMEOUT=1800
+# Six sessions at 1,800 s would need 11,400 s, so the cap came down to 1,500 s instead of raising the ceiling. The
+# session count went up because 211 files on one database left rows that failed 22 later files, and one session per
+# six chunks keeps each database smaller (Main, 10 Dec 2026).
+SESSION_TIMEOUT=1500
 LINUX_JOB_CEILING=9600
 LINUX_RESERVE=600
 # A planned session must also fit the cap with headroom, so a slower runner day cannot turn the plan into a
@@ -304,6 +307,51 @@ def linux_chunks(files):
     return groups
 
 
+def requested_shard(argv):
+    """`--shard N/M`: run only session group N of M. Sessions, never files: a session owns one fresh database."""
+    if '--shard' not in argv:
+        return None
+    at=argv.index('--shard')
+    if at+1>=len(argv):
+        raise RuntimeError('--shard needs N/M.')
+    index,slash,total=argv[at+1].partition('/')
+    if not slash or not index.isdigit() or not total.isdigit():
+        raise RuntimeError('--shard needs N/M with whole numbers.')
+    index,total=int(index),int(total)
+    if total<1 or not 1<=index<=total:
+        raise RuntimeError('--shard needs 1 <= N <= M.')
+    return index,total
+
+
+def shard_sessions(sessions,index,total):
+    """Split whole sessions across M shards, balanced by planned weight, and keep shard `index`.
+
+    A session is the unit because it owns one freshly migrated database: splitting files across shards would put two
+    shards on the same rows. Balancing uses the same measured map as the session split, and an unknown file keeps the
+    conservative default rather than being dropped. The database name is left exactly as the session declares it: the
+    shards run on separate machines, so nothing collides, and a prefix in front of the name broke the guards that read it
+    (`synthetic_leave_` in app/leave_synthetic_transition.py:36, the disposable-name prefixes in
+    tests/sync_uid_test_support.py:20) and turned eleven tests red for a naming convention (Main, 10 Dec 2026, 03:31).
+    Widening those guards to accept a CI prefix was refused for the same reason.
+    """
+    import json
+    profile=json.loads(LINUX_TIMING_FILE.read_text())
+    weights=[sum(profile['seconds'].get(f,30) for f in subset) for _,_,_,subset,_ in sessions]
+    order=sorted(range(len(sessions)),key=lambda i:-weights[i])
+    loads=[0]*total
+    buckets=[[] for _ in range(total)]
+    for i in order:
+        lightest=min(range(total),key=lambda b:(loads[b],b))
+        buckets[lightest].append(i); loads[lightest]+=weights[i]
+    kept=[]
+    for i in sorted(buckets[index-1]):
+        database,name,number,subset,groups_total=sessions[i]
+        kept.append((database,name,number,subset,groups_total))
+    print(f'CI shard {index}/{total}: {len(kept)} of {len(sessions)} sessions, planned {loads[index-1]}s '
+          f'(all shards: {loads})',flush=True)
+    return kept
+
+
 def session_groups(files):
     # Windows retains its existing weights, chunk count and splitting algorithm.
     if len(files)<CHUNKS*10:return [files]
@@ -359,7 +407,14 @@ def database_runs(name,group,isolated=frozenset()):
 # A database refusing a row because the same data is already there, from an earlier file in the same database. The marker
 # set is a fallback for the collision class the marker files cannot predict: a file that builds a payroll run through a
 # helper does not name PayrollRun, so it is not isolated up front and collides at run time (Main, 9 Dec 2026).
-COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt')
+# A file that leaves rows behind shows up in a later file as one of these, and running that file alone tells the two
+# apart: if it passes alone it was the rows, and if it fails alone it is its own defect. A foreign key that points at a
+# department another file removed, and a selection whose employee/department no longer matches, are the same shape as a
+# duplicate key - both were missing from this list, so the 22 files that failed on b53230c6 were never retried alone and
+# nothing in the log said whether they fail on their own (Main, 10 Dec 2026, read off the Linux log).
+COLLISION_MARKERS=('duplicate key value violates unique constraint','already exists','Existing opening receipt',
+    'ForeignKeyViolation','employees_department_id_fkey',
+    'Resolved employee/department selection no longer matches')
 
 
 def failed_files(output):
@@ -419,6 +474,9 @@ def main():
             # Inside a session, every workflow acceptance file gets a database of its own.
             for database,subset in database_runs(f'{name}_s{number}',group,workflow_files(root)):
                 sessions.append((database,name,number,subset,len(groups)))
+    shard=requested_shard(sys.argv[1:])
+    if shard:
+        sessions=shard_sessions(sessions,shard[0],shard[1])
     # Refuse collisions before doing any work or dropping anything.
     created=[]
     isolated_by_marker=sum(len(subset) for _,_,_,subset,_ in sessions if len(subset)==1)

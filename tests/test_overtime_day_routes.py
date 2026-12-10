@@ -174,6 +174,36 @@ def test_daily_template_english_chinese_have_no_untranslated_ui():
     for language in ('en','zh'):assert not re.search('[\u0600-\u06ff]',translate_html(rendered,language))
 
 
+
+def test_monthly_total_line_keeps_each_label_and_value_separate():
+    """The monthly total line is the one place the owner reads two amounts together (Main, 10 Dec 2026).
+
+    Each label and its value are two elements: a label sharing a text node with its number reads as one
+    sentence, which is the defect the glued-pair sweep exists for. Both languages that translate the line
+    keep the sentence translated, because the sentence's own catalog key includes its leading period.
+    """
+    from app.main import templates
+    from app.i18n import translate_html
+    from types import SimpleNamespace as NS
+    from datetime import date
+    from starlette.requests import Request
+    from app.overtime_day_routes import overtime_day_router
+    request=Request({'type':'http','method':'GET','path':'/','headers':[],'query_string':b'','session':{},'state':{'language':'ar','admin_role':'system_admin'}})
+    item=NS(id=1,employee_name_snapshot='Test Employee',employee_code_snapshot='TEST',salary_basis=6000,performance_bonus=1000)
+    run=NS(id=1,period_start=date(2026,2,1),period_end=date(2026,2,28),status='draft')
+    overtime_day_router(templates)
+    monthly=dict(hours=12,amount='1,234.50',digest='d'*64)
+    rendered=templates.env.get_template('overtime_day_review.html').render(request=request,item=item,run=run,review=None,awards=[],monthly=monthly,csrf_token='synthetic',admin='synthetic')
+    assert rendered.count('class="kv-pair')==2,rendered.count('class="kv-pair')
+    assert '<span class="kv-label">الساعات</span><span class="kv-value"><bdi>12</bdi>' in rendered
+    assert '<span class="kv-label">المبلغ</span><span class="kv-value"><bdi>1,234.50</bdi>' in rendered
+    assert '<span>المبلغ</span> 1,234.50' not in rendered
+    for language in ('en','zh'):
+        out=translate_html(rendered,language)
+        assert not re.search('[\u0600-\u06ff]',out),re.findall('[\u0600-\u06ff][^<]*',out)
+        assert out.count('class="kv-pair')==2
+        assert '1,234.50' in out
+
 @pytest.mark.parametrize('competitor',['login','daily_post','restore_gate'])
 def test_product_get_shared_read_vs_login_post_restore(committed_day,monkeypatch,competitor):
     import threading

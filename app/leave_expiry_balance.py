@@ -18,7 +18,7 @@ Three rules this module keeps:
 """
 import logging
 import time
-from datetime import date, datetime
+from datetime import datetime
 
 from app.leave_carry_expiry_auto import _PASS_LOCK, mark_due_grants
 from app.leave_ledger_read import grouped_ledger_balances, ledger_balance

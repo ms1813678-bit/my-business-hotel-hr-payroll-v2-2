@@ -138,7 +138,7 @@ _OPENING = {
     'Existing leave records for these categories; not treated as already reflected.': (
         'existing', 'فيه سجلات إجازات مسجّلة على الأرصدة دي، ومش بنعتبرها منعكسة. استخدم تعديل مُراجَع.'),
     'Complete A/W/H confirmed source required.': (
-        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوي، عمل، مرض) كاملة.'),
+        'source', 'المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوية، راحة أسبوعية، عطلة رسمية) كاملة.'),
     'Confirmed source must share employee, basis date and reason.': (
         'source', 'المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.'),
     'Manual opening must be finite and nonnegative.': ('value', 'الرصيد الافتتاحي لازم يكون رقم موجب.'),
@@ -230,7 +230,31 @@ _DEVICE = {
         'device_history',
         'غير متاح على هذا الجهاز: سجل سنوات التأمينات على الجهاز الرئيسي. راجع الجهاز الرئيسي'),
 }
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE}
+# Nine codes raised in app/main.py reached the error page as the code itself in all three languages. Each sentence says
+# what the owner has to do next, in the tone of the tables above (Main, 10 Dec 2026).
+_RAW_CODES = {
+    'invalid_report_export': (
+        'report', 'تعذر حفظ التقرير: الصيغة المطلوبة لازم تكون Excel أو PDF، أو إن الملف طالع فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
+    'security_department_not_configured': (
+        'department', 'مفيش قسم أمن محدد في الإعدادات. اختار قسم الأمن من إعدادات الأقسام قبل ما تجهّز جدول الأمن.'),
+    'security_department_must_have_at_least_two_active_employees': (
+        'employees', 'قسم الأمن لازم يكون فيه موظفين نشطين، واثنين على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
+    'security_employee_identifiers_are_ambiguous_for_excel_mapping': (
+        'identity', 'فيه رقم أو كود موظف متكرر لأكثر من موظف في قسم الأمن، فمش ممكن نعرف اليوم بتاع مين. راجع أرقام الموظفين.'),
+    'security_employee_identifiers_must_resolve_to_at_least_two_employees': (
+        'identity', 'أرقام موظفين قسم الأمن كلها بتوصل لنفس الموظف. راجع أرقام الموظفين في ملف الموظف.'),
+    'no_employee_identifiers_configured': (
+        'identity', 'مفيش أرقام موظفين مسجلة، فمش ممكن نربط ملف البصمة بالموظفين. سجّل كود الموظف أو رقم البصمة في ملف الموظف الأول.'),
+    'unsupported_attendance_source_type': (
+        'source', 'نوع ملف الحضور مش معروف. اختار تقرير البرنامج أو ملف البصمة.'),
+    'attendance_import_issue_not_found': (
+        'reference', 'المشكلة اللي بتحاول تحلها مش موجودة في دفعة الاستيراد دي. افتح دفعة الاستيراد تاني.'),
+    'security_roster_day_not_ready_for_approval': (
+        'ready', 'اليوم ده مش جاهز للاعتماد: فيه تعارض أو بيانات ناقصة. راجع اليوم قبل ما تعتمده.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE,
+                  **_RAW_CODES}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
 POLICY_SENTENCES = {code: sentence for code, sentence in _POLICY.values()}
@@ -316,6 +340,7 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
 # its own specific sentence for the refusals it knows; this is only what is left when nothing specific can be said
 # (Main, 9 Dec 2026). Formal Arabic, because the interface does not use the spoken form (Mo's rule).
 GENERIC_CODE = '1'
+# Technical failure message: the reader is told to call the technician who installed the system, not the HR manager role.
 GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
 
 

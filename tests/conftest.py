@@ -22,6 +22,45 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 utf8_read_guard.install()
 
 
+@pytest.fixture(autouse=True)
+def no_restored_database_flag_left_armed():
+    """Start every test with the post-restore passphrase requirement off.
+
+    A restore arms ``post_restore_passphrase_required`` and the login route then answers 401 until the backup
+    passphrase is presented - correct for the product, and on the login screen the owner is told what to do. In the
+    suite the flag outlives the file that armed it, and every later test in the same database that signs in gets 401
+    instead of 303: test_insurance_years_http_pg::test_screen_roles_review_save_and_secondary failed that way on both
+    Linux and Windows (Main, 10 Dec 2026). Clearing it here closes the whole class at once instead of chasing the
+    file that arms it, the same way the restore-security purge had to take its employees with it.
+    """
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+
+    def clear():
+        """Turn the passphrase requirement off, and never hide a failure to do it.
+
+        A swallowed error here would let the very 401 this exists to prevent happen again with nothing in the
+        output, which is worse than no fixture at all (Main, 10 Dec 2026).
+        """
+        from sqlalchemy.exc import OperationalError, ProgrammingError
+
+        try:
+            with SessionLocal.begin() as db:
+                db.execute(text("UPDATE system_settings SET value = '' "
+                                "WHERE key = 'post_restore_passphrase_required' AND value <> ''"))
+        except (ProgrammingError, OperationalError) as exc:
+            # A run with no migrated database behind it (a test that builds its own schema) has no flag to
+            # clear. Only that case is allowed through; anything else fails loudly.
+            if "does not exist" not in str(exc).lower() and "no such table" not in str(exc).lower():
+                raise
+
+    clear()
+    yield
+    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order.
+    clear()
+
+
 def _alembic_head() -> str:
     from alembic.config import Config
     from alembic.script import ScriptDirectory

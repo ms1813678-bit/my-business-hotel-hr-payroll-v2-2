@@ -121,52 +121,6 @@ def _usage(db, *, monthly_receipt_id, usage_ledger_id, employee_id, leave_type_i
         employee_id=employee_id,leave_type_id=leave_type_id,work_date=work_date.isoformat(),code=code)
 
 
-def ordered_grants(db, *, employee_id, leave_type_id, work_date, identity):
-    """Every grant that can still cover this work date, oldest first (FIFO: Main, 9 Dec 2026).
-
-    A candidate is offered only if `_grant` accepts it for this work date, so the list never names a grant that would then
-    be refused at consumption time. Remaining capacity is the grant ceiling minus what earlier attributions already used.
-    Ordering is by the grant's own availability start, which is what `_grant` calls the grant's refusal order, with a carry
-    grant before an annual grant that starts the same day.
-    """
-    from app.models import LeaveAnnualSettlement, LeaveCarryAllocation
-    candidates = [("carry", row.id) for row in db.scalars(select(LeaveCarryAllocation).where(
-        LeaveCarryAllocation.employee_id == employee_id,
-        LeaveCarryAllocation.leave_type_id == leave_type_id)).all()]
-    candidates += [("annual", row.id) for row in db.scalars(select(LeaveAnnualSettlement).where(
-        LeaveAnnualSettlement.employee_id == employee_id,
-        LeaveAnnualSettlement.leave_type_id == leave_type_id)).all()]
-    grants = []
-    for kind, grant_id in candidates:
-        try:
-            grant = _grant(db, grant_kind=kind, grant_id=grant_id, employee_id=employee_id,
-                           leave_type_id=leave_type_id, work_date=work_date, identity=identity)
-        except ValueError:
-            continue
-        grants.append(grant)
-    used = {}
-    for row in db.scalars(select(LeaveCarryConsumption).where(
-            LeaveCarryConsumption.employee_id == employee_id,
-            LeaveCarryConsumption.leave_type_id == leave_type_id).limit(10001)).all():
-        key = (row.grant_kind, row.grant_id)
-        used[key] = used.get(key, Fraction()) + Fraction(row.quantity_canonical)
-    for grant in grants:
-        grant["attributed"] = used.get((grant["kind"], grant["id"]), Fraction())
-        grant["remaining"] = Fraction(grant["ceiling"]) - grant["attributed"]
-    grants.sort(key=lambda g: (g["available_from"], 0 if g["kind"] == "carry" else 1, str(g["id"])))
-    return [g for g in grants if g["remaining"] > 0]
-
-
-def first_available_grant(db, *, employee_id, leave_type_id, work_date, quantity, identity):
-    """The oldest grant that can still carry this quantity on this work date, or None."""
-    amount = as_fraction(quantity)
-    for grant in ordered_grants(db, employee_id=employee_id, leave_type_id=leave_type_id, work_date=work_date,
-                                identity=identity):
-        if grant["remaining"] >= amount:
-            return grant
-    return None
-
-
 def _verify_recorded(db,row):
     request=json.loads(row.request_json);result=json.loads(row.result_json)
     audits=db.scalars(select(AuditLog).where(AuditLog.action=='leave_carry_consumed',
@@ -185,8 +139,9 @@ def _verify_recorded(db,row):
     return request,result
 
 
-def _derive(db, *, grant_kind=None,grant_id=None,employee_id,leave_type_id,monthly_receipt_id,usage_ledger_id,work_date,quantity,reason,identity):
-    if (type(employee_id) is not int or employee_id<1 or type(leave_type_id) is not int or leave_type_id<1
+def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,monthly_receipt_id,usage_ledger_id,work_date,quantity,reason,identity):
+    if (grant_kind not in {'carry','annual'} or not isinstance(grant_id,str) or re.fullmatch('[0-9a-f]{64}',grant_id) is None
+            or type(employee_id) is not int or employee_id<1 or type(leave_type_id) is not int or leave_type_id<1
             or type(work_date) is not date or not isinstance(reason,str) or not 1<=len(reason.strip())<=1000):
         raise ValueError('Explicit grant, employee, type, work date and bounded reason required.')
     from app.models import LeaveCarryExpiry
@@ -195,18 +150,6 @@ def _derive(db, *, grant_kind=None,grant_id=None,employee_id,leave_type_id,month
         raise ValueError('Grant has a recorded expiry exclusion; no later attribution allowed.')
     amount=as_fraction(quantity)
     if not 0<amount<=1:raise ValueError('Explicit positive exact attribution no greater than one register day required.')
-    # FIFO: a day comes off the oldest grant that can still carry it, and a caller cannot skip the queue by naming a newer
-    # grant while an older one still has days (Main, 9 Dec 2026). Naming none lets the service choose.
-    fifo=first_available_grant(db,employee_id=employee_id,leave_type_id=leave_type_id,work_date=work_date,
-        quantity=quantity,identity=identity)
-    if grant_kind is None and grant_id is None:
-        if fifo is None:raise ValueError('No grant still has days available on this work date.')
-        grant_kind,grant_id=fifo['kind'],fifo['id']
-    elif (grant_kind not in {'carry','annual'} or not isinstance(grant_id,str)
-            or re.fullmatch('[0-9a-f]{64}',grant_id) is None):
-        raise ValueError('Explicit supported carry grant kind required.')
-    elif fifo is not None and (fifo['kind'],fifo['id'])!=(grant_kind,grant_id):
-        raise ValueError('An older grant still has days on this work date; consume it first.')
     grant=_grant(db,grant_kind=grant_kind,grant_id=grant_id,employee_id=employee_id,leave_type_id=leave_type_id,work_date=work_date,identity=identity)
     _refuse_unallocated_later_cash(db,grant_kind=grant_kind,grant_id=grant_id,employee_id=employee_id,leave_type_id=leave_type_id)
     usage=_usage(db,monthly_receipt_id=monthly_receipt_id,usage_ledger_id=usage_ledger_id,employee_id=employee_id,

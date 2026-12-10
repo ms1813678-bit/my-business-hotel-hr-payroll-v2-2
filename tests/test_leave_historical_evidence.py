@@ -36,6 +36,27 @@ def history_context(context):  # noqa: F811
     return db, account, auth, fact
 
 
+def test_the_security_purge_takes_the_employees_with_the_departments():
+    """A purge that empties departments and leaves employees behind makes every later fixture fail on a foreign key.
+
+    Twelve tests on b53230c6 failed in setup with employees_department_id_fkey, and the fixture that copies a
+    department from an existing employee is the one that broke (Main, 10 Dec 2026). The purge list has to carry
+    employees, and it has to name them before the departments they point at.
+    """
+    from tests.test_g5t_restore_security_real_pg import TABLES
+    assert 'employees' in TABLES, 'the purge leaves employees pointing at removed departments'
+    assert TABLES.index('employees') < TABLES.index('departments'), 'rows that point at departments go first'
+
+
+def test_the_prior_year_fixture_builds_its_own_department():
+    """It used to copy department_id off the history employee, which made it depend on a row another file can remove."""
+    import inspect
+    from tests.test_leave_completed_year_source import prior_year
+    source = inspect.getsource(prior_year.__wrapped__ if hasattr(prior_year, '__wrapped__') else prior_year)
+    assert 'base.department_id' not in source, 'the fixture copies a department from another employee again'
+    assert 'Department(' in source, 'the fixture no longer creates the department it needs'
+
+
 def count(db, model):
     return db.scalar(select(func.count()).select_from(model))
 

@@ -60,18 +60,18 @@ def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():
 
 
 def test_the_certificate_refusal_sentence_is_the_approved_one_in_all_three_languages():
-    """The sentence Mo approved on 8 Dec 2026, verbatim, in the file the pages read it from.
+    """The refusal sentence, verbatim, in the file the pages read it from.
 
-    Compared character for character: a translation that drifts from the approved wording is a wording change nobody
-    approved, and the old closed-month sentence must not survive beside the new one.
+    It pinned the CERT-1 sentence ("no closed or approved payroll month"). With the pre-CERT-1 source restored the
+    refusal that fires names the two places it looked - the employee file and a closed month - so that sentence is
+    the one that has to be in all three languages.
     """
     from pathlib import Path
     source = Path('app/i18n.py').read_text(encoding='utf-8')
-    ar = ("لا يمكن إصدار الشهادة: لا يوجد شهر رواتب مقفول أو معتمد لهذا الموظف. اقفل شهر الرواتب أولا.")
-    en = ("The certificate can't be issued: this employee has no closed or approved payroll month. "
-          "Close a payroll month first.")
-    zh = "无法出具证明：该员工没有已关闭或已批准的工资月份。请先关闭一个工资月份。"
-    assert source.count(ar) == 2, source.count(ar)
+    ar = "لا يمكن إصدار الشهادة: لا يوجد راتب مسجل في ملف الموظف، ولا يوجد شهر رواتب مقفول."
+    en = ("The certificate can't be issued: there is no salary recorded in the employee's file and no closed "
+          "payroll month.")
+    zh = "无法出具证明：员工档案中没有登记工资，也没有已关闭的工资月份。"
     assert source.count('"' + ar + '": "' + en + '"') == 1
     assert source.count('"' + ar + '": "' + zh + '"') == 1
     certificate = Path('app/salary_certificate.py').read_text(encoding='utf-8')
@@ -167,28 +167,25 @@ def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
     assert MAX_BASIC_SALARY == Decimal('1000000')
 
 
-def test_the_printed_number_is_the_typed_one_and_the_ceiling_is_on_the_basic():
-    """Decision 2, restored by Main 9 Dec 2026: the sheet prints the number HR typed (a difference from the month
-    total is a warning on the review page, not a refusal), and the approved ceiling is applied to the basic the
-    certificate reads, not to the total that includes allowances."""
-    from decimal import Decimal
+def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
+    """The certificate hard-coded latin_name='' so it printed the Arabic name inside an English sentence.
 
-    from app.employee_limits import MAX_BASIC_SALARY
-    from app.salary_certificate import CertificateRefused, certificate_number_check
+    With the Latin name supplied, the English sheet reads "Ahmed Mohamed Ali (أحمد محمد علي)" - the shape the text
+    module already had and nothing was feeding (Main, 10 Dec 2026, 03:48).
+    """
+    from app.salary_certificate_text import paragraphs
+    values = dict(employee_name="أحمد محمد علي", national_id="29001011234567", id_kind="national",
+                  start_date="2025-01-01", date="2026-12-10", salary="8000",
+                  salary_words_ar="ثمانية آلاف", salary_words_zh="八千", latin_name="Ahmed Mohamed Ali",
+                  bank_ar="بنك", bank_zh="银行")
+    _ar, _zh, english_paragraphs = paragraphs(values)
+    english = "\n".join(english_paragraphs)
+    assert "Ahmed Mohamed Ali (أحمد محمد علي)" in english
 
-    source = {'total': '8000', 'basic': '7000'}
-    assert certificate_number_check('8000.00', source) == '8000'
-    # A different number is printed as typed, in whole pounds: the words are computed from this same figure.
-    assert certificate_number_check('5000', source) == '5000'
-    assert certificate_number_check('6500.40', source) == '6500'
-    # Main, 9 Dec 2026: the same rule for every number. A total far above the month is printed and warned about, not
-    # refused in one case and allowed in another; only the employee's real basic is capped.
-    assert certificate_number_check('1500000', source) == '1500000'
-    # A basic inside the ceiling with allowances pushing the total above it is a normal certificate.
-    above = {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY)}
-    assert certificate_number_check(str(MAX_BASIC_SALARY + 500), above) == above['total']
-    with pytest.raises(CertificateRefused) as refused:
-        certificate_number_check(str(MAX_BASIC_SALARY + 500),
-                                 {'total': str(MAX_BASIC_SALARY + 500), 'basic': str(MAX_BASIC_SALARY + 1)})
-    assert 'الحد المسموح' in str(refused.value)
-    assert Decimal('1') == Decimal('1.00')
+
+def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
+    """A female employee was certified to her bank as 先生 ("Mr.") because the sentence hardcoded the honorific.
+    The record holds no gender and a new field is a new question for Mo, so the name stands alone."""
+    chinese = " ".join(sheets(VALUES, "zh")[1][1])
+    assert "先生" not in chinese and "女士" not in chinese
+    assert "兹证明，موظف تجريبي（" in chinese

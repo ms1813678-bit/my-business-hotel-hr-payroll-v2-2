@@ -230,7 +230,9 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush();db.refresh(item)
-    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.17')
+    # This used to pin 6.17: the month summed two unrounded daily awards (3.0864 each). Each day now stores its own
+    # rounded amount (3.09) and the month is the sum of those printed lines, 6.18 (ORDER-2, the same rule as ORDER-1).
+    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.18')
     verify_monthly_snapshot(db,item)
     run.status='approved';db.flush();verify_monthly_snapshot(db,item)
     a.review_notes='Changed source';db.flush()

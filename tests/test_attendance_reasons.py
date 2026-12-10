@@ -1,6 +1,6 @@
 """Every code the attendance, roster and import modules can raise has a readable sentence in all three languages."""
 import pathlib, re
-from app.attendance_reasons import REASONS, attendance_reason
+from app.attendance_reasons import REASONS, UNMAPPED_CODE_TEXT, attendance_reason, reason_text
 
 FILES = [*pathlib.Path("app").glob("attendance_*.py"), *pathlib.Path("app").glob("security_roster*.py")]
 SKIP = {"attendance_reasons.py"}
@@ -17,3 +17,13 @@ def test_every_raised_code_is_mapped():
                 if shown is None or shown == code:
                     missing.add((path.name, code))
     assert not missing, sorted(missing)
+
+
+def test_a_code_no_map_knows_prints_a_sentence_never_the_code():
+    """Main, 10 Dec 2026: a stored code that reaches the owner as itself is the defect, mapped or not yet mapped."""
+    for language in ("ar", "en", "zh"):
+        shown = reason_text("a_code_no_map_knows", language)
+        assert shown == UNMAPPED_CODE_TEXT[language]
+        assert "a_code_no_map_knows" not in shown
+    # A sentence with spaces in it is already readable and stays exactly as it is.
+    assert reason_text("The file has no header row.", "ar") == "The file has no header row."

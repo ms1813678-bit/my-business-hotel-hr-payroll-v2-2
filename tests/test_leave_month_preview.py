@@ -88,6 +88,10 @@ def test_the_screen_refuses_the_annual_figure_under_six_months():
         'leave_month_preview.html': source,
     }), autoescape=True)
     env.globals.update(page_intro=lambda key: '', field_hint=lambda key, name: '', annual_refusal='REFUSED')
+    # The environment carries the app's own filters and globals: a hand-built one starts empty, and the page then
+    # cannot render here while it renders in the app (Main, 10 Dec 2026).
+    from tests.app_template_env import configured
+    configured(env)
 
     def row(under_six, annual_accrued='0', annual_balance='0'):
         return SimpleNamespace(code='E1', name='A', blocked=False, worked='31', weekly_accrued='4',

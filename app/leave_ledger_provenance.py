@@ -12,7 +12,7 @@ from fractions import Fraction
 from sqlalchemy import select
 
 from app.leave_exact_amount import as_fraction, ledger_amount
-from app.models import LeaveBalanceTransaction, LeaveRecord, LeaveType
+from app.models import LeaveBalanceTransaction, LeaveRecord
 
 # The ledger rows a leave request writes: one leave_use per earning year it covers, and
 # the matching leave_reversal rows when the request is cancelled.

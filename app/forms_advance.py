@@ -90,7 +90,7 @@ def _m(value: date | None) -> str:
 
 
 def _money(value: Decimal | None) -> str:
-    # Printed money: whole pounds, no piastres (Mo, 5 Dec 2026; applied to this form on 6 Dec, item 2).
+    # Printed money: whole pounds, no piastres (Mo, WhatsApp 6 Dec 2026 22:17–22:19; applied to this form on 6 Dec, item 2).
     from app.print_amounts import fmt_pounds
     return fmt_pounds(value) if value is not None else ""
 
@@ -99,7 +99,7 @@ def printed_installments(amounts: tuple[Decimal, ...], principal: Decimal | None
     """The installments as the form prints them: whole pounds, and the last one takes the rounding difference so
     the printed installments add up to the printed principal.
 
-    Mo, 5 Dec 2026: printed money carries no piastres. Main, 7 Dec 2026: a 333.34 / 333.33 / 333.33 plan printed
+    Mo, WhatsApp 6 Dec 2026 22:17–22:19: printed money carries no piastres. Main, 7 Dec 2026: a 333.34 / 333.33 / 333.33 plan printed
     "333 / 333" and no longer reached the 1,000 the employee is borrowing, on the sheet he signs. Rounding each
     installment on its own is what breaks the sum, so the last one absorbs the difference instead. The stored
     installments are not changed.
@@ -132,7 +132,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
             return ()
         from app.print_amounts import printed_pounds
         from app.salary_words import currency_words
-        # The words follow the figure printed beside them. The sheet prints whole pounds (Mo, 5 Dec 2026), so the
+        # The words follow the figure printed beside them. The sheet prints whole pounds (Mo, WhatsApp 6 Dec 2026 22:17–22:19), so the
         # words are read off that same whole amount: they used to come from the stored amount, and 1,000.50 printed
         # 1,001 beside "and 50 piastres" (Main, 7 Dec 2026, batch 50 item 1).
         printed = printed_pounds(data.amount)

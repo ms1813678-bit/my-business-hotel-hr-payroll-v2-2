@@ -26,12 +26,25 @@ def test_sick_leave_does_not_track_a_balance(engine):
     assert rows.get("casual") is True, "casual leave keeps its balance"
 
 
-def test_the_change_is_named_in_the_audit_log(engine):
+def test_a_database_holding_no_sick_balance_gets_no_audit_row(engine):
+    """A fresh installation has nothing that changed, so it gets no row saying a sick balance was removed.
+
+    0141 writes the audit row only when the database actually held sick ledger rows, because an audit row on an
+    installation that never had a sick balance would be a false entry in the log the owner reads (Main, 10 Dec 2026).
+    What the file protects is that sick leave no longer carries a balance at all, and that is checked on the column and
+    through add_balance_entry above - not through a row this migration deliberately does not write.
+    """
     with engine.connect() as conn:
-        found = conn.execute(text(
-            "SELECT reason FROM audit_logs WHERE action = 'leave_type_sick_balance_removed' ORDER BY id DESC LIMIT 1"
-        )).scalar()
-    assert found and "rolling window" in found
+        held = conn.execute(text(
+            "SELECT count(*) FROM leave_balance_transactions l JOIN leave_types t ON t.id = l.leave_type_id "
+            "WHERE t.code = 'sick'")).scalar()
+        rows = conn.execute(text(
+            "SELECT count(*) FROM audit_logs WHERE action = 'leave_type_sick_balance_removed'")).scalar()
+    if held:
+        # An installation that does hold sick ledger rows must say so; the migration writes the row there.
+        assert rows >= 1
+    else:
+        assert rows == 0, "a database with no sick ledger row must not claim a sick balance was removed"
 
 
 def test_a_balance_entry_for_sick_is_refused_rather_than_written(engine):

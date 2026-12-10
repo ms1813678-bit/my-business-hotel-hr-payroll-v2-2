@@ -1,6 +1,10 @@
-"""Characterization on real PostgreSQL: where a non-finite or huge Decimal amount stops.
+"""On real PostgreSQL: a non-finite or huge advance amount stops in Python, not in the database.
 
-Describes current behaviour only; not a policy change. Synthetic employee, nothing committed.
+The rule, decided 10 Dec 2026 (Main): the refusal belongs to the layer that can say what is wrong in a sentence. A
+NumericValueOutOfRange from the column reaches the clerk as a failure page, so every one of these four is refused by
+exact_amount before the row is built, with the request_amount code the route already reports. This used to be a
+characterization of the old split (Infinity and 1E400 reached the database, NaN raised InvalidOperation); that split
+was the defect, and the guard now covers all four. Synthetic employee, nothing committed.
 """
 import datetime
 from decimal import Decimal
@@ -36,7 +40,8 @@ def test_installment_advance_nonfinite_or_huge_never_persists_on_postgres(histor
     db.flush()
     before = db.scalar(select(func.count()).select_from(AdvanceRequest))
     amount = Decimal(text)
-    # Outcome is reported, not assumed: Infinity passes the Python guards and is stopped by the database.
+    # Every one of the four is refused before the row is built, so the database is never asked.
+    message = None
     try:
         with db.begin_nested():
             _create(db, employee.id, amount)
@@ -46,6 +51,9 @@ def test_installment_advance_nonfinite_or_huge_never_persists_on_postgres(histor
         outcome = 'database:' + type(exc.orig).__name__ if getattr(exc, 'orig', None) else 'database:' + type(exc).__name__
     except (ValueError, ArithmeticError) as exc:
         outcome = 'python:' + type(exc).__name__
-    assert outcome == {'Infinity': 'database:NumericValueOutOfRange', 'NaN': 'python:InvalidOperation',
-        'sNaN': 'python:InvalidOperation', '1E400': 'database:NumericValueOutOfRange'}[text]
+        message = str(exc)
+    assert outcome == 'python:AdvanceError', outcome
+    assert message == {'Infinity': 'Enter a finite amount.', 'NaN': 'Enter a finite amount.',
+                       'sNaN': 'Enter a finite amount.',
+                       '1E400': 'The amount is above the largest amount the program accepts.'}[text]
     assert db.scalar(select(func.count()).select_from(AdvanceRequest)) == before

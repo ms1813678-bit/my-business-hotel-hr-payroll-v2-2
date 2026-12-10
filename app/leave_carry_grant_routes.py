@@ -1,6 +1,7 @@
 # ruff: noqa: B008
 """Carry grant from a completed year: human review then explicit atomic confirmation."""
 import json
+import logging
 from hashlib import sha256
 import re
 import secrets
@@ -21,8 +22,11 @@ from app.write_guards import leave_write_guard
 from app.department_workbook_guard import bounded_workbook_operation
 from app.leave_policy_store import policy_read_guard
 from app.leave_carry_allocation_store import review_carry_allocation, record_carry_allocation
+from app.leave_source_month import completed_december_source
 from app.leave_exact_amount import display_days
-from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection, LeaveMonthEarning
+from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection
+
+logger = logging.getLogger(__name__)
 
 
 def carry_grant_router(templates):
@@ -39,10 +43,8 @@ def carry_grant_router(templates):
         if opening is None:
             raise ValueError('Confirmed source selection required.')
         employee = db.get(Employee, opening.employee_id, populate_existing=True)
-        monthly = db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id,
-            LeaveMonthEarning.selection_id == selection_id)
-            .order_by(LeaveMonthEarning.month_start.desc()).limit(1)).first()
-        if monthly is None or monthly.month_start.month != 12:
+        monthly = completed_december_source(db, employee.id, selection_id)
+        if monthly is None:
             raise ValueError('Completed December source required before carry grant.')
         saved = json.loads(monthly.source_json)
         kind = db.get(LeaveType, leave_type_id, populate_existing=True)
@@ -66,6 +68,9 @@ def carry_grant_router(templates):
         response.headers['Cache-Control'] = 'no-store'
         return response
     def fail(exc):
+        # The screen keeps one sentence, but the reason behind it must reach the log: on the hotel's machine the owner
+        # sees only "could not save the grant" and nothing says why (Main, 10 Dec 2026 12:55 AM). Logged, not shown.
+        logger.warning('carry grant save refused on /leave/carry-grant: %s: %s', type(exc).__name__, exc)
         code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
         raise HTTPException(503 if code == '55P03' else 400,
             'تعذر حفظ المنح. راجع مصدر السنة والمدة والجلسة؛ لا يوجد منح جديد محفوظ.',
@@ -88,11 +93,8 @@ def carry_grant_router(templates):
                 if opening is None:
                     raise ValueError('Confirmed source selection required.')
                 employee = db.get(Employee, opening.employee_id, populate_existing=True)
-                monthly = db.scalars(select(LeaveMonthEarning).where(
-                    LeaveMonthEarning.employee_id == employee.id,
-                    LeaveMonthEarning.selection_id == selection_id)
-                    .order_by(LeaveMonthEarning.month_start.desc()).limit(1)).first()
-                if monthly is None or monthly.month_start.month != 12:
+                monthly = completed_december_source(db, employee.id, selection_id)
+                if monthly is None:
                     raise ValueError('Completed December source required before carry grant.')
                 types = db.scalars(select(LeaveType).where(LeaveType.active, LeaveType.tracks_balance)
                     .order_by(LeaveType.id)).all()

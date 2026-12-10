@@ -55,6 +55,62 @@ def test_every_internal_refusal_in_this_tree_is_either_worded_or_listed():
     assert unlisted == [], unlisted
 
 
+def test_a_label_map_value_with_no_catalog_entry_fails_the_gate(tmp_path):
+    """`TYPE_LABELS_AR['installment'] = 'أقساط'` reached the owner as Arabic on the English page (Main, 10 Dec 2026).
+
+    A dict of labels raises no refusal and its values are not codes, so no other group sees it. The value here is a word
+    nothing else in the catalog carries, so the gate has to report it from the map alone.
+    """
+    (tmp_path / "injected_labels.py").write_text(
+        'X_LABELS_AR = {"a": "كلمة بلا ترجمة", "b": "WeChat"}\n', encoding="utf-8")
+    problems = [p for p in check(audit(tmp_path)) if p[0] == "label_maps"]
+    assert [p for p in problems if p[1] == "كلمة بلا ترجمة"], problems
+    assert [p for p in problems if p[1] == "WeChat"] == [], problems
+
+
+def test_every_stored_code_label_reads_in_the_request_language():
+    """The catalog entry is half of it: `code_label` has to find it at runtime for the language asked for.
+
+    This is the path the assistant's answer text takes (`app/ai_hr_queries.py`), which is where "أقساط" reached the
+    English and Chinese answers (Main, 10 Dec 2026).
+    """
+    import re
+
+    from app.audit_display import KIND_LABELS_AR, STATUS_LABELS_AR, TYPE_LABELS_AR, code_label
+    from app.payment_methods import METHOD_LABELS_AR
+
+    arabic = re.compile("[\u0600-\u06ff]")
+    for labels in (STATUS_LABELS_AR, TYPE_LABELS_AR, KIND_LABELS_AR, METHOD_LABELS_AR):
+        for code in labels:
+            # Arabic prints what the map holds, brand names included: "WeChat" stays "WeChat".
+            assert code_label(labels, code, "ar") == labels[code], code
+            for language in ("en", "zh"):
+                printed = code_label(labels, code, language)
+                assert printed and not arabic.search(printed), (code, language, printed)
+
+
+def test_a_label_map_is_found_by_shape_not_by_name(tmp_path):
+    """`part_labels`, `DONE_TEXT` and the assistant's own refusals are label tables with ordinary names.
+
+    The first version of this group matched the name `*_LABELS_AR` and covered 8 maps while the tree held 50, so a
+    value like "تم اعتماد البند." could reach the English page as Arabic (Main, 10 Dec 2026).
+    """
+    (tmp_path / "injected_shape.py").write_text(
+        'part_labels = {"a": "كلمة بلا ترجمة في خريطة بلا اسم معروف", "b": "كلمة تانية بلا ترجمة"}\n',
+        encoding="utf-8")
+    problems = [p for p in check(audit(tmp_path)) if p[0] == "label_maps"]
+    assert [p for p in problems if p[1] == "كلمة بلا ترجمة في خريطة بلا اسم معروف"], problems
+
+
+def test_an_exclusion_whose_map_is_gone_fails_the_gate(tmp_path, monkeypatch):
+    """An exclusion list that outlives its reason keeps the gate quiet about a map nobody prints any more."""
+    from scripts import i18n_backend_audit
+
+    monkeypatch.setitem(i18n_backend_audit.NOT_PRINTED, "app/nowhere.py:GONE_LABELS_AR", "injected for this test only")
+    problems = [p for p in check(audit(tmp_path)) if p[0] == "label_maps"]
+    assert [p for p in problems if p[1] == "exclusion app/nowhere.py:GONE_LABELS_AR"], problems
+
+
 def test_the_sync_conflict_list_follows_the_check_constraint(tmp_path):
     """A new reason added to the constraint in `app/models.py` must reach the gate without anyone editing it.
 
@@ -89,3 +145,17 @@ def test_a_refusal_the_owner_can_fix_prints_its_own_sentence():
         assert sentence and sentence != GENERIC_SENTENCE, text
         assert sentence_for_code(code, table) == sentence, text
         assert text not in __import__("app.refusal_messages", fromlist=["x"]).GENERIC_ON_PURPOSE, text
+
+
+# The gate on this repository, not on a temporary folder: the temporary folder proves the rule fires, this proves the
+# code ships clean. Every group must be empty: a new code, label or detail with no wording fails here instead of growing
+# a silent list (Main, 10 Dec 2026: "خلّي البوابة تعرف تفشل").
+def test_the_repository_itself_ships_no_raw_code_or_untranslated_detail():
+    result = audit()
+    assert result["action_labels"] == {}
+    assert result["unlabelled_actions"] == {}
+    assert result["sync_conflicts"] == {}
+    assert result["audit_reasons"] == {}
+    assert result["http_details"] == {}
+    assert result["refusal_codes"] == {}, sorted(result["refusal_codes"])
+    assert result["label_maps"] == {}, sorted(result["label_maps"])

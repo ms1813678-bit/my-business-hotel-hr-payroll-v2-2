@@ -182,19 +182,21 @@ def place_xlsx_logo(sheet, *, title_row_logo: bool, title_rows: str = "1:4",
     last_col, last_row = sheet.max_column, sheet.max_row
     in_table = title_row_logo and XLSX_LOGO_MODE == "in_table" and last_col >= 2
     logo = xlsx_logo(XLSX_TITLE_LOGO_HEIGHT_PX if in_table else 48)
+    rtl = bool(sheet.sheet_view.rightToLeft)
+    # Page setup belongs to the sheet, not to the picture (PRINT-1, Main 9 Dec 2026). It used to return early when
+    # there was no logo file, so every Excel report without a logo printed on Letter with the default margins, no
+    # repeated header rows and no print area. The print area, the fit-to-one-page-wide setting and the title rows are
+    # now set either way; only the image is skipped.
+    sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
+    _fit_to_one_page_wide(sheet, title_rows if in_table else "1:1", orientation)
     if logo is None:
         return False
-    rtl = bool(sheet.sheet_view.rightToLeft)
     if in_table:
         sheet.add_image(logo, "A1")
         sheet.row_dimensions[1].height = max(sheet.row_dimensions[1].height or 0, XLSX_TITLE_ROW_HEIGHT_PT)
         title = sheet["A1"]
         title.alignment = Alignment(horizontal="right" if rtl else "left", vertical="center",
                                     indent=XLSX_TITLE_INDENT)
-        sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
-        _fit_to_one_page_wide(sheet, title_rows, orientation)
     else:
-        sheet.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
         sheet.add_image(logo, f"{get_column_letter(last_col + 2)}1")
-        _fit_to_one_page_wide(sheet, "1:1", orientation)
     return True

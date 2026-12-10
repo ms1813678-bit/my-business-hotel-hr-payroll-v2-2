@@ -17,6 +17,7 @@ from app.leave_late_year_preservation import describe_late_year_annual
 from app.leave_month_preview import preview_month_balances
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
+from app.localized_names import employee_name
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
@@ -59,8 +60,8 @@ def late_year_router(templates):
                         Employee.hire_date <= date(earning_year, 12, 31),
                         ).order_by(Employee.code).limit(500)).all()
                     for employee in employees:
-                        row = dict(code=employee.code, name=employee.full_name,
-                            hire=employee.hire_date.isoformat(), blocked=False)
+                        row = dict(code=employee.code, name=employee_name(employee, getattr(request.state, 'language', 'ar') or 'ar'),
+                            hire=employee.hire_date.strftime('%d/%m/%Y'), blocked=False)
                         try:
                             if annual is None:
                                 raise ValueError('Actual annual leave type required.')

@@ -54,6 +54,9 @@ ACTION_LABELS = {
     "sync_push_refused_after_restore": "رفض دفعة من جهاز بعد استرجاع نسخة",
     "sync_refused_push_reviewed": "تأكيد إدخال تعديلات جهاز مرفوض يدويا",
     "sync_now_pressed": "ضغط زر المزامنة الآن",
+    "sync_scope_changed": "تغيّر نطاق المزامنة",
+    "sync_scope_refresh_pressed": "طلب تحديث نطاق المزامنة",
+    "sync_scope_refreshed": "تحديث نطاق المزامنة",
     "direct_print": "طباعة مباشرة لمستند",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
@@ -229,6 +232,11 @@ def detail_label(value: str, language: str) -> str:
 # the discriminator, so a coincidental user phrase is never "translated".
 
 REASON_LABELS_AR = {
+    # The three stored reason codes below reach the audit screen through this map. They printed raw in all three
+    # languages because they are written as `reason=` by helpers, which the old gate never scanned (Main, 10 Dec 2026).
+    ("sync_scope_changed", "permission_definition_changed"): "تغيّرت تعريفات الصلاحيات",
+    ("sync_scope_refreshed", "full_refresh_requested"): "طُلب تحديث كامل للبيانات",
+    ("sync_pull_main_value_overwrote_device", "main_is_reference"): "الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز",
     ("advance_paid", "Payment confirmed by HR administrator."): "تم تأكيد الصرف بواسطة مسؤول الموارد البشرية.",
     ("advance_requested", "Idempotency key for the advance request form."): "مفتاح منع التكرار لنموذج طلب السلفة.",
     ("advance_submission_accepted", "Idempotency key for the advance request form."): "مفتاح منع التكرار لنموذج طلب السلفة.",
@@ -294,6 +302,9 @@ def _pattern_reason_ar(action: str, reason: str):
     return None
 
 
+_STORED_CODE = _re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
+
+
 def reason_label(action: str, reason: str, language: str) -> str:
     """Localize known app-generated reasons; preserve all other payloads."""
     if not reason:
@@ -302,10 +313,17 @@ def reason_label(action: str, reason: str, language: str) -> str:
     if label_ar is not None:
         return _translate_text(label_ar, language)
     patterned = _pattern_reason_ar(action, reason)
-    if patterned is None:
-        return reason
-    template_ar, values = patterned
-    return _translate_text(template_ar, language).format(**values)
+    if patterned is not None:
+        template_ar, values = patterned
+        return _translate_text(template_ar, language).format(**values)
+    # A stored code whose action does not match the pair the map expects still reaches the screen as a code. The
+    # screen has a label for it, so print the label: a row written by an older build is not a reason to show the
+    # manager a token (Main, 10 Dec 2026, 02:39). Only snake_case codes are touched; a typed note stays verbatim.
+    if _STORED_CODE.match(reason.strip()):
+        code_label_ar = ACTION_LABELS.get(reason.strip())
+        if code_label_ar is not None:
+            return _translate_text(code_label_ar, language)
+    return reason
 
 
 # --- System-generated workflow reasons (balance history, employee changes) ---
@@ -341,6 +359,12 @@ def system_reason(value: str, language: str) -> str:
 # a stored code reaches the audit screen through ACTION_LABELS, and a code with no label prints as the code itself
 # (Main, 9 Dec 2026).
 ACTION_LABELS.update({
+    # The three sync reason codes below also live in REASON_LABELS_AR as the second half of an (action, reason)
+    # pair. A row written by an older build, or by a path that stores a different action, missed that pair and
+    # printed the raw code in all three languages on /settings/audit (Main, 10 Dec 2026, 02:39).
+    'main_is_reference': 'الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز',
+    'permission_definition_changed': 'تغيّرت تعريفات الصلاحيات',
+    'full_refresh_requested': 'طُلب تحديث كامل للبيانات',
     'absence_day_weight_set': 'تحديد وزن يوم غياب',
     'account_reenabled_with_reset': 'إعادة تفعيل حساب مع إعادة تعيين بيانات الدخول',
     'advance_cap_exception': 'استثناء من حد السلفة',
@@ -398,9 +422,9 @@ ACTION_LABELS.update({
     'leave_reconciliation_assertions_recorded': 'تسجيل إقرارات مطابقة الإجازات',
     'leave_register_prepared': 'تجهيز سجل الإجازات',
     'leave_termination_annual_decision': 'قرار الرصيد السنوي عند إنهاء الخدمة',
-    'leave_tier_recalc_accepted': 'قبول إعادة حساب شرائح الإجازة',
-    'leave_tier_recalc_rejected': 'رفض إعادة حساب شرائح الإجازة',
-    'leave_tier_recalc_batch_created': 'إنشاء دفعة إعادة حساب شرائح الإجازة',
+    'leave_tier_recalc_accepted': 'قبول إعادة حساب فئات الإجازة',
+    'leave_tier_recalc_rejected': 'رفض إعادة حساب فئات الإجازة',
+    'leave_tier_recalc_batch_created': 'إنشاء دفعة إعادة حساب فئات الإجازة',
     'leave_type_names_completed': 'استكمال أسماء أنواع الإجازة',
     'leave_year_attributed': 'نسبة الشهر إلى سنة الإجازة',
     'leave_year_transition_recorded': 'تسجيل انتقال سنة الإجازة',
@@ -449,3 +473,21 @@ ACTION_LABELS.update({
     'create_on_deleted': 'إنشاء سجل يحمل مفتاح سجل محذوف',
     'unique_collision': 'قيمتان مختلفتان تحملان المعرّف الفريد نفسه',
 })
+
+
+# Values stored in a row that the owner reads as words: an advance is regular or in installments, a staff action is a
+# sanction or a reward. The codes never reach the screen or the answer text (Main, 10 Dec 2026).
+TYPE_LABELS_AR = {"regular": "عادي", "installment": "أقساط"}
+KIND_LABELS_AR = {"sanction": "جزاء", "reward": "مكافأة"}
+
+
+def code_label(labels: dict, code, language: str = "ar") -> str:
+    """One stored code as the owner reads it, in the request language; an unknown code stays as it is."""
+    from app.i18n import translate_text
+    if code is None or code == "":
+        return ""
+    return translate_text(labels.get(str(code), str(code)), language)
+
+
+def status_label(code, language: str = "ar") -> str:
+    return code_label(STATUS_LABELS_AR, code, language)

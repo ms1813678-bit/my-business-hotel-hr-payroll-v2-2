@@ -28,8 +28,13 @@ def test_a_failing_database_step_is_not_reported_as_a_credentials_problem():
     block = block.split("Write-Stage \"seed\"", 1)[0]
     # The step's own output decides: when it printed a reason, the installer stops there instead of naming
     # another cause underneath it.
-    assert re.search(r"if \(\$DbExit -ne 0\) \{\s*Write-Host \(\"initialize_database exit code: \" \+ \$DbExit\)\s*"
-                     r"if \(\$script:LastStepOutput", block), block[:600]
+    # Measured by order inside the block, not by adjacency: the regex that expected these two lines to touch broke as
+    # soon as a comment and the port check were written between them, which says nothing about the installer's
+    # behaviour (Main, 10 Dec 2026).
+    assert 'Write-Host ("initialize_database exit code: " + $DbExit)' in block, block[:600]
+    own_output = block.index("if ($script:LastStepOutput")
+    credentials = block.index('Write-SetupFailure "credentials"')
+    assert own_output < credentials, "the step's own output must decide before the credentials branch"
     assert 'throw "initialize_database failed (its own output is above)."' in block
     # The credentials sentence is still there for the case where the step said nothing at all.
     assert 'Write-SetupFailure "credentials"' in block

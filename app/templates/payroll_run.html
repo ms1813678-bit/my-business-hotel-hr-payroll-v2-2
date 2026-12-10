@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_label_value.html" import kv_pair %}
 {% set active_nav = "payroll" %}
 {% block title %}مسير الرواتب | M.Y. Business Hotel{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
   <section class="notice error">
     {% if error == "approve" %}تعذر اعتماد المسير. تأكد من اعتماد الحضور ووجود موظفين وبنود صحيحة.
     {% elif error == "approve_early" %}لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي.
-    {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join("، ") }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
+    {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
     {% elif error == "advance_deduction_changed" %}تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
@@ -37,17 +38,17 @@
     <span id="review-unsaved-warning" hidden>لديك تعديلات غير محفوظة في بند الراتب. تأكيد المراجعة الآن سيتجاهلها ويراجع القيم المحفوظة فقط. احفظ التعديلات أولًا أو أكّد للمتابعة.</span>
   {% if allowance_gap_names %}
   <section class="notice">
-    <p><span>تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر:</span> {{ allowance_gap_names|join("، ") }}</p>
+    <p><span>تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر:</span> {{ allowance_gap_names|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}</p>
   </section>
   {% endif %}
   {% if stale_codes %}
   <section class="notice error">
-    <p><span>تنبيه: تغيّرت بيانات الراتب أو ساعات العمل بعد تجهيز هذا الكشف للموظفين:</span> {{ stale_codes|join("، ") }}. <span>الكشف مبني على اللقطة القديمة. راجع بنودهم قبل الاعتماد.</span></p>
+    <p><span>تنبيه: تغيّرت بيانات الراتب أو ساعات العمل بعد تجهيز هذا الكشف للموظفين:</span> {{ stale_codes|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}. <span>الكشف مبني على اللقطة القديمة. راجع بنودهم قبل الاعتماد.</span></p>
   </section>
   {% endif %}
   {% if missing_employees %}
   <section class="notice error">
-    <p><span>تنبيه: موظفون لهم فترة خدمة نشطة في هذا الشهر غير مشمولين في هذا المسير:</span> {{ missing_employees|join("، ") }}. <span>راجع إدراجهم قبل الاعتماد حتى لا تفوت مستحقاتهم.</span></p>
+    <p><span>تنبيه: موظفون لهم فترة خدمة نشطة في هذا الشهر غير مشمولين في هذا المسير:</span> {{ missing_employees|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}. <span>راجع إدراجهم قبل الاعتماد حتى لا تفوت مستحقاتهم.</span></p>
   </section>
   {% endif %}
   <form method="post" action="/payroll/runs/{{ run.id }}/approve" class="inline-form">
@@ -99,9 +100,9 @@
     <div class="payroll-card payroll-summary-row" data-search="{{ item.employee_code_snapshot }} {{ item.employee_name_snapshot }}">
       <div class="payroll-card-head">
         <div class="payroll-card-id">
-          <span class="payroll-avatar" aria-hidden="true">{{ item.employee_name_snapshot[0] }}</span>
+          <span class="payroll-avatar" aria-hidden="true">{{ item.employee_name_snapshot|doc_name|first }}</span>
           <div>
-            <strong>{{ item.employee_name_snapshot }}</strong>
+            <strong>{{ item.employee_name_snapshot|doc_name }}</strong>
             <span class="muted payroll-code">{{ item.employee_code_snapshot }}</span>
           </div>
         </div>
@@ -125,7 +126,7 @@
         </div>
       </div>
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
-      <p class="payroll-card-extra muted"><span>الأساسي</span> <bdi>{{ item.salary_basis|fmt_money }}</bdi> · <span>بعد التناسب</span> <bdi>{{ item.base_salary|fmt_money }}</bdi> · <span>المدفوع</span> <bdi>{{ p[0]|fmt_money }}</bdi> · <span>المتبقي</span> <bdi>{{ p[1]|fmt_money }}</bdi></p>
+      <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|fmt_money) }} · {{ kv_pair('بعد التناسب', item.base_salary|fmt_money) }} · {{ kv_pair('المدفوع', p[0]|fmt_money) }} · {{ kv_pair('المتبقي', p[1]|fmt_money) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% set cards = deduction_cards.get(item.id) or [] %}
@@ -199,7 +200,7 @@
         <p><span>احتمال تعارض يحتاج مراجعة: لهذا الموظف إجازة مدفوعة معتمدة في نفس الشهر، ومسجل عليه</span> {{ item.absence_days }} <span>يوم غياب. أيام الغياب تُسجل كعدد للشهر بدون تواريخ، فقد تتطابق مع أيام الإجازة وقد لا تتطابق. تأكد أن الخصم صحيح ثم أكّد المراجعة.</span></p>
         <ul>
           {% for leave in conflict_map[item.id] %}
-          <li><span>إجازة من</span> {{ leave.start_date|fmt_d }} <span>إلى</span> {{ leave.end_date|fmt_d }}</li>
+          <li>{{ kv_pair('إجازة', (leave.start_date|fmt_d) ~ ' — ' ~ (leave.end_date|fmt_d)) }}</li>
           {% endfor %}
         </ul>
         {% if item.absence_leave_reviewed %}
@@ -291,7 +292,7 @@
           <select name="sim_employee">
             <option value="">كل الموظفين</option>
             {% for item in items %}
-            <option value="{{ item.employee_id }}" {% if sim_params.employee == item.employee_id|string %}selected{% endif %}>{{ item.employee_code_snapshot }} — {{ item.employee_name_snapshot }}</option>
+            <option value="{{ item.employee_id }}" {% if sim_params.employee == item.employee_id|string %}selected{% endif %}>{{ item.employee_code_snapshot }} — {{ item.employee_name_snapshot|doc_name }}</option>
             {% endfor %}
           </select>
         </label>
@@ -310,13 +311,13 @@
     {% for row in simulation.rows %}
     <tr>
       <td>{{ row.employee_code }} — {{ row.employee_name }}</td>
-      <td>{{ row.stored_value }}</td>
-      <td>{{ row.hypothetical_value }}</td>
-      <td>{{ row.net_before }}</td>
+      <td>{{ row.stored_value|fmt_money if row.value_is_money else row.stored_value }}</td>
+      <td>{{ row.hypothetical_value|fmt_money if row.value_is_money else row.hypothetical_value }}</td>
+      <td>{{ row.net_before|fmt_money }}</td>
       {% if row.feasible %}
-      <td>{{ row.net_after }}</td>
-      <td>{{ row.net_delta }}</td>
-      <td>{{ row.carried_out_after }}</td>
+      <td>{{ row.net_after|fmt_money }}</td>
+      <td>{{ row.net_delta|fmt_money }}</td>
+      <td>{{ row.carried_out_after|fmt_money }}</td>
       {% else %}
       {% if row.infeasible_reason == "absence_bounds" %}
       <td colspan="3">غير ممكن: القيمة خارج نطاق أيام الشهر</td>
@@ -330,10 +331,10 @@
     {% endfor %}
     <tr>
       <td><strong>الإجمالي</strong></td><td colspan="2"></td>
-      <td><strong>{{ simulation.total_net_before }}</strong></td>
+      <td><strong>{{ simulation.total_net_before|fmt_money }}</strong></td>
       {% if simulation.totals_complete %}
-      <td><strong>{{ simulation.total_net_after }}</strong></td>
-      <td><strong>{{ simulation.total_net_delta }}</strong></td>
+      <td><strong>{{ simulation.total_net_after|fmt_money }}</strong></td>
+      <td><strong>{{ simulation.total_net_delta|fmt_money }}</strong></td>
       <td></td>
       {% else %}
       <td colspan="3"><strong>غير مكتمل: توجد بنود غير ممكنة</strong></td>

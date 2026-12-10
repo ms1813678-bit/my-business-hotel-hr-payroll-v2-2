@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from dataclasses import field as dc_field
 
 from app.sync_change_log import GENESIS_HASH, MARKER_FIELD, OPS, ChainBroken, SyncLogError, row_hash
+from app.sync_device_export import marker_entities
 from app.sync_device_export import (
     can_read as can_see_and_name,  # read visibility, used only to detect hidden fields
 )
@@ -117,7 +118,12 @@ def plan_session(*, role, device_id, rows, applied, last_counter, main_values, m
         e, f, op = _g(r, "entity"), _g(r, "field"), _g(r, "op")
         if op == "set" and not can_see_and_name(role, e, f):
             return SessionPlan(RETURNED, warning=_warning(r, "hidden_field"))
-        if not may_edit(role, e, MARKER_FIELD if op != "set" else f):
+        if op == "delete":
+            # A delete is allowed for every entity the role may see at all, which is the same rule that decides which
+            # markers reach its device (Main, 9 Dec 2026). Create markers keep their own narrower rule below.
+            if e not in marker_entities(role):
+                return SessionPlan(RETURNED, warning=_warning(r, "not_editable"))
+        elif not may_edit(role, e, MARKER_FIELD if op != "set" else f):
             return SessionPlan(RETURNED, warning=_warning(r, "not_editable"))
     plan, current, session_deleted = SessionPlan(READY, duplicates=dups), dict(main_values), set()
     for r in fresh:

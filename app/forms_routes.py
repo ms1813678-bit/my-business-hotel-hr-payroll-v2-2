@@ -5,7 +5,7 @@ system_admin only, real CSRF. Clearance: with ?employee_id=N the dues fields are
 sources (app/clearance_prefill.py). The fields stay editable (HR reviews). Salary is paid by payroll, not
 here. The connected screen records nothing: print and Word are refused while a debt is open and has no repayment plan,
 or when debt cannot be confirmed (Mo, 30 Nov 10:36 and 10:50 as relayed by the lead). A plan is not a payment.
-The typed screen without employee_id stays open and prints; it now says that the dues/debt check could not run. Nothing posts to payroll, leave or any ledger.
+The typed screen without employee_id stays open but does not print: without a linked employee nothing can be checked against the dues or the debt, so print and Word are refused there too (F-O2). Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
 from decimal import Decimal, InvalidOperation
@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.ar_translit import latin_name
 from app.leave_expiry_balance import expiry_aware_balance, review_count
 from app.open_month import today_cairo
 from app.print_amounts import fmt_pounds, printed_pounds
@@ -26,10 +27,12 @@ from app.dependencies import require_staff_write
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, AuditLog, Employee
 
-# Decision 3 keeps the typed clearance form warn-only: without an employee the
-# gate cannot verify dues or debt, so it says so instead of passing silently.
-NO_EMPLOYEE_WARNING = ("تنبيه: لم يُحدَّد موظف، فلا يمكن التحقق من المستحقات والدين. "
-                       "الورقة تُطبع بما كُتب في الحقول.")
+# Without a linked employee the gate cannot verify dues or debt at all, so the sheet is not printed (F-O2, Main
+# 9 Dec 2026). It used to print with a warning in the toolbar; a signed clearance sheet carries figures nobody
+# checked, and the paper does not show that it was unchecked. This replaces the warn-only branch of Decision 3 for
+# this case only: a typed amount that differs from the computed dues is still a warning, never a refusal.
+NO_EMPLOYEE_REFUSED = ("لا يمكن طباعة ورقة إخلاء الطرف بدون موظف مرتبط: لا يمكن التحقق من المستحقات والدين. "
+                       "اختر الموظف أولا ثم أعد الطباعة.")
 
 # The approved sentence the screen already carries for a typed amount that differs from the computed dues. Item 11
 # reuses it on the server, so nothing new is written (Main, 7 Dec 2026).
@@ -62,7 +65,14 @@ def forms_router(templates):
         return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language),
                 # The page is not passed through translate_html (its sheet must stay Arabic with Chinese beneath), so
                 # the refusal it can show in the toolbar is translated here (Main, 7 Dec 2026, item Y).
-                "refusal_label": translate_text("تعذر إكمال العملية.", language)}
+                # The sentence names the cause and the fix: the generic "the operation could not be completed" told the
+                # clerk nothing about a sheet that was refused for length (Main, 10 Dec 2026).
+                "refusal_label": translate_text(
+                    "الورقة أطول من صفحة واحدة، فلم تُطبع. قصّر النصوص ثم أعد المحاولة.", language),
+                # The toolbar is screen text in the page language inside a page pinned to RTL for the sheet's sake, so
+                # it carries its own direction. Without it an English sentence printed ".The operation could not be
+                # completed" and a Chinese one printed its full stop first (Main, 10 Dec 2026).
+                "toolbar_dir": "rtl" if language == "ar" else "ltr"}
 
     def page(request, admin, name, **values):
         context = dict(admin=admin, csrf_token=get_csrf_token(request), values={}, error=None,
@@ -190,11 +200,17 @@ def forms_router(templates):
             if not values.get("employee_name"):
                 values.update(employee_name=employee.full_name, job_title=employee.position or "",
                               national_id=employee.national_id or "",
-                              employee_name_latin=employee.full_name_latin or "",
+                              # The two fields the clerk never types are clipped where they come from: a long Latin
+                              # name or Chinese title in the employee file must not refuse a clearance the clerk
+                              # cannot fix (Main, 10 Dec 2026).
+                              employee_name_latin=latin_name(employee)[:120],
                               # An empty Chinese title fills with the English one, so the Chinese panel always says
                               # what the person does; it never falls back to the Arabic title, which would put Arabic
                               # letters in front of a Chinese reader (Mo through Main, 7 Dec 2026; Main, item Z2).
-                              job_title_zh=employee.position_zh or employee.position_en or "")
+                              # Job titles are English in every language (Mo, 1 Dec 12:55/12:59), so the Chinese panel
+                              # prints the stored English title instead of an empty Chinese field. position_zh stays
+                              # stored; it is simply not what a printed sheet shows.
+                              job_title_zh=(employee.position_en or employee.position or "")[:70])
             if result.status == "complete" and not values.get("basic_salary"):
                 values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
                               advance_deduction=str(result.advance_unrecovered))
@@ -222,13 +238,13 @@ def forms_router(templates):
     def gate(db, form, ident, language="ar"):
         """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
 
-        Returns (error, warning). Decision 3 keeps typed amounts warn-only, so a
-        form with no employee still prints; it only says that the check could not
-        run, instead of skipping the gate silently.
+        Returns (error, warning). A form with no employee is refused, not printed (F-O2): nothing can be checked
+        against the dues or the debt, and a printed clearance sheet carries figures nobody verified. A typed amount
+        that differs from the computed dues stays warn-only.
         """
         raw = form.get("employee_id")
         if raw is None or str(raw) == "":
-            return None, NO_EMPLOYEE_WARNING
+            return NO_EMPLOYEE_REFUSED, None
         employee_id = employee_id_of(form)
         if employee_id is None:
             return "الموظف غير صالح.", None
@@ -407,16 +423,18 @@ def forms_router(templates):
     async def clearance_print(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         language = getattr(request.state, "language", None) or "ar"
+        # The typed values are checked before the dues gate: a form that is already unusable is reported in the clerk's
+        # own language, and the gate's sentences are the ones shown for a form that could otherwise have printed.
+        try:
+            data = forms_print.parse_clearance(form)
+        except forms_print.FormInputError as exc:
+            return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
         blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
                                   warning=warning)
-        try:
-            data = forms_print.parse_clearance(form)
-        except forms_print.FormInputError as exc:
-            return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
         # Render first: no "printed" audit row for a sheet that failed to render (reviewer, 9 Dec 2026).
         sheet = single_sheet_page(request, forms_print.clearance_single_sheet(data), back="/forms/clearance",
                                   warning=warning)
@@ -429,6 +447,11 @@ def forms_router(templates):
     async def clearance_docx(request: Request, db: Session = Depends(get_db), admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         language = getattr(request.state, "language", None) or "ar"
+        # The typed values are checked before the dues gate, as on the print route.
+        try:
+            data = forms_print.parse_clearance(form)
+        except forms_print.FormInputError as exc:
+            return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
         blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
@@ -440,12 +463,11 @@ def forms_router(templates):
         # is kept in the response header so it is not silently lost when the page is not redisplayed.
         warning_headers = {"X-Form-Warning": "1"} if warning else {}
         try:
-            data = forms_print.parse_clearance(form)
             # The Word file is built from the same one-sheet clearance data the print page shows, and the template's
             # single-page layout is what keeps it to one page. The one-sheet refusal guards the reportlab FormDoc path
             # only; a SingleSheet is not a FormDoc, so calling it here raised instead of measuring anything.
             body = forms_clearance.render_clearance_docx(data)
-        except (forms_print.FormInputError, TemplateFillError) as exc:
+        except TemplateFillError as exc:
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
         # Render first: no "issued" audit row for a Word file that failed to render (reviewer, 9 Dec 2026).
         record_clearance_difference(db, admin, form, detail)

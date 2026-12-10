@@ -89,7 +89,9 @@ def test_audit_append_only_and_reason_visible(pgapp):
 def test_setting_csrf_and_live_preview_markup(pgapp):
     c=pgapp;_login(c)
     html=c.get('/settings/advance-policy').text
-    assert '1500.00' in html and '6000.00' in html and 'reset-policy' in html
+    # Amounts on a screen go through fmt_money: thousands separated, two decimals (Mo's rule). The preview used to
+    # print 1500.00 and the test pinned the unformatted number (Main, 10 Dec 2026, 03:31).
+    assert '1,500.00' in html and '6,000.00' in html and 'reset-policy' in html
     r=c.post('/settings/advance-policy',data=dict(csrf_token='bad',ordinary='30',exceptional='60',reason='Synthetic',expected_id=''))
     assert r.status_code==403
 

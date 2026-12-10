@@ -10,6 +10,23 @@ def money(value: Decimal) -> Decimal:
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def money_text(value) -> str:
+    """A money figure the owner reads: thousands separators, two decimals, rounded the way the ledger rounds.
+
+    One function for screens and for the written answers, so a figure reads the same in both (DISP-1). A missing
+    figure is an em dash, and a value that is not a number is passed through unchanged rather than crashing a page.
+    """
+    if value is None:
+        return "\u2014"
+    from decimal import InvalidOperation, localcontext
+    try:
+        with localcontext() as ctx:
+            ctx.prec = 500
+            return f"{money(Decimal(str(value))):,.2f}"
+    except (InvalidOperation, ValueError, TypeError):
+        return str(value)
+
+
 def hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal:
     if basic_salary < 0 or daily_hours <= 0:
         raise ValueError("Salary must be non-negative and daily hours must be positive.")
@@ -31,6 +48,56 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
     return basic_salary / (Decimal(30) * daily_hours)
 
 
+def overtime_amount(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
+    """Overtime pay for a number of hours, multiplied first and rounded once (ORDER-1).
+
+    Multiplying the rounded rate by the hours lost a piastre: 3002 basic over an 8 divisor for 3 hours is exactly
+    37.525 and the printed figure was 37.52, because the hourly rate was cut to 28 digits before the multiply.
+    """
+    values = (basic_salary, hours, divisor)
+    if any(not isinstance(v, Decimal) or not v.is_finite() for v in values):
+        raise ValueError("Finite Decimal overtime values required.")
+    if basic_salary < 0 or hours < 0 or divisor <= 0:
+        raise ValueError("Nonnegative overtime basis and hours, positive divisor required.")
+    return money(basic_salary * hours / (Decimal(30) * divisor))
+
+
+def absence_deduction_for_days(rate_by_day: dict, days_in_month: int) -> Decimal:
+    """Absence charged at the rate in force on each absent day, divided by the month's actual days.
+
+    A basic salary that changes inside the month has no single daily price: charging every absent day at one
+    of the two rates is wrong whichever one is chosen. Each absent day is priced at the rate in force on that
+    day, the weighted rates are summed exactly, and the sum is rounded once.
+    """
+    if days_in_month <= 0:
+        raise ValueError("days_in_month must be positive.")
+    total = Decimal("0")
+    for day, weighted_rate in rate_by_day.items():
+        if not isinstance(weighted_rate, Decimal) or not weighted_rate.is_finite():
+            raise ValueError("Finite Decimal rates required.")
+        if weighted_rate < 0:
+            raise ValueError("Absence rates cannot be negative.")
+        total += weighted_rate
+    return money(total / Decimal(days_in_month))
+
+
+def lateness_deduction_for_days(rate_minutes: dict, daily_hours: Decimal) -> Decimal:
+    """Lateness and early departure priced at the rate in force on each charged day.
+
+    rate_minutes maps (day, kind) to the minutes charged that day; the rate in force on that day multiplies them
+    before the single division, so a salary that changes inside the month does not re-price days on the other side
+    of the change. Multiply first, divide last, round once (ORDER-1).
+    """
+    if daily_hours is None or daily_hours <= 0:
+        raise ValueError("Daily hours must be positive.")
+    total = Decimal("0")
+    for _key, (rate, minutes) in rate_minutes.items():
+        if not isinstance(rate, Decimal) or not rate.is_finite() or rate < 0:
+            raise ValueError("Finite non-negative day rates required.")
+        total += rate * Decimal(minutes)
+    return money(total / (daily_hours * Decimal(30) * Decimal(60)))
+
+
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:
@@ -43,12 +110,17 @@ def absence_deduction(
     days_in_month = monthrange(year, month)[1]
     if basic_salary < 0 or absence_days < 0 or absence_days > days_in_month:
         raise ValueError("Invalid salary or absence days.")
-    return money(basic_salary / Decimal(days_in_month) * Decimal(absence_days))
+    # Multiply first, divide last, round once (ORDER-1): dividing first cut the quotient at 28 digits, so an exact
+    # half-piastre landed at x.xx4999... and rounded down. source: none - the exact value is the rule money() states.
+    return money(basic_salary * Decimal(absence_days) / Decimal(days_in_month))
 
 
+# NOT WIRED: nothing in app/ calls prorated_new_hire_salary (git grep, 9 Dec 2026). Fixed to the multiply-first rule
+# anyway: dividing first cut the quotient at 28 digits, so an exact half-piastre landed at x.xx4999... and rounded down
+# in 3 of 3000 measured cases - the same trap ORDER-1 removed from absence_deduction (Main 10 Dec 2026).
 def prorated_new_hire_salary(basic_salary: Decimal, hire_date: date) -> Decimal:
     days_in_month = monthrange(hire_date.year, hire_date.month)[1]
     payable_days = days_in_month - hire_date.day + 1
     if basic_salary < 0:
         raise ValueError("Salary cannot be negative.")
-    return money(basic_salary / Decimal(days_in_month) * Decimal(payable_days))
+    return money(basic_salary * Decimal(payable_days) / Decimal(days_in_month))

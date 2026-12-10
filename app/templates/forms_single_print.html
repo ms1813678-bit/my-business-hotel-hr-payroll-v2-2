@@ -41,10 +41,19 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
 .reason .l i { font-size: 8.5pt; }
 .sign { display: flex; gap: 8mm; margin: 4mm 0 2mm; flex-wrap: wrap; }
 .sign .f { flex: 1 1 40%; }
-@media print { .toolbar { display: none; } }
+/* When the sheet does not fit one page the refusal note is shown and the print button is disabled, but the paper
+   still came out: the browser prints what is on the page whatever the script decided (FORMS-5, Main 9 Dec 2026).
+   A refused sheet is now taken out of the printed page as well, so nothing goes on paper and the note says why. */
+@media print {
+  .toolbar { display: none; }
+  /* A refused page prints the refusal note alone: the sheet and the buttons are taken out, the sentence stays. */
+  body.sheet-refused .toolbar { display: block; }
+  body.sheet-refused .toolbar #sheet-print, body.sheet-refused .toolbar a { display: none; }
+  body.sheet-refused .sheet { display: none; }
+}
 </style></head>
 <body>
-<div class="toolbar"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>{{ refusal_label }}</span></div>
+<div class="toolbar" dir="{{ toolbar_dir }}"><button type="button" id="sheet-print">{{ print_label }}</button> <a href="{{ back }}">{{ back_label }}</a>{% if warning %}<span class="warn" role="alert">{{ warning }}</span>{% endif %}<span class="warn" role="alert" id="one-sheet-refusal" hidden>{{ refusal_label }}</span></div>
 <section class="sheet" data-no-translate>
 <div class="band">{% if band_logo_url() %}<img data-print-logo src="{{ band_logo_url() }}" alt="">{% endif %}<span class="hotel">{{ sheet.hotel }}</span><div class="form"><b>{{ sheet.title_ar }}</b><i lang="zh" dir="ltr">{{ sheet.title_zh }}</i></div></div>
 {% set n = namespace(i=0) %}
@@ -80,7 +89,11 @@ body { font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Nas
     var note = document.getElementById('one-sheet-refusal');
     var button = document.getElementById('sheet-print');
     if (note) note.hidden = false;
-    if (button) button.disabled = true;
+    /* A refused sheet offers no print action at all: a disabled button still sits there looking usable, and the
+       paper a click produced carried the refusal sentence and nothing else (Main, 10 Dec 2026). */
+    if (button) { button.disabled = true; button.hidden = true; }
+    /* The paper must be empty too, not only the button disabled: the print stylesheet hides .sheet on a refused page. */
+    document.body.classList.add('sheet-refused');
   }
   window.addEventListener('load', function () { if (!fits()) refuse(); });
   window.addEventListener('beforeprint', function () { if (!fits()) refuse(); });

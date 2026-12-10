@@ -1,15 +1,15 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
 {% block title %}المخالصة السنوية{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>المخالصة السنوية</h1><p class="muted">قرار الإجازة السنوية عند إنهاء الخدمة</p><p>{{ employee.full_name }} — <bdi>{{ employee.code }}</bdi></p></div></header>
+<header class="topbar"><div><h1>المخالصة السنوية</h1><p class="muted">قرار الإجازة السنوية عند إنهاء الخدمة</p><p>{{ (employee|person_name) }} — <bdi>{{ employee.code }}</bdi></p></div></header>
 {{ page_intro('leave_termination_decision') }}
 <section class="notice"><p>تسجيل قرار فقط. لا يخصم من الرصيد ولا يرحل مبلغا ولا يغير الرواتب أو نموذج إخلاء الطرف. المبلغ المعروض للعلم فقط.</p><p>هذا القرار يغذي شاشات إخلاء الطرف والمستحقات. سجل التدقيق هو مرجع ما تم تسجيله.</p></section>
-<section class="notice"><form method="get" action="/leave/termination-decision/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><button class="primary">عرض</button></form></section>
+<section class="notice"><form method="get" action="/leave/termination-decision/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date|iso_input }}" required></label><button class="primary">عرض</button></form></section>
 {% if info %}
 {% if saved %}<section class="notice" id="termination-decision-saved"><h2>تم حفظ القرار</h2><p>سجل تدقيق فقط. لم يُخصم أي رصيد ولم يُرحّل أي مبلغ ولم يُرسل إلى المستحقات.</p></section>{% endif %}
 <section class="notice"><h2>الرصيد السنوي المتبقي حتى آخر يوم عمل</h2><table><tbody>
 <tr><td>الرصيد حتى آخر يوم عمل (حسب قواعد الإجازات)</td><td><bdi>{{ info.texts.through }}</bdi></td></tr>
-<tr><td>تاريخ تقييم الإفراج</td><td><bdi>{{ info.release_on }}</bdi></td></tr>
+<tr><td>تاريخ تقييم الإفراج</td><td><bdi>{{ info.release_on|fmt_dt }}</bdi></td></tr>
 {% if info.cashout_days > 0 %}<tr><td>أيام سبق صرفها نقدا (تُخصم تلقائيا من الحد)</td><td><bdi>{{ info.texts.cashout }}</bdi></td></tr>{% endif %}
 <tr><td>الحد الأعلى للأيام المقررة</td><td><bdi>{{ info.texts.cap }}</bdi></td></tr>
 <tr><td>للعلم: الرصيد المكتسب قبل الإفراج</td><td><bdi>{{ info.texts.earned }}</bdi></td></tr>
@@ -18,15 +18,15 @@
 {% if info.cashout_unverified %}<p><span class="badge badge-warning" role="alert">يوجد إيصال صرف نقدي للإجازة لم يتم التحقق منه ولم يُحتسب في الخصم. راجعه قبل اتخاذ القرار.</span> <bdi>{{ info.cashout_unverified }}</bdi></p>{% endif %}
 {% if info.later_entries %}<p><span class="badge badge-warning">توجد قيود بتاريخ إفراج أو بداية إجازة بعد آخر يوم عمل — راجع المصدر</span> <bdi>{{ info.later_entries }}</bdi></p><p>هذا ليس دليلا على استخدام بعد إنهاء الخدمة، ولا يغني عن الرصيد حتى آخر يوم عمل.</p>{% endif %}
 <p>الرصيد محسوب من الأرصدة الافتتاحية والاستحقاق والاستخدام المسجل حتى آخر يوم عمل، ويُحتسب منه الرصيد المُفرج عنه فقط بتاريخ تقييم الإفراج المعروض أعلاه. شاشة أدلة إنهاء الخدمة تقيّم الإفراج بتاريخ اليوم، فقد تختلف الأرقام.</p>
-{% if info.short is none %}{% elif info.entitlement_cancelled %}<p><span class="badge badge-warning">أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)</span></p><p>استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.</p><table><tbody><tr><td>الإجازة السنوية المأخوذة (تُخصم)</td><td><bdi>{{ info.deduction_days_text }}</bdi></td></tr><tr><td>مبلغ الخصم للعلم (الأساسي فقط على 30، بدون أي علاوة)</td><td>{% if deduction is none %}غير متاح — اختر بند راتب وأياما مأخوذة{% else %}<bdi>{{ deduction.cash_egp }}</bdi>{% endif %}</td></tr></tbody></table><p>يُستخدم في شاشات المستحقات ولا يُرحّل.</p>{% else %}<p><span class="badge badge-muted">ستة أشهر أو أكثر — القرار عند المخالصة</span></p>{% endif %}
+{% if info.short is none %}{% elif info.entitlement_cancelled %}<p><span class="badge badge-warning">أقل من ستة أشهر (يُحسب يوم التعيين وآخر يوم عمل)</span></p><p>استحقاق الإجازة ملغى، والإجازة السنوية المأخوذة تُخصم من مستحقات التصفية. لا تُسجل أيام موجبة.</p><table><tbody><tr><td>الإجازة السنوية المأخوذة (تُخصم)</td><td><bdi>{{ info.deduction_days_text }}</bdi></td></tr><tr><td>مبلغ الخصم للعلم (الأساسي فقط على 30، بدون أي علاوة)</td><td>{% if deduction is none %}غير متاح — اختر بند راتب وأياما مأخوذة{% else %}<bdi>{{ deduction.cash_egp|fmt_money }}</bdi>{% endif %}</td></tr></tbody></table><p>يُستخدم في شاشات المستحقات ولا يُرحّل.</p>{% else %}<p><span class="badge badge-muted">ستة أشهر أو أكثر — القرار عند المخالصة</span></p>{% endif %}
 {% if blockers %}<p><span class="badge badge-warning">لا يمكن تسجيل أيام موجبة قبل حل هذه النقاط</span></p><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
 </section>
 <section class="notice"><h2>القرار</h2>
-<form method="post" action="/leave/termination-decision/{{ selection_id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="end_work_date" value="{{ end_work_date }}"><input type="hidden" name="operation_token" value="{{ token }}">
+<form method="post" action="/leave/termination-decision/{{ selection_id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="end_work_date" value="{{ end_work_date|iso_input }}"><input type="hidden" name="operation_token" value="{{ token }}">
 <div class="form-grid">
 <label>القرار<span class="field-hint">{{ field_hint('leave_termination_decision','mode') }}</span><select name="mode"><option value="none"{% if mode == 'none' %} selected{% endif %}>لا شيء</option><option value="all"{% if mode == 'all' %} selected{% endif %}>كل الرصيد المتبقي</option><option value="days"{% if mode == 'days' %} selected{% endif %}>عدد أيام محدد</option></select></label>
 <label>عدد الأيام (عند اختيار عدد محدد)<span class="field-hint">{{ field_hint('leave_termination_decision','days') }}</span><input name="days" value="{{ days }}" maxlength="130" inputmode="decimal"></label>
-<label>بند الراتب للأساس (للعلم)<span class="field-hint">{{ field_hint('leave_termination_decision','payroll_item_id') }}</span><select name="payroll_item_id"><option value="">بدون</option>{% for item, run in items %}<option value="{{ item.id }}"{% if payroll_item_id == item.id|string %} selected{% endif %}>{{ run.period_start }} — {{ run.period_end }}</option>{% endfor %}</select></label>
+<label>بند الراتب للأساس (للعلم)<span class="field-hint">{{ field_hint('leave_termination_decision','payroll_item_id') }}</span><select name="payroll_item_id"><option value="">بدون</option>{% for item, run in items %}<option value="{{ item.id }}"{% if payroll_item_id == item.id|string %} selected{% endif %}>{{ run.period_start|fmt_dt }} — {{ run.period_end|fmt_dt }}</option>{% endfor %}</select></label>
 <label>السبب<span class="field-hint">{{ field_hint('leave_termination_decision','reason') }}</span><input name="reason" value="{{ reason }}" maxlength="1000"></label>
 </div>
 <label><input type="checkbox" name="human_confirmed" value="yes"> أؤكد أن هذا قراري عند مخالصة إنهاء الخدمة</label><span class="field-hint">{{ field_hint('leave_termination_decision','human_confirmed') }}</span>
@@ -35,18 +35,18 @@
 <section class="notice"><h2>المبلغ للعلم فقط</h2>
 {% if preview_days is none %}<p>غير مكتمل — الأيام غير صالحة أو تتجاوز الرصيد</p>{% else %}<table><tbody>
 <tr><td>الأيام المقررة</td><td><bdi>{{ preview_days }}</bdi></td></tr>
-<tr><td>المبلغ للعلم (الأساسي فقط، على 30)</td><td>{% if amount is none %}غير متاح — اختر بند راتب وأياما موجبة{% else %}<bdi>{{ amount.cash_egp }}</bdi>{% endif %}</td></tr>
+<tr><td>المبلغ للعلم (الأساسي فقط، على 30)</td><td>{% if amount is none %}غير متاح — اختر بند راتب وأياما موجبة{% else %}<bdi>{{ amount.cash_egp|fmt_money }}</bdi>{% endif %}</td></tr>
 </tbody></table>{% endif %}{% if basis %}<h3>أساس الراتب المختار</h3><table><tbody>
-<tr><td>الفترة</td><td><bdi>{{ basis.period_start }} — {{ basis.period_end }}</bdi></td></tr>
+<tr><td>الفترة</td><td><bdi>{{ basis.period_start|fmt_dt }} — {{ basis.period_end|fmt_dt }}</bdi></td></tr>
 <tr><td>حالة المسير</td><td><bdi>{{ basis.run_status|status_label }}</bdi></td></tr>
 <tr><td>الموظف</td><td><bdi>{{ basis.employee_code }}</bdi></td></tr>
-<tr><td>الراتب الأساسي</td><td><bdi>{{ basis.basic_salary }}</bdi></td></tr>
-<tr><td>مكافأة الأداء</td><td><bdi>{{ basis.performance_bonus }}</bdi></td></tr>
+<tr><td>الراتب الأساسي</td><td><bdi>{{ basis.basic_salary|fmt_money }}</bdi></td></tr>
+<tr><td>مكافأة الأداء</td><td><bdi>{{ basis.performance_bonus|fmt_money }}</bdi></td></tr>
 </tbody></table>{% endif %}</section>
 {% if last %}<section class="notice"><h2>آخر قرار مسجل</h2><table><tbody>
 <tr><td>الأيام المقررة</td><td><bdi>{{ last.display_days }}</bdi></td></tr>
-<tr><td>المبلغ للعلم</td><td>{% if last.information_amount is none %}غير متاح{% else %}<bdi>{{ last.information_amount }}</bdi>{% endif %}</td></tr>
-{% if last.entitlement_cancelled %}<tr><td>خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)</td><td>{% if last.deduction_amount is none %}غير متاح{% else %}<bdi>{{ last.deduction_amount }}</bdi>{% endif %}</td></tr>{% endif %}
+<tr><td>المبلغ للعلم</td><td>{% if last.information_amount is none %}غير متاح{% else %}<bdi>{{ last.information_amount|fmt_money }}</bdi>{% endif %}</td></tr>
+{% if last.entitlement_cancelled %}<tr><td>خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)</td><td>{% if last.deduction_amount is none %}غير متاح{% else %}<bdi>{{ last.deduction_amount|fmt_money }}</bdi>{% endif %}</td></tr>{% endif %}
 <tr><td>سجله</td><td><bdi>{{ last.recorded_by }}</bdi></td></tr>
 </tbody></table></section>{% endif %}
 {% endif %}

@@ -9,13 +9,13 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.i18n import translate_html
 from app.main import app, templates
 from app.models import AuditLog, SyncConflict
 from app.sync_skip_labels import SKIP_REASON_SENTENCES, UNKNOWN_SKIP_REASON, skip_reason_sentence
-from app.sync_status_routes import register_sync_routes
+from app.sync_status_routes import OVERWRITE_ACTION, register_sync_routes
 from tests.test_sync_stage4_push import env  # noqa: F401
 from tests.test_sync_step3_refused_list import _login, lst  # noqa: F401
 
@@ -62,3 +62,48 @@ def test_the_sync_screen_shows_no_refusal_code_in_any_language(page_with_rows):
         for sentence in SKIP_REASON_SENTENCES.values():
             expected = sentence if language == "ar" else translate_html(sentence, language)
             assert expected.split("<")[0][:20] in rendered, f"missing the {language} sentence for one code"
+
+
+@pytest.fixture()
+def one_changed_value(lst):  # noqa: F811
+    """Seed the overwrite rows this test counts, and report which branch they put the label in.
+
+    The shared database may already carry overwritten values from other tests, and the screen counts every row it can
+    see, so the fixture tops the count up to one (singular branch) or to three (plural branch) instead of assuming the
+    database holds exactly one (Main, 10 Dec 2026). The screen is not changed: its count is the database's count.
+    """
+    before = len(app.router.routes)
+    assert register_sync_routes(app, templates, enabled=True, role="main")
+    with lst.factory() as db:
+        existing = db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == OVERWRITE_ACTION))
+        target = 1 if not existing else 3
+        for index in range(target - existing):
+            db.add(AuditLog(actor="sync", action=OVERWRITE_ACTION, entity_type="employees",
+                            entity_id=f"{lst.emp_uid}-ow-{index}", new_value='{"field": "full_name", "value": "Edited"}',
+                            reason="main_reference", created_at=datetime.now(timezone.utc)))
+        db.commit()
+    try:
+        yield lst, target
+    finally:
+        del app.router.routes[before:]
+
+
+def test_a_count_of_one_reads_as_one_value(one_changed_value):
+    """Main, 10 Dec 2026: the screen said "1 Values changed by the main device copy". The label follows the count, and a
+    count of three still reads as the plural, so the branch is wired to the number and not to the wording."""
+    env, count = one_changed_value
+    with TestClient(app) as c:
+        _login(c, env.admin)
+        arabic = c.get("/sync/status").text
+    assert f"<strong>{count}</strong>" in arabic
+    if count == 1:
+        assert "<span>قيمة اتغيّرت بنسخة الجهاز الرئيسي</span>" in arabic
+        assert "قيم اتغيّرت بنسخة الجهاز الرئيسي" not in arabic
+    else:
+        assert "<span>قيم اتغيّرت بنسخة الجهاز الرئيسي</span>" in arabic
+        assert "<span>قيمة اتغيّرت بنسخة الجهاز الرئيسي</span>" not in arabic
+    english = translate_html(arabic, "en")
+    expected = "Value changed by the main device copy" if count == 1 else "Values changed by the main device copy"
+    other = "Values changed by the main device copy" if count == 1 else "Value changed by the main device copy"
+    assert f"<span>{expected}</span>" in english
+    assert f"<span>{other}</span>" not in english

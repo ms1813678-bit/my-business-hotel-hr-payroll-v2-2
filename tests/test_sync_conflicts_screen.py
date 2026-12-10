@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.main import app, templates
 from app.models import SyncConflict
@@ -48,7 +48,11 @@ def test_the_list_shows_every_pending_conflict_and_offers_only_the_decisions_tha
     with TestClient(app) as c:
         _login(c, screen.admin)
         text = c.get("/sync/conflicts").text
-    assert screen.emp_uid in text and "unique_collision" in text.replace(" ", "_") or "unique" in text.lower()
+    # The row is there and the reason reaches the owner as a sentence, not as the stored code: the template renders
+    # {{ c.reason|status_label }}, so looking for "unique_collision" in the page searched for something the screen is
+    # right not to print (Main, 10 Dec 2026 - the screen was rendering three rows while the test read it as empty).
+    assert screen.emp_uid in text
+    assert "unique_collision" not in text and "same_field_changed" not in text
     assert "DUP1" in text and "From the device" in text and "From main" in text
     assert text.count("ارفض قيمة الجهاز") == 2          # reject is always offered
     assert text.count("اقبل قيمة الجهاز") == 1          # accept only for the changed field, never for a collision
@@ -81,7 +85,16 @@ def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(scr
     with TestClient(app) as c:
         _login(c, screen.admin)
         text = c.get("/sync/status").text
-    assert "صفوف مستنية" in text and "11111111-1111-4111-8111-111111111111" in text
+    # The label follows the count now: one row reads "صف واحد مستني", more read "صفوف مستنية". The page counts every
+    # skipped row it can see, and the shared database may hold rows other tests left, so the expected wording comes
+    # from that count instead of from assuming this test's one row is the only one (Main, 10 Dec 2026).
+    with screen.factory() as db:
+        waiting = db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "sync_pull_row_skipped"))
+    singular, plural = "صف واحد مستني", "صفوف مستنية"
+    assert (singular if waiting == 1 else plural) in text
+    assert (plural if waiting == 1 else singular) not in text
+    assert f"<strong>{waiting}</strong>" in text
+    assert "11111111-1111-4111-8111-111111111111" in text
     # It used to pin the refusal code itself on the screen (`parent_not_found`). The screen shows the manager's sentence
     # now and the code never reaches it (Main, 9 Dec 2026); the code is still the stored reason, which the audit keeps.
     from app.sync_skip_labels import skip_reason_sentence

@@ -26,9 +26,9 @@ from app.payroll_workflow import recompute_payroll_item
 # The register's own labels, per language: the employee header, the deduction total, the carried-out column, the net
 # and one earnings column that stays on the page in both cases.
 LABELS = {
-    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي المستحق"),
-    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic due"),
-    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "应得基本工资"),
+    "ar": ("الموظف", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق", "الأساسي بعد التناسب"),
+    "en": ("Employee", "Total Deductions", "Carried to next month", "Net Due", "Basic after proration"),
+    "zh": ("员工", "扣款总额", "结转至下月", "应付净额", "按比例折算后基本工资"),
 }
 EMPLOYEE_NAME = "سارة يوسف محمود"
 EMPLOYEE_NAME_LATIN = "Sara Youssef Mahmoud"
@@ -214,11 +214,11 @@ def test_register_prints_the_rounding_gap_as_a_line_inside_the_earnings():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     header = next(row for row in rows if "صافي المستحق" in row)
-    at = {name: header.index(name) for name in ("الأساسي المستحق", "مكافأة حضور", "فرق التقريب", "إجمالي المستحقات", "صافي المستحق")}
+    at = {name: header.index(name) for name in ("الأساسي بعد التناسب", "مكافأة حضور", "فرق التقريب", "إجمالي المستحقات", "صافي المستحق")}
     # The gap line sits inside the earnings group, before its total (review of 8 Dec 2026, item 8).
     assert at["فرق التقريب"] < at["إجمالي المستحقات"]
     body = rows[rows.index(header) + 1]
-    assert _whole(body[at["الأساسي المستحق"]]) == 6000
+    assert _whole(body[at["الأساسي بعد التناسب"]]) == 6000
     assert _whole(body[at["مكافأة حضور"]]) == 100
     gap = _whole(body[at["فرق التقريب"]])
     earn = _whole(body[at["إجمالي المستحقات"]])
@@ -371,7 +371,7 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
     # The gap line is present because the second employee needs it.
     assert _bare("فرق التقريب") in printed
-    labels = ["الأساسي المستحق", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "فرق التقريب",
+    labels = ["الأساسي بعد التناسب", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "فرق التقريب",
               "إجمالي الخصومات", "صافي المستحق"]
     order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
     at = {label: index for index, label in enumerate(order)}
@@ -390,7 +390,7 @@ def test_a_cell_under_half_a_pound_prints_a_dash():
     from app.payroll_register import build_payroll_register_pdf
     db, run, _item = _register(deduction="0.40")
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
-    labels = ["الأساسي المستحق", "إجمالي المستحقات", "خصم الغياب", "إجمالي الخصومات", "صافي المستحق"]
+    labels = ["الأساسي بعد التناسب", "إجمالي المستحقات", "خصم الغياب", "إجمالي الخصومات", "صافي المستحق"]
     order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
     at = {label: index for index, label in enumerate(order)}
     tokens = printed.split()
@@ -460,3 +460,22 @@ def test_the_printed_register_carries_the_pay_date_column(language):
     for word in _bare(TEXT["pay_date"][{"ar": 0, "en": 1, "zh": 2}[language]]).split():
         assert word.strip("،.:؛") in words, (language, word)
     assert "—" in words, language
+
+
+def test_english_and_chinese_read_left_to_right_and_arabic_stays_right_to_left():
+    """The column list is written for Arabic and reversed for drawing; en/zh used to draw it reversed too, so an
+    English register put the employee on the far right and the net on the far left (Main, 10 Dec 2026, 03:46)."""
+    from app.payroll_register import build_payroll_register_pdf
+    orders = {
+        "en": ("Employee", "Basic after proration", "Total earnings", "Net Due", "Payment"),
+        # «支付日期» has to come back as one word: measured in the Arabic face it was narrower than it printed and
+        # broke inside its own column.
+        "zh": ("员工", "按比例折算后基本工资", "应发总额", "应付净额", "支付日期"),
+    }
+    for language, order in orders.items():
+        db, run, _item = _register()
+        text = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language=language))
+        positions = [text.index(label) for label in order]
+        assert positions == sorted(positions), (language, positions)
+    # The Arabic sheet is untouched by this: rtl is false only for en and zh, and the plain text layer does not carry
+    # reliable visual order for right-to-left text, so its layout stays covered by the tests that read the labels.

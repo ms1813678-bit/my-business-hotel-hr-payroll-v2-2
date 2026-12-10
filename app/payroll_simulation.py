@@ -35,6 +35,9 @@ ADJUSTABLE_FIELDS = {
     "lateness_deduction",
 }
 
+# Fields in ADJUSTABLE_FIELDS that are counted, not paid: hours and days keep their plain figure on screen.
+COUNT_FIELDS = {"overtime_hours", "absence_days"}
+
 # Arabic display labels for the adjustable fields (same wording as the
 # payroll item edit form, so existing catalog translations apply).
 FIELD_LABELS = {
@@ -208,6 +211,7 @@ def simulate_run_adjustment(
                     "employee_code": item.employee_code_snapshot,
                     "employee_name": item.employee_name_snapshot,
                     "field": field,
+                    "value_is_money": field not in COUNT_FIELDS,
                     "stored_value": str(current) if current is not None else None,
                     "hypothetical_value": str(hypothetical_value) if hypothetical_value is not None else None,
                     "net_before": str(money(baseline.net_pay)),

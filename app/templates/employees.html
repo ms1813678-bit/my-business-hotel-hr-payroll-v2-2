@@ -54,9 +54,9 @@
         <div class="employee-card-head">
           <div class="employee-avatar">
             {% if e.photo_path %}
-            <img src="/employees/{{ e.id }}/photo" alt="{% if request.state.language == 'en' %}Photo of{% elif request.state.language == 'zh' %}照片{% else %}صورة{% endif %} {{ e.full_name }}">
+            <img src="/employees/{{ e.id }}/photo" alt="{% if request.state.language == 'en' %}Photo of{% elif request.state.language == 'zh' %}照片{% else %}صورة{% endif %} {{ (e|person_name) }}">
             {% else %}
-            <span>{{ e.full_name[:1] }}</span>
+            <span>{{ (e|person_name)[:1] }}</span>
             {% endif %}
           </div>
           <div class="employee-title">
@@ -71,7 +71,7 @@
         </div>
         <div class="employee-salary">
           <span>الراتب الأساسي</span>
-          <strong>{{ e.basic_salary }} <small>ج.م</small></strong>
+          <strong>{{ e.basic_salary|fmt_money }} <small>ج.م</small></strong>
         </div>
       </div>
 
@@ -108,7 +108,7 @@
         {% if can_payroll %}
         <div class="tile">
           <span class="tile-label">آخر صافي راتب</span>
-          <strong class="tile-value">{% if tiles.net_pay is not none %}{{ '%0.2f'|format(tiles.net_pay|float) }} <small>ج.م</small>{% else %}—{% endif %}</strong>
+          <strong class="tile-value">{% if tiles.net_pay is not none %}{{ tiles.net_pay|fmt_money }} <small>ج.م</small>{% else %}—{% endif %}</strong>
           {% if tiles.draft_run_id %}<span class="badge badge-muted">مسودة (غير معتمد)</span>{% endif %}
         </div>
         {% endif %}
@@ -154,10 +154,10 @@
               <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
               <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
               <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
-              <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or '' }}"></label>
+              <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or ''|iso_input }}"></label>
               <label>سنوات خدمة سابقة<input name="previous_service_years" type="number" min="0" step="1" value="{{ e.previous_service_years if e.previous_service_years is not none else '' }}"></label>
               <label>تاريخ الاحتساب<input name="previous_service_as_of" type="date" value="{{ e.previous_service_as_of or '' }}"></label>
-              <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or '' }}"></label>
+              <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or ''|iso_input }}"></label>
               <label>تاريخ سريان التعديل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input name="effective_date" type="date" required></label>
               <label>سبب التعديل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required maxlength="1000"></label>
             </div>
@@ -202,7 +202,7 @@
           <summary>سجل التغييرات</summary>
           <ul class="change-log">
             {% for change in employee_changes if change.employee_id == e.id %}
-            <li><span>{{ change.effective_date }}</span> {{ change.field_name }}: {{ change.old_value or '—' }} ← {{ change.new_value or '—' }} <em>({{ system_reason(change.reason, request.state.language) }})</em></li>
+            <li><span>{{ change.effective_date|fmt_d }}</span> {{ change.field_name }}: {{ change.old_value or '—' }} ← {{ change.new_value or '—' }} <em>({{ system_reason(change.reason, request.state.language) }})</em></li>
             {% else %}
             <li class="muted">لا توجد تغييرات مسجلة.</li>
             {% endfor %}

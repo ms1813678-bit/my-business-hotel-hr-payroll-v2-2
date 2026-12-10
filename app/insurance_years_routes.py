@@ -4,6 +4,7 @@
 HR types whole years, the date entered and the birth date. HR, finance and the assistant manager write here, the same
 roles that open the page (Mo, 3 Dec 2026 22:58:13: whoever can open a screen can save on it), and only on the main laptop. Review first, then save; the service owns the locks, the month and the audit row."""
 from app.anniversary import anniversary_in_year
+from app.localized_names import employee_name
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -71,14 +72,14 @@ def _thirty_start(employee, today, ten, policy):
     return 'started' if earliest <= today else earliest
 
 
-def _view(employee, today, hold=False):
+def _view(employee, today, hold=False, language='ar'):
     from app.leave_policy_store import OWNER_DEFAULT_POLICY
     prior, entered = employee.prior_insurance_years, employee.insurance_years_entered_on
     counted = _years_on(prior, entered, today, hold)
     ten = _ten_on(prior, entered)
     if not OWNER_DEFAULT_POLICY.tier30_by_insurance_years and ten is not None:
         ten = None          # the insurance trigger is switched off in the policy
-    return dict(id=employee.id, code=employee.code, name=employee.full_name, hire=employee.hire_date,
+    return dict(id=employee.id, code=employee.code, name=employee_name(employee, language), hire=employee.hire_date,
                 years=None if prior is None else int(prior), entered_on=entered, birth=employee.birth_date,
                 counted=None if counted is None else int(counted), ten=ten,
                 thirty=_thirty_start(employee, today, ten, OWNER_DEFAULT_POLICY))
@@ -105,7 +106,8 @@ def insurance_years_router(templates):
         rows, today = [], _today()
         if not secondary:
             with SessionLocal() as db:
-                rows = [_view(e, today) for e in db.scalars(select(Employee).order_by(Employee.full_name, Employee.id)).all()]
+                language = getattr(request.state, 'language', 'ar') or 'ar'
+                rows = [_view(e, today, language=language) for e in db.scalars(select(Employee).order_by(Employee.full_name, Employee.id)).all()]
         context = dict(admin=admin.username, csrf_token=get_csrf_token(request), rows=rows, edit=edit, preview=preview,
                        saved=saved, error=error, secondary=secondary, can_write=admin.role in WRITER_ROLES, today=today)
         response = templates.TemplateResponse(request=request, name='insurance_years.html', context=context, status_code=status)
@@ -117,12 +119,12 @@ def insurance_years_router(templates):
         raise HTTPException(503 if busy else 400, BUSY if busy else FAIL,
                             headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if busy else {})}) from exc
 
-    def edit_values(employee_id):
+    def edit_values(employee_id, language='ar'):
         with SessionLocal() as db:
             employee = db.get(Employee, employee_id)
             if employee is None:
                 raise HTTPException(404, 'الموظف غير موجود.', headers={'Cache-Control': 'no-store'})
-            return _view(employee, _today())
+            return _view(employee, _today(), language=language)
 
     root = '/leave/insurance-years'
 
@@ -134,7 +136,7 @@ def insurance_years_router(templates):
     def edit(request: Request, employee_id: int, admin: AdminAccount = Depends(require_attendance_write)):
         if effective_device_role(settings) == 'secondary':
             return render(request, admin, error=NEEDS_MAIN, status=400)
-        return render(request, admin, edit=edit_values(employee_id))
+        return render(request, admin, edit=edit_values(employee_id, getattr(request.state, 'language', 'ar') or 'ar'))
 
     @router.post(root + '/{employee_id}/review', dependencies=[Depends(csrf_protect)])
     async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_attendance_write)):
@@ -152,7 +154,7 @@ def insurance_years_router(templates):
                     if employee is None:
                         raise InsuranceEntryRefused('الموظف غير موجود.')
                     month = effective_month_for(db, employee)
-                    before = _view(employee, _today())
+                    before = _view(employee, _today(), language=getattr(request.state, 'language', 'ar') or 'ar')
                     today = _today()
                     if (years is None) != (entered is None):
                         raise InsuranceEntryRefused('أدخل عدد السنوات وتاريخ الإدخال معا أو اتركهما فارغين.')
@@ -168,10 +170,10 @@ def insurance_years_router(templates):
                     return dict(before=before, after=after, month=month, reason=reason.strip())
             preview = await run_in_threadpool(work)
         except InsuranceEntryRefused as exc:
-            return render(request, admin, edit=edit_values(employee_id), error=str(exc), status=400)
+            return render(request, admin, edit=edit_values(employee_id, getattr(request.state, 'language', 'ar') or 'ar'), error=str(exc), status=400)
         except SQLAlchemyError as exc:
             refuse(exc)
-        return render(request, admin, edit=edit_values(employee_id),
+        return render(request, admin, edit=edit_values(employee_id, getattr(request.state, 'language', 'ar') or 'ar'),
                       preview=dict(**preview, years='' if years is None else int(years),
                                    entered_on=entered.isoformat() if entered else '', birth=birth.isoformat() if birth else ''))
 
@@ -195,10 +197,10 @@ def insurance_years_router(templates):
                     return month
             month = await run_in_threadpool(work)
         except InsuranceEntryRefused as exc:
-            return render(request, admin, edit=edit_values(employee_id), error=str(exc), status=400)
+            return render(request, admin, edit=edit_values(employee_id, getattr(request.state, 'language', 'ar') or 'ar'), error=str(exc), status=400)
         except SQLAlchemyError as exc:
             refuse(exc)
-        return render(request, admin, saved=dict(month=month, employee=edit_values(employee_id)))
+        return render(request, admin, saved=dict(month=month, employee=edit_values(employee_id, getattr(request.state, 'language', 'ar') or 'ar')))
 
     return router
 

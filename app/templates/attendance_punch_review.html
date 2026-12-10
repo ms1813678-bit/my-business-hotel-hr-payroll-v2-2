@@ -26,14 +26,14 @@
 
 {% if view %}
 <section class="notice">
-  <p><strong>{{ view.review_days }}</strong> <span>أيام تحتاج مراجعة من</span> <strong>{{ view.total_days }}</strong></p>
+  <p><span>الأيام التي تحتاج مراجعة:</span> <strong>{{ view.review_days }}</strong> <span>من أصل</span> <strong>{{ view.total_days }}</strong></p>
   {% if view.dropped %}<p><strong>{{ view.dropped }}</strong> <span>بصمات محذوفة</span></p>{% endif %}
   {% if view.unmatched %}<p><strong>{{ view.unmatched }}</strong> <span>بصمات بلا موظف معروف لم تُعرض هنا</span></p>{% endif %}
   {% if view.name_clashes %}<p><span>أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:</span> {% for name in view.name_clashes %}<bdi data-no-translate>{{ name }}</bdi>{% if not loop.last %}<span>،</span> {% endif %}{% endfor %}</p>{% endif %}
 </section>
 {% for card in view.cards %}
 <section class="notice">
-  <h2><span>الموظف</span> <bdi data-no-translate>{{ card.employee_code }} {{ card.employee_name }}</bdi> <span>—</span> <bdi dir="ltr">{{ card.work_date }}</bdi>
+  <h2><span class="kv-pair"><span class="kv-label">الموظف</span><span class="kv-value"><bdi data-no-translate>{{ card.employee_code }} {{ card.employee_name }}</bdi></span></span> <span>—</span> <bdi dir="ltr">{{ card.work_date|fmt_d }}</bdi>
     {% if card.is_duplicate %}<span>مكررة</span>{% else %}<span>غير مقروءة</span>{% endif %}</h2>
   <p><span>الخلية الأصلية:</span> <bdi dir="ltr" data-no-translate>{{ card.raw_cell }}</bdi></p>
   {% if card.punch_times %}<p><span>البصمات المحفوظة:</span> <bdi dir="ltr">{{ card.punch_times|join(' · ') }}</bdi></p>{% endif %}

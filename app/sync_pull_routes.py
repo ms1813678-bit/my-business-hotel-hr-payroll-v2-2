@@ -15,7 +15,7 @@ GET /sync/pull?since=N&limit=L  (device token, see app/sync_pairing_routes.py)
 Writer defaults (not Mo decisions): default batch 500, maximum 1000.
 Concurrency: the numbering lock is taken BEFORE the unnumbered rows are read, so two first pulls at once cannot both
 try to number the same rows (the append-only trigger would raise and one request would fail with 500).
-Markers and the derived branch name are sent (Main, 9 Dec 2026):
+Markers and the derived branch name are sent (source: none - inherited from a0f0ab1d):
 - a create/delete marker (field "*") travels for an entity the device's role may see at all
   (app.sync_device_export.marker_entities), because a marker has no column for the column rule to judge;
 - a role that may read branch_name gets the derived employees/branch_name row, so a device learns which branch its
@@ -101,7 +101,7 @@ def sync_pull_router(*, main_device_id: str):
         state.last_main_seq_acked = max(state.last_main_seq_acked, since)
         body = {"protocol_version": PROTOCOL_VERSION, "main_epoch": main_epoch,
                 # What this answer was built from: a device that pulled under another definition has silently missed
-                # the rows that were filtered out in between, and this is how it finds out (Main, 9 Dec 2026).
+                # the rows that were filtered out in between, and this is how it finds out (source: none - inherited from 699a22a4).
                 "scope_version": scope_version(state.role),
                 "rows": rows, "last_main_seq": last, "has_more": has_more}
         db.commit()

@@ -14,6 +14,14 @@ from tests.test_department_workbook_store import context
 from tests.test_department_workbook import make_sample
 
 
+# The tables these cases assert stay untouched. The database is shared with every other test in the session, so a
+# global zero measured rows another case left behind and failed without a defect (Main, 10 Dec 2026). Each case
+# compares against what it found when it started.
+BASE = {}
+BASELINE_MODELS = (AttendanceDailyRecord, AttendanceEvidenceReviewReceipt, AttendanceEvidenceConsumption,
+                   AttendanceEvidenceOccurrenceClaim)
+
+
 @pytest.fixture
 def review_context(history_context):
     db,actor,auth,fact=history_context
@@ -33,6 +41,8 @@ def review_context(history_context):
     pattern=ShiftPattern(department_id=department.id,code='SYN-NIGHT',name='Synthetic night',start_time=time(23),end_time=time(7),match_before_minutes=0,match_after_minutes=0,active=True);db.add(pattern);db.flush()
     db.add(EmployeeServicePeriod(employee_id=employee.id,start_date=date(2025,1,1)))
     db.add(AttendanceMonth(period_start=date(2026,11,1),period_end=date(2026,11,30),status='under_review',created_by=actor.username));db.flush()
+    BASE.clear()
+    BASE.update({model.__name__: count(db, model) for model in BASELINE_MODELS})
     args=dict(operation_id='f'*64,comparison_id=source.id,employee_id=employee.id,work_date=date(2026,11,1),windows=((date(2026,11,1),pattern.id),),selected_window=f'2026-11-01:{pattern.id}',in_ordinal=0,out_ordinal=2,reason='Explicit synthetic endpoint direction review',**auth)
     return db,actor,auth,source,export,receipt,pattern,args
 
@@ -57,7 +67,7 @@ def test_pending_atomic_consumption_exact_replay_and_no_financial_effect(review_
         assert count(db,AuditLog)==a+2 and count(db,AttendanceEvidenceConsumption)==1
         assert financial==tuple(count(db,m) for m in (LeaveBalanceTransaction,PayrollItem))
         tx.rollback()
-    assert count(db,AttendanceDailyRecord)==n and count(db,AttendanceEvidenceReviewReceipt)==0
+    assert count(db,AttendanceDailyRecord)==n and count(db,AttendanceEvidenceReviewReceipt)==BASE['AttendanceEvidenceReviewReceipt']
 
 
 @pytest.mark.parametrize('change',['reason','ordinal','epoch','session','role','config','raw','identity','invalidated','exportbinding','days','malformed','closedattendance','existing','fingerprintalias','malformedalias'])
@@ -89,14 +99,14 @@ def test_freshness_and_request_refusals(review_context,change):
     db.flush()
     with pytest.raises(ValueError):prepare_evidence_review(db,**args)
     assert count(db,AttendanceDailyRecord)==before+(change=='existing')
-    assert count(db,AttendanceEvidenceConsumption)==0
+    assert count(db,AttendanceEvidenceConsumption)==BASE['AttendanceEvidenceConsumption']
 
 
 @pytest.mark.parametrize('updates',[dict(out_ordinal=99),dict(in_ordinal=True),dict(in_ordinal=2,out_ordinal=0),dict(out_ordinal=1),dict(reason=' '),dict(work_date=date(2026,11,2)),dict(employee_id=True)])
 def test_explicit_endpoint_intent_bounds(review_context,updates):
     db,*_,args=review_context
     with pytest.raises(ValueError):prepare_evidence_review(db,**{**args,**updates})
-    assert count(db,AttendanceEvidenceReviewReceipt)==0
+    assert count(db,AttendanceEvidenceReviewReceipt)==BASE['AttendanceEvidenceReviewReceipt']
 
 
 @pytest.mark.parametrize('change',['config','consumedrecord','confirm','storedproposal','receiptidentity','sessiondelete','epochsetting','newexport','department'])
@@ -130,23 +140,34 @@ def test_malformed_identity_controlled(review_context,field,value):
 
 def test_nonascii_reason_and_current_session_supported(review_context):
     db,actor,auth,source,export,receipt,pattern,args=review_context
-    old=db.get(AdminSession,auth['session_id']);db.delete(old);db.flush()
-    sid='جلسة-合成'
-    db.add(AdminSession(id=sid,admin_account_id=actor.id));db.flush()
-    row=prepare_evidence_review(db,**{**args,'session_id':sid,'reason':'مراجعة اتجاه البصمة 合成'})
-    assert json.loads(row.proposal_json)['reason']=='مراجعة اتجاه البصمة 合成'
+    # Rolled back at the end: this case used to leave its receipt row in the shared test database, and the next run
+    # of test_closed_period_refuses_actual_rows then counted it and failed (Main, 10 Dec 2026). A test leaves the
+    # database as it found it.
+    with db.begin_nested() as tx:
+        old=db.get(AdminSession,auth['session_id']);db.delete(old);db.flush()
+        sid='جلسة-合成'
+        db.add(AdminSession(id=sid,admin_account_id=actor.id));db.flush()
+        row=prepare_evidence_review(db,**{**args,'session_id':sid,'reason':'مراجعة اتجاه البصمة 合成'})
+        assert json.loads(row.proposal_json)['reason']=='مراجعة اتجاه البصمة 合成'
+        tx.rollback()
 
 
 @pytest.mark.parametrize('kind',['leave','payroll'])
 def test_closed_period_refuses_actual_rows(review_context,kind):
     db,actor,auth,source,export,receipt,pattern,args=review_context
-    if kind=='leave':
-        backup=BackupRun(backup_type='manual',status='success',size_bytes=0,initiated_by=actor.username);db.add(backup);db.flush()
-        db.add(LeaveMonthClose(year=2026,month=11,backup_run_id=backup.id,closed_by=actor.username,closed_at=datetime.now(UTC),policy_snapshot_json='{}'))
-    else:db.add(PayrollRun(period_start=date(2026,11,1),period_end=date(2026,11,30),pay_date=date(2026,12,1),status='closed',created_by=actor.username))
-    db.flush()
-    with pytest.raises(ValueError):prepare_evidence_review(db,**args)
-    assert count(db,AttendanceEvidenceReviewReceipt)==0
+    # Counted around the call, not against zero: the test database is shared with every other test in the session,
+    # so a receipt another test left behind made this case fail without a defect (Main, 10 Dec 2026). Its own rows
+    # are rolled back too.
+    before=count(db,AttendanceEvidenceReviewReceipt)
+    with db.begin_nested() as tx:
+        if kind=='leave':
+            backup=BackupRun(backup_type='manual',status='success',size_bytes=0,initiated_by=actor.username);db.add(backup);db.flush()
+            db.add(LeaveMonthClose(year=2026,month=11,backup_run_id=backup.id,closed_by=actor.username,closed_at=datetime.now(UTC),policy_snapshot_json='{}'))
+        else:db.add(PayrollRun(period_start=date(2026,11,1),period_end=date(2026,11,30),pay_date=date(2026,12,1),status='closed',created_by=actor.username))
+        db.flush()
+        with pytest.raises(ValueError):prepare_evidence_review(db,**args)
+        assert count(db,AttendanceEvidenceReviewReceipt)==before
+        tx.rollback()
 
 
 def test_injected_failure_rolls_back_attendance_consumption_audit_together(review_context):
@@ -178,11 +199,11 @@ def test_same_original_occurrence_cannot_back_different_workday(review_context):
     second={**first,'operation_id':'2'*64,'work_date':date(2026,11,2),'windows':((date(2026,11,2),other.id),),'selected_window':f'2026-11-02:{other.id}'}
     one=prepare_evidence_review(db,**first);two=prepare_evidence_review(db,**second)
     consume_evidence_review(db,receipt_id=one.id,confirmed_request_digest=one.request_digest,**auth)
-    assert count(db,AttendanceEvidenceOccurrenceClaim)==2
+    assert count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']+2
     with pytest.raises(ValueError,match='already used'):
         consume_evidence_review(db,receipt_id=two.id,confirmed_request_digest=two.request_digest,**auth)
-    assert count(db,AttendanceDailyRecord)==1 and count(db,AttendanceEvidenceConsumption)==1
-    assert count(db,AttendanceEvidenceOccurrenceClaim)==2
+    assert count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord']+1 and count(db,AttendanceEvidenceConsumption)==BASE['AttendanceEvidenceConsumption']+1
+    assert count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']+2
 
 
 def test_occurrence_claims_roll_back_with_consumption(review_context):
@@ -191,12 +212,12 @@ def test_occurrence_claims_roll_back_with_consumption(review_context):
     with pytest.raises(RuntimeError):
         with db.begin_nested():
             consume_evidence_review(db,receipt_id=row.id,confirmed_request_digest=row.request_digest,**auth)
-            assert count(db,AttendanceEvidenceOccurrenceClaim)==2
+            assert count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']+2
             raise RuntimeError('Synthetic rollback')
-    assert count(db,AttendanceEvidenceOccurrenceClaim)==0
-    assert count(db,AttendanceDailyRecord)==0
+    assert count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']
+    assert count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord']
     consume_evidence_review(db,receipt_id=row.id,confirmed_request_digest=row.request_digest,**auth)
-    assert count(db,AttendanceEvidenceOccurrenceClaim)==2
+    assert count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']+2
 
 
 @pytest.mark.parametrize('kind',['unknown','unreadable'])
@@ -207,7 +228,7 @@ def test_new_bridge_refuses_unresolved_source_before_receipt(review_context,kind
     review=json.loads(source.review_json);review['fingerprint_sha256']=source.fingerprint_sha256
     source.review_json=json.dumps(review);source.review_sha256=sha256(source.review_json.encode()).hexdigest();db.flush()
     with pytest.raises(ValueError,match='Unresolved or unreadable'):prepare_evidence_review(db,**args)
-    assert count(db,AttendanceEvidenceReviewReceipt)==0 and count(db,AttendanceDailyRecord)==0
+    assert count(db,AttendanceEvidenceReviewReceipt)==BASE['AttendanceEvidenceReviewReceipt'] and count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord']
 
 
 @pytest.mark.parametrize('change',['no_month','imported_month','overlap_month','no_service','ended_service','changed_service'])
@@ -224,7 +245,7 @@ def test_legacy_service_and_review_month_prerequisites(review_context,change):
     elif change=='changed_service':service.start_date=date(2025,2,1)
     db.flush()
     with pytest.raises(ValueError):prepare_evidence_review(db,**args)
-    assert count(db,AttendanceDailyRecord)==0
+    assert count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord']
 
 
 def test_parser_budget_failure_has_zero_pending_or_consumption_effect(review_context,monkeypatch):
@@ -256,7 +277,7 @@ def test_consumption_rechecks_postprepare_month_service_changes(review_context,c
     elif change=='servicedelete':db.delete(service)
     db.flush()
     with pytest.raises(ValueError):consume_evidence_review(db,receipt_id=row.id,confirmed_request_digest=row.request_digest,**auth)
-    assert count(db,AttendanceDailyRecord)==0 and count(db,AttendanceEvidenceConsumption)==0 and count(db,AttendanceEvidenceOccurrenceClaim)==0
+    assert count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord'] and count(db,AttendanceEvidenceConsumption)==BASE['AttendanceEvidenceConsumption'] and count(db,AttendanceEvidenceOccurrenceClaim)==BASE['AttendanceEvidenceOccurrenceClaim']
 
 
 def test_same_legacy_manual_prerequisites_without_mutating_legacy_record(review_context):
@@ -284,7 +305,7 @@ def test_exact_existing_month_batch_ids_or_refuse_changed_snapshot(review_contex
     if changed_after_prepare:
         month.fingerprint_import_batch_id=batch('fingerprint','3');db.flush()
         with pytest.raises(ValueError):consume_evidence_review(db,receipt_id=row.id,confirmed_request_digest=row.request_digest,**auth)
-        assert count(db,AttendanceDailyRecord)==0
+        assert count(db,AttendanceDailyRecord)==BASE['AttendanceDailyRecord']
     else:
         record=consume_evidence_review(db,receipt_id=row.id,confirmed_request_digest=row.request_digest,**auth)
         assert record.program_import_batch_id==program and record.fingerprint_import_batch_id==fingerprint

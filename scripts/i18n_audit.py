@@ -9,6 +9,14 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
+# The report names Arabic, Chinese and English strings, and a Windows console is cp1252: printing it there raised
+# UnicodeEncodeError and the audit died before saying anything about the catalog (Main, 10 Dec 2026, 03:47). The same
+# UTF-8 answer setup.ps1 already sets for its own Python step. Not a --check flag: the report has to print.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except (AttributeError, ValueError):      # a captured or already-wrapped stream
+    pass
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.i18n import EN, ZH, _translate_value  # noqa: E402
 # The app registers each feature module's own TEXT table into EN/ZH when it starts (app/threeway_plugins.py).

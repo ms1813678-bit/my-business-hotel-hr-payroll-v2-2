@@ -42,6 +42,24 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         db.add(LeaveRegisterEntry(employee_id=midmonth.id, work_date=day, code='',
             source='synthetic', recorded_by='synthetic'))
         day += timedelta(days=1)
+    # The prior-year chain brings its own employee onto this screen (SYN-HISTORY, hired 1 Jan 2025), and a row with no
+    # register entries for the shown month is blocked for unknown days - the same rule this test pins for SYN-BLOCKED.
+    # Its December register is completed here so the number of blocked rows stays the one this test is about.
+    # (Main, 10 Dec 2026 12:31 AM: option B; the assertion below is not touched.)
+    history = db.scalar(select(Employee).where(Employee.code == 'SYN-HISTORY'))
+    if history is not None:
+        # The app gives every employee a service period on hire (app/main.py:6474); this fixture employee arrives
+        # without one, and the screen blocks a row whose service evidence is missing.
+        if db.scalar(select(EmployeeServicePeriod.id).where(
+                EmployeeServicePeriod.employee_id == history.id)) is None:
+            db.add(EmployeeServicePeriod(employee_id=history.id, start_date=history.hire_date,
+                start_reason='Initial employment'))
+            db.flush()
+        day = date(2025, 12, 1)
+        while day <= date(2025, 12, 31):
+            db.add(LeaveRegisterEntry(employee_id=history.id, work_date=day, code='',
+                source='synthetic', recorded_by='synthetic'))
+            day += timedelta(days=1)
     db.flush()
     actor = db.get(__import__('app.models', fromlist=['AdminAccount']).AdminAccount, args['actor_id'])
     actor.password_hash = hash_password(PASSWORD)

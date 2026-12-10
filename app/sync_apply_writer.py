@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.national_id import ERROR_MESSAGE as NATIONAL_ID_ERROR, is_valid_egyptian_national_id
 from app.sync_change_log import MARKER_FIELD, SyncLogError, field_is_syncable, value_of
+from app.sync_device_export import marker_entities
 from app.sync_apply_ops import PLAN_BASES_KEY, BaseMoved, CreateInsertFailed
 from app.sync_uid import ENTITIES, UnknownParent, uids_to_refs
 from app.sync_uid_mixin import canonical_uid
@@ -107,7 +108,9 @@ def may_edit(role, entity, field):
         return False
     if entity == NOTICES:   # only a finance device writes one, as a NEW record; nobody edits a notice afterwards
         return role == FINANCE and (field == MARKER_FIELD or field in NOTICE_DEVICE_FIELDS)
-    if field == MARKER_FIELD:  # create or delete marker; delete is refused earlier by precheck
+    if field == MARKER_FIELD:
+        # A create marker: only the entities this role may create. A delete marker: any entity the role may see at all,
+        # because what it may delete is what it may hold (Main, 9 Dec 2026); precheck enforces the same rule.
         return entity in CREATABLE.get(role, set())
     if (entity, field) in SALARY_FIELDS or (entity, field) in INSURANCE_MAIN_ONLY_FIELDS:
         return False
@@ -137,8 +140,10 @@ def precheck(role, rows):
             return {"reason": "employee_edit_not_allowed", "origin_counter": r["origin_counter"]}
         if entity == NOTICES and op == "set" and r["uid"] not in new_notices:
             return {"reason": "salary_notice_not_editable", "origin_counter": r["origin_counter"]}
-        if op == "delete":
-            return {"reason": "delete_not_supported_yet", "origin_counter": r["origin_counter"]}
+        if op == "delete" and entity not in marker_entities(role):
+            # A device deletes only what its role may see at all (Main, 9 Dec 2026). The same rule decides which
+            # markers travel to it, so a role cannot delete a record it would never have received.
+            return {"reason": "delete_not_allowed", "origin_counter": r["origin_counter"]}
         if op == "set" and not field_is_syncable(entity, field):
             return {"reason": "field_not_synced", "origin_counter": r["origin_counter"]}
         if op == "set" and entity == "leave_records" and field in LEAVE_AUTHORSHIP_FIELDS:
@@ -318,7 +323,15 @@ def apply_op(db, op, as_decided=False):
     pending = db.info.setdefault(PENDING_KEY, {})
     key = (entity, uid)
     if op.kind == "delete":
-        raise OpRefused("delete_not_supported_yet", op.origin_counter)
+        # A delete made on another device is a real delete here: the row goes, and the caller records the marker in the
+        # change log so every other device removes the record and keeps it removed (Main, 9 Dec 2026). A record that is
+        # already gone never reaches this point - plan_session counts it as already deleted, not as a conflict.
+        obj = _find(db, entity, uid)
+        if obj is None:
+            raise OpRefused("record_not_found", op.origin_counter)
+        db.delete(obj)
+        db.flush()
+        return
     if key in db.info.get(FAILED_INSERTS_KEY, ()):
         # forgiving (reviewer 2, 29 Nov 2026, relayed via main): the record's insert already became
         # a unique_collision conflict this session; consume follow-up rows for it the same way so
@@ -390,6 +403,11 @@ def apply_op(db, op, as_decided=False):
         new = uids_to_refs(db, entity, {op.field: value})[column]
     else:
         _check_type(model, column, value, op.origin_counter)
+        if entity == "employees" and column == "status":
+            # The column has no CHECK, so the allowed values are enforced where a device's write arrives: a value no
+            # screen reads would leave the row in a state nothing understands (Main, 10 Dec 2026, 02:45).
+            from app.employee_status import check_employee_status
+            value = check_employee_status(value)
         new = value
     old = getattr(obj, column)
     bases = db.info.get(PLAN_BASES_KEY)
@@ -547,16 +565,27 @@ def _main_text(db, entity, uid, field):
     return (None if value is None else encode_snapshot(entity, uid, {field: value}).decode("utf-8")), True
 
 
+def _record_exists(db, entity, uid):
+    model = _model(entity)
+    return db.scalar(select(model.id).where(model.sync_uid == uid)) is not None
+
+
 def build_context(db, rows, *, device_id, base_main_seq):
     """(main_values, main_deleted, main_touched) for plan_session. Reads only; the session must have no pending writes.
 
-    main_deleted: records the session edits that are missing on main and not created by this session.
+    main_deleted: records the session edits that are missing on main and not created by this session. A delete for a
+      record main does not have lands here too: it is a no-op, not a conflict (Main, 9 Dec 2026). Nothing is lost by
+      not propagating it, because a record main never had was never exported to another device either.
     main_touched: records some OTHER writer changed after base_main_seq, or changed on main and not yet numbered.
     """
     created = {(r["entity"], r["uid"]) for r in rows if r["op"] == "create"}
     recs = {(r["entity"], r["uid"]) for r in rows}
     main_values, main_deleted = {}, set()
     for r in rows:
+        if r["op"] == "delete":
+            if (r["entity"], r["uid"]) not in created and not _record_exists(db, r["entity"], r["uid"]):
+                main_deleted.add((r["entity"], r["uid"]))
+            continue
         if r["op"] != "set":
             continue
         e, u, f = r["entity"], r["uid"], r["field"]
@@ -567,9 +596,12 @@ def build_context(db, rows, *, device_id, base_main_seq):
             main_values[(e, u, f)] = text
     main_touched = set()
     if recs:
-        found = db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid).where(
+        found = db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid, SyncChangeLog.field).where(
             SyncChangeLog.origin_device_id != device_id,
             (SyncChangeLog.main_seq.is_(None)) | (SyncChangeLog.main_seq > base_main_seq),
             SyncChangeLog.uid.in_({u for _, u in recs}))).all()
-        main_touched = {(e, u) for e, u in found if (e, u) in recs}
+        # A field main stamps itself is not an edit a person made: the device may not write it at all, so it can never
+        # be the edit a delete disagrees with. Counting it turned every delete of a record the device had just created
+        # into delete_against_edit, because main's own authorship row sits above the device's base (Main, 9 Dec 2026).
+        main_touched = {(e, u) for e, u, f in found if (e, u) in recs and (e, f) not in STAMPED_FIELDS}
     return main_values, main_deleted, main_touched

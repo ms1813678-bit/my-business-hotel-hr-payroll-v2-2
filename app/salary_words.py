@@ -83,16 +83,16 @@ def _ar_construct(n):
 
 
 def _ar_counted(n, singular, dual, plural, accusative, unit=True):
-    """A number with the counted noun in the case Arabic gives it (Mo through Main, 8 Dec 2026).
+    """A number with the counted noun in the case Arabic gives it (source: none - inherited from b66f2123).
 
     1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
     hundred, thousand or million takes the construct numeral with a singular noun: مائتا جنيه, ألفا جنيه, مليونا جنيه.
     A number that splits into a head and a one or two tail is two counted amounts and each carries its own noun:
-    101 is مائة جنيه وجنيه واحد, 201 is مائتا جنيه وجنيه واحد (Mo through Main, 9 Dec 2026).
+    101 is مائة جنيه وجنيه واحد, 201 is مائتا جنيه وجنيه واحد (source: none - inherited from 2ada13d3).
     """
     # unit=False leaves the currency name out where it stands beside the number, for a sentence that already names the
     # currency around the words: 5,001 prints «خمسة آلاف وجنيه واحد», not «خمسة آلاف جنيه وجنيه واحد» inside a
-    # parenthesis that follows «5,001 جنيه مصري فقط» (Mo through Main, 9 Dec 2026). The one-pound tail keeps its noun,
+    # parenthesis that follows «5,001 جنيه مصري فقط» (source: none - inherited from f852b4d5). The one-pound tail keeps its noun,
     # because there it is the amount, not the unit of the sentence.
     if n <= 0:
         return ''
@@ -155,7 +155,7 @@ def _en(n):
 
 
 def currency_words_en(amount, unit=True):
-    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026).
+    """The amount in English words, for the payslip line 'Only <words>' (source: none - inherited from f852b4d5).
 
     unit=False leaves "Egyptian Pounds" out, for a sentence that already names the currency beside the words.
     """

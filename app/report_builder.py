@@ -124,7 +124,7 @@ NUMERIC_FIELDS = {
     "att_late",
     "att_overtime",
 }
-# Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 5 Dec 2026).
+# Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 6 Dec 2026 22:17-22:19, through Main).
 # "amount" is the money column of the advances and staff-action reports. Without it those cells printed piastres
 # while their total printed whole pounds, so 333.34 + 333.33 + 333.33 printed 1,000.00 against a total of 999
 # (reviewer, 9 Dec 2026). Each line rounds on its own and the total is the sum of the printed lines.
@@ -683,11 +683,13 @@ def _bl_person(employee) -> str:
     """English name only in a bilingual report (falls back to the Arabic name when no Latin name is stored)."""
     pair = _BL.get()
     if pair:
-        if getattr(employee, "full_name_latin", None):
-            return employee.full_name_latin  # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only
-        return employee.full_name
+        # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only. When HR typed no Latin
+        # spelling, the generated one is used, never the Arabic name and never a blank (Main, 10 Dec 2026, 03:48).
+        from app.ar_translit import latin_name
+        return latin_name(employee) or employee.full_name
     # A single-language report prints the name that language prints everywhere else (Main, 7 Dec 2026, item K): the
-    # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one.
+    # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one. A name HR entered in
+    # Arabic only has no stored Latin spelling, so it is spelled here (Main, 10 Dec 2026).
     from app.localized_names import employee_name
     return employee_name(employee, _LANG.get())
 
@@ -884,15 +886,14 @@ def _fmt_number(value) -> str:
     PDF's comparison columns both point here, so this stays the amount formatter (reviewer, 9 Dec 2026)."""
     if value is None:
         return "—"
-    if isinstance(value, Decimal):
-        value = float(value)
-    if isinstance(value, float):
-        rounded = round(value, 2)
-        if rounded == int(rounded):
-            return f"{int(rounded):,}"
-        return f"{rounded:,.2f}"
-    if isinstance(value, int):
-        return f"{value:,}"
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        # round(float, 2) is half to even: 12.125 printed 12.12 while the ledger stores 12.13. Same money() as every
+        # screen and the payslip (Main, 10 Dec 2026: the same rule, a latent difference rather than a current one).
+        from app.payroll_math import money as _money
+        amount = _money(Decimal(str(value)))
+        if amount == amount.to_integral_value():
+            return f"{int(amount):,}"
+        return f"{amount:,.2f}"
     return str(value)
 
 
@@ -1387,7 +1388,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
     # Printed money: whole pounds, each approved amount rounded on its own and the total the sum of those
-    # printed lines (Mo, 5 Dec 2026; applied to this page on 6 Dec, item 2 of his answers).
+    # printed lines (Mo, 6 Dec 2026 22:17-22:19, through Main; applied to this page on 6 Dec, item 2 of his answers).
     approved_amounts = {"reward": [], "sanction": []}
     for record in records:
         if record.status == "approved" and record.kind in approved_amounts:
@@ -1696,7 +1697,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for department, row in breakdown_rows:
             detail_sheet.append(
                 [department, row.get("emp_code", ""), row.get("emp_name", "")]
-                # Printed money is whole pounds line by line (Mo, 5 Dec 2026). The cells held the exact piastre
+                # Printed money is whole pounds line by line (Mo, 6 Dec 2026 22:17-22:19, through Main). The cells held the exact piastre
                 # figures under a #,##0 display, so a cell showed 6,000 while holding 5,999.60 and the column's own
                 # sum disagreed with what the sheet printed (reviewer, 9 Dec 2026).
                 + [float(printed_pounds(value)) for _, value, _ in row["breakdown"]]
@@ -2523,7 +2524,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             all_rows = [row for group in groups for row in group["rows"]]
 
             def printed_or_total(key):
-                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 5 Dec 2026, and
+                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 6 Dec 2026 22:17-22:19, through Main, and
                 # Main 7 Dec 2026: 100.50 twice printed 202 in the rows and 201 in the total).
                 values = [row.get(key) for row in all_rows if row.get(key) is not None]
                 return _printed_total(values) if values else result.totals[key]

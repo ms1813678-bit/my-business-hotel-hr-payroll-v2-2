@@ -97,7 +97,7 @@ def project(entity, role, values):
 def scope_version(role):
     """A short, stable fingerprint of everything this role may receive.
 
-    Main, 9 Dec 2026: a device can only learn that its permission definition changed if the answer says which
+    source: none - inherited from 699a22a4: a device can only learn that its permission definition changed if the answer says which
     definition it was built from. A device that pulls under one definition and later pulls under another has silently
     missed the rows that were filtered out in between, so the two sides compare this value and the device shows the
     manager a banner asking for a full refresh. It is a hash of the columns and the marker entities, nothing else, so it

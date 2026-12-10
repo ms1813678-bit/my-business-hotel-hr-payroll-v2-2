@@ -214,7 +214,9 @@ def test_assistant_cannot_edit_employees_or_departments(env):
 
 
 @pytest.mark.parametrize("maker,reason", [
-    (lambda e, d: d.row("delete", "leave_records", str(uuid.uuid4())), "delete_not_supported_yet"),
+    # This table used to carry a delete row pinning delete_not_supported_yet: no device delete was accepted at all.
+    # A delete is accepted now, and one for a record main does not have is a no-op rather than a refusal
+    # (Main, 9 Dec 2026), so that row lives in its own test below.
     (lambda e, d: d.row("create", "employees", str(uuid.uuid4())), "employee_create_not_supported_yet"),
     (lambda e, d: d.row("set", "employees", e.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000")),
      "salary_needs_effective_date_and_reason"),
@@ -228,6 +230,31 @@ def test_not_yet_changes_are_refused_by_name_and_nothing_is_applied(env, maker, 
     assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 0
     with env.factory() as db:
         assert db.get(SyncDeviceState, env.adm).last_counter_received == 0
+
+
+def test_a_delete_for_a_record_main_does_not_have_is_a_no_op_not_a_conflict(env):
+    """Main, 9 Dec 2026: a delete for a record main never had is not an error and not a conflict - the row is consumed,
+    the device's counter chain continues, and nothing is created. Nothing needs to travel either: a record main never
+    had was never exported, so no other device holds it."""
+    d = Dev(env.adm)
+    r = push(env, env.adm, [d.row("delete", "leave_records", str(uuid.uuid4()))])
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    assert r.json()["conflicts"] == 0
+    assert count(env, SyncConflict) == 0
+    assert count(env, SyncChangeLog, SyncChangeLog.origin_device_id == env.adm) == 1   # consumed, so the chain has no gap
+    with env.factory() as db:
+        assert db.get(SyncDeviceState, env.adm).last_counter_received == 1
+
+
+def test_a_second_delete_of_the_same_record_is_consumed_without_a_conflict(env):
+    d, u, rows = leave_session(env, env.adm)
+    assert push(env, env.adm, rows).json()["outcome"] == "applied"
+    gone = push(env, env.adm, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows))
+    assert gone.status_code == 200 and gone.json()["outcome"] == "applied", gone.text
+    assert leave(env, u) is None
+    again = push(env, env.adm, [d.row("delete", "leave_records", u)], device_last_synced_counter=len(rows) + 1)
+    assert again.status_code == 200 and again.json()["outcome"] == "applied" and again.json()["conflicts"] == 0
+    assert count(env, SyncConflict) == 0
 
 
 def test_confirmed_leave_on_main_cannot_be_edited_from_a_device(env):
@@ -358,13 +385,20 @@ def test_policy_table():
     assert not may_edit("system_admin", "employees", "position")
     assert not may_edit("system_admin", "employees", "department_uid")
     assert not may_edit("system_admin", "employees", "daily_hours")
+    # Unchanged: may_edit judges a marker by what the role may CREATE. A delete is judged by what the role may SEE, in
+    # plan_session, so the assistant may delete a department and never a salary notice (Main, 9 Dec 2026).
     assert may_edit("assistant_manager", "leave_records", "*") and not may_edit("assistant_manager", "departments", "*")
     assert not may_edit("system_admin", "employees", "*") and not may_edit("nobody", "leave_records", "reason")
 
 
 def test_precheck_returns_names_only():
-    rows = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
-    assert precheck("system_admin", rows) == {"reason": "delete_not_supported_yet", "origin_counter": 3}
+    """It used to pin that any device delete is refused with delete_not_supported_yet. Deletes are accepted now, so this
+    pins the rule that replaced it: a delete of an entity the role may not see is refused, and one it may see passes
+    precheck (Main, 9 Dec 2026)."""
+    refused = [dict(origin_counter=3, op="delete", entity="salary_change_notices", field="*", uid="u", new_value=None)]
+    assert precheck("assistant_manager", refused) == {"reason": "delete_not_allowed", "origin_counter": 3}
+    allowed = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
+    assert precheck("system_admin", allowed) is None
 
 
 def test_epoch_number():

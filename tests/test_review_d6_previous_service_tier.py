@@ -4,6 +4,13 @@ Mo decided on 30 Nov 2026 that ten years of service in the hotel, age 50, or ten
 tier, and that service with another employer reaches the tier through the insurance-years counter rather than by being
 added to the hotel's years. The first version of this test asserted the opposite, so it is rewritten here to state the
 owner's rule: the tier the workbook prints and the runs the month is earned from must both carry it.
+
+Source, so this is never dropped as somebody's guess: `/memory/knowledge/decisions/my-business-hotel-leave-attendance-rules.md`,
+section "Tiers (15 / 21 / 30 days) - Nov 30, 2026 rules", the 30-day bullet (line 27): "30 days when the employee reaches
+50 years of age, 10 years of service at the hotel, or 10 insurance years - whichever comes first (voice 00:43; 10 service
+years alone suffice, 01:26; reconfirmed Dec 1, 2026 19:31 and the business-rules guide corrected to match)". Main's
+9 Dec 2026 account that previous service had been added was his own error, corrected to Mo at 00:16 on 10 Dec 2026
+(Main, 10 Dec 2026, 03:10). The rule is the hotel's own years plus the insurance counter; the code and this test follow it.
 """
 from datetime import date
 from decimal import Decimal

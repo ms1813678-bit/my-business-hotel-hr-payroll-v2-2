@@ -35,6 +35,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.payroll_math import money_text as _money_text
 from app.db import SessionLocal
 from app.models import (
     AttendanceDailyRecord,
@@ -336,9 +337,9 @@ def format_pre_payroll_review(report: dict[str, Any], language: str = "ar") -> s
             f"与员工本人历史相比异常扣款（{len(unusual)}）："))
         for entry in unusual:
             lines.append(_msg(language,
-                f"- {entry['employee_code']} — {entry['employee_name']}: {entry['current_deductions']} جنيه مقابل متوسط سابق {entry['baseline_average']} (أشهر المقارنة: {', '.join(entry['baseline_months'])}) — راجع بند الرواتب #{entry['item_id']}.",
-                f"- {entry['employee_code']} — {entry['employee_name']}: {entry['current_deductions']} EGP vs previous average {entry['baseline_average']} (baseline months: {', '.join(entry['baseline_months'])}) — review payroll item #{entry['item_id']}.",
-                f"- {entry['employee_code']} — {entry['employee_name']}：{entry['current_deductions']} 埃镑，此前平均 {entry['baseline_average']}（对比月份：{', '.join(entry['baseline_months'])}）— 请查看工资条目 #{entry['item_id']}。"))
+                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} جنيه مقابل متوسط سابق {_money_text(entry['baseline_average'])} (أشهر المقارنة: {', '.join(entry['baseline_months'])}) — راجع بند الرواتب #{entry['item_id']}.",
+                f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} EGP vs previous average {_money_text(entry['baseline_average'])} (baseline months: {', '.join(entry['baseline_months'])}) — review payroll item #{entry['item_id']}.",
+                f"- {entry['employee_code']} — {entry['employee_name']}：{_money_text(entry['current_deductions'])} 埃镑，此前平均 {_money_text(entry['baseline_average'])}（对比月份：{', '.join(entry['baseline_months'])}）— 请查看工资条目 #{entry['item_id']}。"))
     else:
         lines.append(_msg(language,
             "لم يُرصد خصم غير معتاد وفق المعيار الإرشادي المعلن أعلاه — هذا لا يعني أن الخصومات صحيحة، فالمعيار يلتقط الشذوذ الإحصائي فقط.",
@@ -352,7 +353,7 @@ def format_pre_payroll_review(report: dict[str, Any], language: str = "ar") -> s
             f"Insufficient history to compare ({len(insufficient)}) — this is not a confirmation that there are no issues:",
             f"历史数据不足，无法比较（{len(insufficient)}）— 这不代表没有问题："))
         for entry in insufficient:
-            lines.append(f"- {entry['employee_code']} — {entry['employee_name']}: {entry['current_deductions']} (#{entry['item_id']})")
+            lines.append(f"- {entry['employee_code']} — {entry['employee_name']}: {_money_text(entry['current_deductions'])} (#{entry['item_id']})")
 
     lines.append(_msg(language,
         "المصدر: مسير الرواتب وبنوده وسجلات الحضور اليومية المحلية. القرار النهائي لمسؤول الموارد البشرية.",

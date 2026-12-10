@@ -105,12 +105,37 @@ def _error_key(exc):
     return ERROR_KEYS.get(str(exc), "generic")
 
 
+def _latin_employee_names(db, items, language):
+    """The name an English or Chinese page carries: the Latin spelling, generated when HR stored none.
+
+    Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling appears in the English and Chinese pages; a
+    name HR typed in Latin is never overwritten. app/ar_translit.latin_name is the one function that decides, so this
+    screen calls it instead of spelling a name its own way (Main, 10 Dec 2026).
+    """
+    if language not in ("en", "zh") or not items:
+        return
+    from sqlalchemy import select
+
+    from app.ar_translit import latin_name
+    from app.models import Employee
+
+    ids = {item["employee_id"] for item in items if isinstance(item.get("employee_id"), int)}
+    if not ids:
+        return
+    people = {person.id: person for person in db.scalars(select(Employee).where(Employee.id.in_(ids))).all()}
+    for item in items:
+        person = people.get(item["employee_id"])
+        if person is not None:
+            item["employee_name"] = latin_name(person) or person.full_name
+
+
 def router(templates):
     api = APIRouter()
 
     def render(request, admin, db, *, year, month, status_code=200, error=None, done=None):
         period_start, period_end = month_period(year, month)
         items = store.list_review_days(db, period_start=period_start, period_end=period_end)
+        _latin_employee_names(db, items, getattr(getattr(request, "state", None), "language", "ar") or "ar")
         response = templates.TemplateResponse(
             request=request, name="threeway_review.html", status_code=status_code,
             context={"admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),

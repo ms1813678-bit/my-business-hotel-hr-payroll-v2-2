@@ -172,10 +172,25 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
                                           year=end.year, month=end.month)
         pay, absence, lateness = salary.amount, month.absence_deduction, month.lateness_deduction
         reason = 'computed_net_of_absence_and_lateness'
-    amount = pay - absence - lateness
+    # Payroll pays whole pounds and stores its net that way, so the sheet states the same figure instead of a
+    # piastre amount payroll never pays (Main, 10 Dec 2026: the two readers must agree).
+    amount = printed_pounds(pay - absence - lateness)
     if amount < 0:
         return None
     return replace(salary, amount=amount, reason=reason)
+
+
+def printed_net_dues(salary: SalaryDueLine, leave: ClearanceLeaveLine, advance) -> NetDues:
+    """The dues as the sheet states them: every line at whole pounds first, then the sum.
+
+    Rounding each line is what lets the printed sheet's lines add up to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main). Payroll
+    rounds its net once instead, so the two figures can differ by a pound or two on the same month; that difference is
+    expected and neither is adjusted to match the other.
+    """
+    salary = replace(salary, amount=printed_pounds(salary.amount))
+    if leave.signed_amount is not None:
+        leave = replace(leave, signed_amount=printed_pounds(leave.signed_amount))
+    return net_dues(salary, leave, printed_pounds(advance))
 
 
 def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
@@ -207,14 +222,18 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
         return _incomplete('deductions_exceed_salary', employee_id, end, basic_salary=basic, days_in_month=dim,
                            days_worked=worked)
     # Every amount payable is stored in whole pounds (Main, 8 Dec 2026, item 6): the rule the printed pages already
-    # follow, applied where the amount is kept. So the dues a clearance states and the payroll net they are checked
-    # against are the same figure exactly, not merely equal once both are printed.
+    # follow, applied where the amount is kept. The settlement and payroll reach that whole pound by different routes,
+    # so they are not the same figure:
+    #   - here every line is taken to whole pounds first (the salary line, the leave line, the advance), then added up,
+    #     which is what the printed sheet needs: its lines add to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main);
+    #   - payroll rounds the net once, at the end (payroll_workflow.py: item.net_pay = printed_pounds(net)).
+    # Half a pound on a line therefore moves the settlement by a pound while it moves the net by a pound too, but in a
+    # different direction when the other lines are whole. Measured by Main on 10 Dec 2026: 33.7% of the cases
+    # reviewed differ by a pound or more. Example: base 1000.00 less a 100.50 leave line is 899.50, which payroll pays as 900.00 while this
+    # settlement states 899.00 (1000 - 101). The difference is expected, not a defect, and neither figure is adjusted
+    # to match the other. exact_net keeps the unrounded sum so a caller can see both.
     exact_net = net_dues(salary, leave, advance)
-    salary = replace(salary, amount=printed_pounds(salary.amount))
-    if leave.signed_amount is not None:
-        leave = replace(leave, signed_amount=printed_pounds(leave.signed_amount))
-    advance = printed_pounds(advance)
-    net = net_dues(salary, leave, advance)
+    net = printed_net_dues(salary, leave, advance)
     if before > 0:
         reason = 'advance_installment_before_month_unapplied'
     elif net.status != 'complete':

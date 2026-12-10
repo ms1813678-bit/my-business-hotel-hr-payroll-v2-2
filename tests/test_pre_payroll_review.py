@@ -341,3 +341,28 @@ def test_closed_runs_count_as_finalized_baseline(monkeypatch):
         assert report["unusual_deductions"][0]["baseline_months"] == ["2026-10-01"]
     finally:
         engine.dispose()
+
+
+def test_the_review_answer_prints_money_the_way_the_screens_do():
+    """A deduction of 1400.00 reads 1,400.00 in the answer, not 1400.00 (DISP-1, Main 10 Dec 2026).
+
+    The report keeps its figures as stored strings; only the sentence a person reads is formatted, and the counts
+    stay counts.
+    """
+    report = {
+        "month": "2026-11",
+        "heuristics": {"ratio_threshold": "2", "abs_floor": "100", "baseline_runs": 3},
+        "run": {"status": "draft"},
+        "has_items": True,
+        "unsettled_attendance": [],
+        "missing_attendance": [],
+        "coverage_unproven": [],
+        "unusual_deductions": [{"employee_code": "E1", "employee_name": "One", "current_deductions": "1400.00",
+                                "baseline_average": "300.00", "baseline_months": ["2026-09"], "item_id": 7}],
+        "insufficient_baseline": [{"employee_code": "E2", "employee_name": "Two",
+                                   "current_deductions": "1250.00", "item_id": 8}],
+    }
+    text = review.format_pre_payroll_review(report, "en")
+    assert "1,400.00 EGP vs previous average 300.00" in text
+    assert "1,250.00" in text
+    assert report["unusual_deductions"][0]["current_deductions"] == "1400.00"   # the stored figure is untouched

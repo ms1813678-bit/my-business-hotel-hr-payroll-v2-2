@@ -1,5 +1,304 @@
 # Open items (tracked)
 
+## Next batch, item 1: ORDER-2 — the daily and the monthly overtime paths pay a different piastre
+
+Status: not started. Recorded here on purpose so the standing batch is not delayed (Main, 9 Dec 2026, 11:14 PM).
+
+The daily award path divides twice and then multiplies: `app/overtime_day_award.py:79-81` takes the basic over 30, then
+over the rate divisor, then times the hours, and the month's total is rounded once at `:210`. The monthly path is
+`app/payroll_workflow.py:553`. The review on `aa5e4eb8` measured 36012 cases: the daily path is wrong in 2951, the
+monthly in 1923, and the two disagree with each other in 3570. Example: basic 3004, divisor 8, 1.5 hours is exactly
+18.775, which the daily path prints as 18.77 and the monthly as 18.78.
+
+What it needs: exact rational arithmetic (`Fraction`, the way `app/leave_cash_math.py` does it), one half-up rounding at
+the end on both paths, and one test that walks a range and proves both paths equal half-up of the exact value. The rule
+itself is not new: M-O3, multiply first, divide once, round once half-up.
+
+## Next batch, item 2: AMT-1 — an advance amount is never checked or printed to the piastre at entry
+
+Status: not started. Recorded here on purpose so the standing batch is not delayed (Main, 9 Dec 2026, 11:14 PM).
+
+The form has no bounds (`app/main.py:3201-3205`), the service only refuses `amount <= 0` (`app/advance_workflow.py:177`),
+compares the raw amount with the cap (`:220`), and stores the raw amount (`:237`). The repayment schedule rounds half-even
+(`app/advance_repayment_schedule.py:32`) and the column is `Numeric(12,2)` (`app/models.py:931`).
+
+What goes wrong today: `NaN` raises `InvalidOperation`, and the route only catches `ValueError`, so the clerk gets a 500.
+`Infinity` and `1E+40` pass `> 0` and blow up in `quantize`, another 500. `0.004` is stored as `0.00` and then fails
+`ck_advance_requests_amount_positive`. `1500.004` is refused against a 1500.00 cap although it would be stored as
+1500.00. `100.005` gets a schedule of 100.00 while the database holds 100.01.
+
+What it needs: one check at entry (positive after a half-up rounding to two places, and inside `Numeric(12,2)`), that
+rounded value is what the cap is compared against, what the installments are built from and what is stored, with its own
+refusal code, and a test over exactly these cases.
+
+Open question raised with it: an installment advance never passes a cap check at all, because the cap block runs only for
+`advance_type == "regular"` (`app/advance_workflow.py:217`) and `reserved_amount` counts regular advances only (`:74`).
+Nothing in the tree records why installments are exempt, so this waits on Main's decision.
+
+## Next batch, item 3: the 98 raw codes on the audit log and the sync conflict screen
+
+Status: not started. Recorded here on purpose, after the standing batch (Main, 9 Dec 2026, 11:41 PM). Mo answered "look
+at what is right and do it", so the twelve sentences below are the rule the rest follow. They are formal Arabic and say
+what happened in a manager's words, not a literal translation of the code:
+
+1. The same field was changed to two different values, one on this device and one on the main device.
+2. The record was deleted on this device and edited on the main device.
+3. An edit to a record that was already deleted.
+4. A record created with the key of a deleted record.
+5. Two different values under the same unique identifier.
+6. An advance form was printed.
+7. The annual leave balance was settled.
+8. Marked Excel only.
+9. Unmarked Excel only.
+10. An exception to the advance limit.
+11. An advance installment was moved to another month.
+12. The weight of an absence day was set.
+
+What the work needs:
+1. Pull the codes out of the code itself, not from memory: every code that exists and is actually used, and a report of
+   any code that cannot be found.
+2. Arabic, English and Chinese for each, in the same voice. A code that does not fit one of the twelve gets a new
+   family, recorded in a separate list.
+3. Send the table to Main for review BEFORE implementing anything.
+4. Name any code that reaches the user somewhere other than the audit log and the sync conflict screen.
+
+
+## Next batch, item 4: prove the clearance sheet and the payroll row agree to the piastre
+
+Status: not started, after the standing batch (Main, 9 Dec 2026, 11:45 PM).
+
+`clearance_net_dues.salary_due_line` computes the last month's salary due with `Fraction` and rounds half-up once. Payroll
+is supposed to use the same rule since ORDER-1. What is missing is the proof that the two agree for the same month, to
+the piastre, on the same inputs: not that they are close, that they are equal. Build the case on a migrated database
+through both real entry points, not by recomputing either side by hand.
+
+## Next batch, item 7: six audit codes raw on the audit screen, and a gate nobody runs (do it with item 3)
+
+Status: not started (Main, 9 Dec 2026, 11:56 PM). Same family as the 98 raw codes; measured by running on `edfa0e6`
+with real PG and HTTP.
+
+1. Six audit actions reach `/settings/audit` raw in Arabic and English: `sync_scope_changed`, `sync_scope_refresh_pressed`,
+   `sync_scope_refreshed`, `main_is_reference`, `permission_definition_changed`, `full_refresh_requested`. None is in
+   `ACTION_LABELS` (`app/audit_display.py:47`, 205 entries), and commit `2c2df14` claims every code has a three-language
+   label. Measured 6/6 raw in ar and 6/6 in en.
+2. `scripts/i18n_backend_audit.py` is blind to half of them: it sees the three `sync_scope_*` and misses the three that
+   arrive as `reason=` through a helper that writes the `AuditLog`. And nothing runs it: it is in neither `tests.yml` nor
+   `run_ci_suite.py`, and `tests/test_i18n_backend_gate.py` exercises it on a temporary folder instead of the real code.
+   The gate is green while the defect ships. Wire it into CI on Linux and Windows and point the test at the real code.
+3. Three refusal sentences and one AI sentence reach the screen with no EN/ZH: `app/forms_routes.py:344`,
+   `app/advance_policy_routes.py:60`, `app/leave_annual_settlement_routes.py:70`, `app/ai_assistant.py:343`. Measured:
+   `GET /forms/leave?leave_id=999999` in an English session returns a translated title with a 28-character Arabic reason.
+   The gate cannot see it because it visits pages without parameters.
+5. Extension (Main, 9 Dec 2026, 11:58 PM): the five conflict reason sentences print raw in ar, en and zh on
+   `/sync/conflicts`: `unique_collision`, `same_field_changed`, `delete_against_edit`, `edit_on_deleted`,
+   `create_on_deleted`. Only two of them have an explanatory sentence (`create_on_deleted`, `edit_on_deleted`). The
+   cause: the five Arabic labels do exist in `ACTION_LABELS` (`app/audit_display.py`), but the template prints
+   `c.reason|status_label` and `_status_label` (`app/main.py:552`) reads `_STATUS_AR`, which holds none of them. The
+   label sits in the wrong catalog, and the gate reads `ACTION_LABELS`, so it reports "add a label" instead. Fix both:
+   the template reads the catalog that actually holds the labels, and the gate checks the catalog the template reads.
+
+4. Small correction: the `i18n_runtime_gate.py` docstring says it needs no external service. It does: without
+   `DATABASE_URL` it exits 2.
+
+## Next batch, item 11: prove the clearance sheet actually prints for a complete employee, in all three languages
+
+Status: not started (Main, 9 Dec 2026, 11:59 PM). Found while fixing a red test.
+
+Until F-O2 landed, the only thing proving the clearance print route produced a sheet was the warn-only branch that let a
+form with no linked employee print. F-O2 removed it, and no other test in the suite asserts `<section class="sheet">`
+from `POST /forms/clearance/print`. So the whole print path (one sheet, one letterhead, the band logo, the article 125
+warning, the difference warning, the audit row written after the render) was covered only by a path that no longer
+exists; if it breaks again nothing will say so.
+
+The test: a complete employee (service period, salary, leave decision with a fresh digest), a POST per language (ar, en,
+zh), asserting the sheet renders once, carries one letterhead, prints in the posted language only, and that the audit
+row exists exactly once for a printed sheet and not at all for a refused one.
+
+## Note on LIM-1: the ceiling only measures the top
+
+`MONEY_COLUMN_CEILING` refuses a figure above what the money columns hold. There is no lower bound: a negative figure is
+only refused where its own rule refuses it, not by the ceiling check.
+
+## Note: the Chinese word for the end-of-service award
+
+The clearance sheet's Chinese paragraph says «离职补偿金» (severance) where it used to say «服务终奖» (end-of-service
+award). The change stays (Main, 10 Dec 2026) and it is the only place the sheet names that payment, so the sheet is
+consistent with itself. Recorded here so the wording is on the record with both terms.
+
+## Question for Mo (not implemented): the salary certificate and the figure the clerk types
+
+The certificate prints the approved month's total. Should a typed figure that differs from that total be refused (the
+sheet does not print at all), or may the clerk issue the certificate with the figure they typed? The refusal came in with
+a comment that credited a decision no message or recorded item supports, so it is reverted and the question stays open
+(Main, 10 Dec 2026). Until Mo answers, the sheet prints what was typed, as it did before that change.
+
+## Question for Mo (not implemented): which carry grant a day comes off
+
+A carried day is taken off the grant the person names on the screen. An automatic oldest-first order (FIFO) was built on
+Main's direction on 9 Dec 2026 and has now been removed back to the older behaviour (the caller names the grant), because
+no entry in the decision log supports it and the screen already lets the person choose. Question for Mo: should the
+program pick the oldest grant by itself, or does HR name the grant each time?
+
+## Question for Mo (not implemented): the carry-grant failure sentence never says why
+
+Saving a carry grant that the service refuses answers 400 with one generic sentence, «تعذر حفظ المنح. راجع مصدر السنة
+والمدة والجلسة؛ لا يوجد منح جديد محفوظ.», whatever the real reason was (`app/leave_carry_grant_routes.py`, `fail()`).
+The real reason now goes to the log with its type and text (Main, 10 Dec 2026 12:55 AM), so the hotel can be supported,
+but the person at the screen still cannot tell why. Showing the actual reason on screen is a screen change and Mo's
+decision, so nothing on screen changes until he answers: show the real reason, or keep the one sentence and read the log?
+
+## Question for Mo (not implemented, do not act on it): an employee with no register entries for the month
+
+The month projection (`/leave/month-preview`) blocks the row and says the review comes first when the employee has no
+register entries for the shown month (`app/leave_month_preview.py:73` -> the route's blocked row). The alternative is to
+leave that employee off the screen instead of blocking the row. Both are defensible: blocking tells HR there is work to
+do, leaving it out keeps the screen to the employees who can be computed. This is screen behaviour, so Mo decides
+(Main, 10 Dec 2026 12:31 AM: option (c) refused for now). Nothing in the code changes until he answers.
+
+## Next batch, item 9: display only, no figure and no value changes (do it with items 3 and 7)
+
+Status: not started (Main, 9 Dec 2026, 11:56 PM).
+
+1. An Arabic comma on an English or Chinese page: `payroll_run.html:14, 40, 45, 50` join with `"، "` inside the Jinja
+   expression, so the translator never sees it and "1001، 1002" comes out with an Arabic comma in en and zh. The
+   separator follows the page language (`,` / `，` / `،`).
+2. Twelve amounts print raw with no thousands separator next to amounts on the same screen that have one ("1234.50"
+   against "1,234.50"): `payroll_run.html:315, 317, 318, 333, 335, 336` (the simulation's net_before/net_after/net_delta
+   and the totals, which arrive as `str(money(...))` from `payroll_simulation.py:213, 239`), `forms_clearance.html:17`
+   (the remaining debt), `leave_annual_settlement.html:6` (`basic_salary`, `cash_egp`), `leave_termination_decision.html:43,
+   49`, `employees.html:74`. They take `|fmt_money` (or `fmtnum` for a figure with no fraction).
+3. Thirteen strings with no translation (not money): `threeway_review.html` 8, `sync_status.html` 3, `base.html` 2.
+4. One term written two ways: the same thing is «جدول الورديات» in `base.html` and «جدول الشيفت» in `threeway`. Unify
+   them; this is a wording fix Main has authorized.
+5. Description only: `digits.py`'s docstring says "every language, screen and report" while the code exempts
+   `/forms/salary-certificate` and `/forms/clearance` (`DIGITS_UNCHANGED_PATHS`, `main.py:738`) by Mo's 1 Dec decision.
+   The behaviour is right; the docstring gets corrected.
+
+## Measured, not implemented: the empty cell (item 10) refuses five projection tests
+
+Main asked on 10 Dec 2026 to treat an empty cell on a service day like a missing row, so the same file in two shapes gives
+one answer. Implemented as `not has_evidence(entries[day])` it refuses five tests in
+`tests/test_department_workbook_projection.py`, and the accrual moves: a fixture that lists all 31 days with a code (U)
+gives a weekly entitlement of 0.14 where the blank-cell fixture gave 4.43. So blanks are not being read as "worked" today;
+the old figures were computed with them read some other way. Which code an empty cell means in the hotel's file is the
+owner's answer, not a guess, so the change is reverted and the question is open.
+
+## Next batch, item 10: an empty cell in the departments file counts as a working day, silently
+
+Status: not started (Main, 9 Dec 2026, 11:58 PM). Measured on `edfa0e6`.
+
+`app/department_workbook_projection.py:145` checks only `entries.get(day) is None`. An empty cell on a service day lets
+the projection continue: the day never enters `unresolved_target_days` (measured 0) and the entitlement comes out 5.00
+with no U/S deduction. The same fixture with the row absent entirely raises `UnknownEmployedDay(basis=...)`. The comment
+at `:50-54` claims `EMPTY_CELL` is used in every check in the module; it is not.
+
+The fix follows the intent already written there: an empty cell on a service day is treated like the missing row, so the
+day enters `unresolved_target_days` and HR is told. No day is deducted and nothing is guessed (Mo's rule: no machine
+deducts a day; the decision is the manager's).
+
+Same item: the `UnknownEmployedDay` sentence prints as full Arabic in en and zh, because the `<p>` is generated as one
+merged string and the date comes from `format_arabic_date` with no language condition
+(`department_workflow_routes.py:173`).
+
+## Next batch, item 12: the ten-year tier still counts the hotel's years only (second after the push)
+
+Status: not started (Main, 10 Dec 2026, 12:16 AM). Mo was told on 9 Dec 04:59 that the ten years now count previous
+service with another employer, not only the years at the hotel, after Main decided the earlier reading (hotel years only)
+contradicts article 124 of law 14/2025, which says "with one employer or more". The code is still on the old reading.
+
+- `app/leave_tier_preview.py:59-67` computes `service_year - 1 >= 10`, i.e. the hotel's years; previous service is
+  ignored (docstring `:37-43`), and `docs/OPEN_ITEMS.md:460` attributes that to "Mo's decision of 30 Nov".
+- The fix: the basis is the hotel's years **plus the recorded previous service** (the field that was added). First check
+  that the field actually reaches the tier calculation, and say so if it does not.
+- `docs/OPEN_ITEMS.md:460` gets its source: the 9 Dec 04:59 message plus article 124.
+- Any employee whose balance moves because of the correction must appear in a report, so Mo sees who was affected before
+  anything is carried forward.
+
+## Next batch, item 13: absence and lateness are deducted at one month-wide day rate (with ORDER-1)
+
+Status: not started (Main, 10 Dec 2026, 12:16 AM). Mo answered "2" on 9 Dec 2:50 PM to the day-rate question and was
+told it would be implemented. The code still uses one rate for the whole month: `app/payroll_workflow.py:830` takes
+`salary_basis` from the employee snapshot, `absence_deduction` (`app/payroll_math.py:34`) divides by the month's days at
+that one rate, and nothing in `payroll_workflow.py` reads the salary change history.
+
+The effect: if the salary drops on the 16th, an absence before the 16th is deducted at the new, lower rate.
+
+The fix: deduct at the rate in force on the day the absence happened, so the month is split at the salary change points,
+each span at its own rate, rounded half-up once at the end. The proof test is a salary change in the middle of the month.
+This lands together with ORDER-1 (the absence deduction), in one commit, not twice.
+
+Order after the push: 8, 12, 13, 5, then 3 and 7 together, then 6, then 1 and 2, then 4; items 9 and 10 ride with 3 and 7.
+
+## Next batch, item 8: the installer and the desktop icon lose the Arabic error message on Windows (first after the push)
+
+Status: not started (Main, 9 Dec 2026, 11:56 PM). First because the hotel's laptop is the machine that receives the
+system, and every Arabic error message is lost there.
+
+1. The installer: `setup.ps1:97` pipes every step (`& $Step 2>&1 | Out-String`), and Python with a piped stdout uses the
+   ANSI code page (cp1252). `app/config.py:130-140` prints the refusal message in Arabic and Chinese on `stderr`, so it
+   raises `UnicodeEncodeError` instead of showing. The process exits 1, the sentence written to say why never appears,
+   and the installer reports "initialize_database exit code: 1" and blames the database. That is exactly the incident
+   recorded in `setup.ps1`'s own comment (9 Dec): "exited non-zero with no output and the script blamed the Windows
+   service". Fix: `$env:PYTHONUTF8 = '1'` in `setup.ps1` before any Python step.
+2. The desktop icon, which is worse: it runs `pythonw.exe -m app.launcher` (`setup.ps1:430`), and `pythonw` has no console,
+   so `sys.stdout`/`sys.stderr` are `None`. Bad settings make `print(..., file=sys.stderr)` in `config.py` raise
+   `RuntimeError: lost sys.stdout`; the launcher catches it and shows a generic "could not start" MessageBox, so the real
+   cause never arrives. An unknown key in `.env` makes `warn_unknown_env_keys()` (`config.py:175-182`) print an Arabic
+   warning to stderr, and under `pythonw` a warning becomes a failed start: the program does not open at all.
+   `app/launcher.py:50` is the same. Fix: one safe print helper that writes to `var/launcher.log` and shows a MessageBox
+   when `sys.stderr is None`, and reconfigures to utf-8 with `errors="replace"` when it exists; same guard in
+   `launcher.py:50`.
+
+Order after the push: 8, then 5, then 3 and 7 together, then 6, then 1 and 2, then 4.
+
+## Next batch, item 5: the two Windows failures and the Windows shard (highest priority after the push)
+
+Status: not started (Main, 9 Dec 2026, 11:53-11:55 PM). Windows is the machine the hotel actually runs.
+
+1. `scripts/i18n_audit.py` dies on Windows: the console is cp1252 and the script prints Arabic in `dump()` (`:158`), so
+   the first Arabic character raises `UnicodeEncodeError` and kills it. The failure happened in the third section
+   (BILINGUAL MIXED STRINGS), after the two missing-translation sections had printed, so the content was fine: printing
+   was the crash. Fix in the script (`sys.stdout.reconfigure(encoding="utf-8", errors="replace")`), and sweep every
+   script the installer path runs that prints Arabic, because any Python script printing Arabic on a Windows console
+   breaks the same way. Also: the gate only sees the catalogs in `PLUGIN_MODULES` (`app.i18n` EN/ZH plus
+   `threeway_text`, `threeway_review_routes`, `schedule_routes`), so a module with a `TEXT` map that is not registered
+   there counts as translated without being translated. Review the registration.
+2. `tests/test_pyflakes_gate.py:20`: `done.stdout` is `None` on Windows, so the test dies while reporting the failure.
+   Use `(done.stdout or "") + (done.stderr or "")`, which then shows ruff's real Windows output.
+3. Shard the Windows job three ways once it passes: `--shard N/3` in `scripts/run_ci_suite.py`, taking
+   `sessions[N-1::3]` (sessions, not files, because splitting files breaks the shared-database-per-session model), with
+   the "no database exists yet" pre-check limited to that shard, and `matrix: shard: [1,2,3]` in tests.yml. Expected
+   ~56 minutes per shard instead of 167.7, with no increase in `timeout-minutes`.
+4. After (1), add both i18n gates to the Windows job, after the migration step; its `DATABASE_URL` is already set at job
+   level.
+
+## Next batch, item 6: the ORDER family is six places, and 29 unrounded quantize calls
+
+Status: not started (Main, 9 Dec 2026, 11:54 PM). Fix once, not one item per turn: multiply, divide once, round half-up
+once.
+
+1. `payroll_math.py:46` `absence_deduction` — done locally (ORDER-1).
+2. `payroll_math.py:54` `prorated_new_hire_salary` — dead code, no caller: recorded, not fixed.
+3. `payroll_workflow.py:554` overtime in `recompute_payroll_item` — done locally (ORDER-1).
+4. `lateness_rules.py:193` lateness deduction — done locally (ORDER-1).
+5. `overtime_day_award.py:81` the daily award — ORDER-2, recorded as item 1 above.
+6. `staff_actions_workflow.py:340` `stored_absence_refund` (ORDER-3): `(stored_deduction / stored_days * weighted_days)`
+   divides before multiplying. Example: 0.11 stored deduction over 6 days, 3 days refunded, exact is 0.06 and the code
+   gives 0.05; the review measured 133423 of 4013694 cases (3.3%) returning a piastre short. This is money paid back to
+   the employee through `create_attendance_adjustment` (`is_financial=True`). Also
+   `staff_actions_workflow.py:275` `suggested_adjustment_amount` quantizes with no `rounding=`, so it rounds half-even.
+
+The proof test for the whole family: a property test over piastres 1..200000 x days 2..31 x every weight against
+`Fraction` half-up, expecting zero differences, and the case (0.11, 6, 3) must return 0.06.
+
+Also in this item: the review swept all 36 `.quantize(` sites and 29 have no `rounding=`, so they round half-even while
+the rule is half-up. 15 of them are on a computed amount: `advance_workflow.py:79, 108, 109, 114, 218, 226, 227, 357,
+457` (the advance cap and the exception share: a cap landing on half a piastre can refuse an advance that should pass),
+`main.py:3148, 3161` (the same cap on the advance screen), `advance_repayment_schedule.py:32, 58` (already inside
+AMT-1), `staff_actions_workflow.py:102, 275`. Rule: any `.quantize(Decimal("0.01"))` on a computed amount uses
+`money()` or `rounding=ROUND_HALF_UP`. The three display-only ones (`ai_hr_queries.py:996`, `pre_payroll_review.py:219`,
+`experience_certificate.py:38`) are optional, but cleaner through the same helper.
+
 ## Rounded approved amount and carried remainder (parked)
 
 Status: not built, on purpose.
@@ -245,7 +544,9 @@ Gaps found in code (reported, not changed):
 
 Status: decided, not built on the head. At 01:09:39 Mo was told they were returned for building.
 - 49 install id on backups (Mo «1» 00:44:44 after the question at 00:43:02): not in code. No install id in `app/backup_workflow.py`.
-- 50 propagate deletes (Mo «1» 00:46:04): not built. `sync_apply_writer.py` refuses delete markers as `delete_not_supported_yet`.
+- 50 propagate deletes (Mo «1» 00:46:04): built for the main side on 9 Dec 2026 (Main's order): a delete made on a
+  device is applied on main, journaled as a delete, and travels to the other devices, and a record main edited after
+  the device's last sync goes to the conflicts list instead. `delete_not_supported_yet` no longer exists.
 - 52 SQLite: the question was withdrawn. What stands is `app/config.py` 63-71, which already refuses a non-PostgreSQL `DATABASE_URL`. the 01:09:39 message adds a loud startup refusal and a note that sync needs PostgreSQL; I did not find that note in USER_GUIDE section 15.
 - 54 skip the rejected row (Mo «1» 00:50:50): not built. `sync_apply.py` still refuses a session as a whole on a broken chain, and the push route returns 409 or 422 for a refused row.
 
@@ -652,3 +953,60 @@ the guide was corrected, the code was not touched.
   path are both missing, so it has to be built. Not built here.
 - Not run here: pytest, the app, CI.
 - **Open question, 9 Dec 2026: the passport-number length rule (5 to 20 characters) is in the guide but not found in the code read.** USER_GUIDE §16أ item 16 says a foreign employee's certificate carries «رقم جواز السفر» and that the passport number runs from 5 to 20 letters or digits, next to the 200-character employee-name rule. The certificate route does choose the passport line for a non-Egyptian employee (`app/salary_certificate.py`, `passport = (employee.nationality or 'egyptian') != 'egyptian' ...`, with the label in `app/salary_certificate_text.py`), and `passport_number` is a real field (`app/validation_labels.py`), but no minimum or maximum length for it was found in the files read here. Either the rule lives somewhere not opened, or the guide states a rule the code does not hold. Not guessed, not changed: needs the builder to say where the length is enforced, or the line comes out of the guide. Not run here: pytest, the app, CI.
+
+## Folded in from the code branch on c312aa6 (10 December 2026): the CI database lifecycle, the offline salary question, and the i18n gate
+
+- `scripts/run_ci_suite.py` gave every session in a shard the same database, so files polluted each other: an open service
+  period, an opening receipt or a leftover register row from one file failed a later file with a shape it never creates.
+  That is the same cause behind `test_leave_carry_consumption` refusing a second run on a reused database. Every session
+  now gets its own freshly migrated database (`<shard>_s<number>`), created and dropped by the same runner.
+- Evidence for (3): `tests/test_threeway_adapter_department.py` (the 37 `LeaveRegisterEntry` rows in CI) passes 14/14 both
+  on the working database and on a database created for the run, so the failure is the file that ran before it, not this
+  file's contract.
+- The CI contract tests were updated to the new design, and each one says what it used to pin: two databases and two
+  initialisers, now one per session. The Linux plan bound moved to 583 s with a dated comment because three new test files
+  joined the inventory.
+- **Not proved here:** a full `run_ci_suite.py` run (73 minutes) cannot finish in this session. What is proved is the plan,
+  the database lifecycle and the cleanup, through `tests/test_ci_source_contract.py` (42 passed).
+
+## An older salary sent from an offline device (open question, behaviour untouched)
+
+The salary-change screen used to refuse any change whose effective date was on or before the last applied effective
+date, same day included. That refusal cited Main as its source and no message ID could be found for it, so the
+behaviour was reverted (commit message: `source: none - reverted, behaviour inherited from 2e2fec0d^`).
+
+What the revert means today: the older effective date is applied again, last writer wins. A salary change saved on a
+laptop that was offline, arriving after a newer change was already applied on the main device, overwrites the newer
+one.
+
+The real case (Mo, 27 Nov, item 2) belongs in the conflict list, not in a refusal on the notices screen. It cannot be
+expressed as a conflict in the current design: the conflict list compares sync rows by `main_seq` and `sync_uid`, and
+it has no channel that compares one field's effective date against a later applied value. Building that channel is
+its own change. Until then the behaviour stays as reverted, and the question waits for Mo together with the rest of the
+sync review so he sees the whole picture rather than one case.
+
+## The runtime i18n gate cannot reach three pages (deferred, measured 10 Dec 2026)
+
+`scripts/i18n_runtime_gate.py` renders 28 parameterless GET routes in en and zh and reads what the browser gets. Three
+pages are not among them, so a leak on them fails nothing:
+
+- `/attendance/threeway-review` and `/schedules` need a real `AdminSession` row: their write guards re-read the account
+  and the session with `populate_existing`, so a stand-in account raises "Current authorized session required." and the
+  page counts as unmeasured. Adding the pages without that row makes the gate itself fail.
+- `/sync/status` is registered only when `settings.sync_enabled` is true, which is off by default.
+
+What was measured instead: the strings the reviewer reported as Arabic in en/zh are in the catalog with real
+translations (`جدول الورديات` -> `Shift schedule` / `排班表`, `مراجعة المصادر الثلاثة` -> `Three-source review` / `三来源审核`,
+and the rest), and a real logged-in en page renders the sidebar as
+`<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
+en holding no Arabic text node and no Arabic inside an attribute at all.
+
+**Closed 10 Dec 2026 in the suite, not in the gate.** `tests/test_i18n_page_purity.py` does what this section asked for
+and does it on every run: it builds the app on an in-memory database with a real `AdminSession` row and a signed session
+cookie, registers the sync routes with sync enabled, and then measures `/schedules`, `/sync/status`, `/payroll` and
+`/attendance/threeway-review` in en and zh. Each page has to show its own heading first (`Shift schedule` / `排班表`,
+`Sync status` / `同步状态`, `Payroll Management` / `工资管理`, `Three-source review` / `三来源审核`), then answer 200, and
+only then may it be checked for Arabic: a page that did not render is not a clean page. Measured: all four are 200 with
+zero Arabic in both languages. The script `scripts/i18n_runtime_gate.py` is unchanged and still crawls the 28
+parameterless routes; the new file covers the gap where the suite runs, and a second run of the same pages as a script
+would add nothing.

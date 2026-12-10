@@ -6,6 +6,11 @@ Wording proposed by Instinct on 4 Dec 2026 and sent to Mo through Main for appro
 """
 from __future__ import annotations
 
+import logging
+import re
+
+logger = logging.getLogger(__name__)
+
 _LANGS = {"ar": 0, "en": 1, "zh": 2}
 
 REASONS: dict[str, tuple[str, str, str]] = {
@@ -522,12 +527,27 @@ def known_reason_for_missing(departments, language: str) -> str:
     return base + ", ".join(departments)  # department names stay English in every language
 
 
+# A stored code that no map knows yet must never reach the owner as itself (Main, 10 Dec 2026): the screen shows a
+# sentence and the code goes to the log. A sentence with spaces in it is already readable and stays as it is.
+UNMAPPED_CODE_TEXT = {
+    "ar": "مشكلة في هذا السطر",
+    "en": "Problem in this row",
+    "zh": "此行有问题",
+}
+_CODE_LIKE = re.compile(r"^[a-z][a-z0-9_]{2,60}$")
+
+
 def reason_text(value, language: str) -> str:
-    """Readable text for a stored issue code or error string; anything unknown is returned unchanged."""
+    """Readable text for a stored issue code or error string; an unmapped code becomes a sentence, never the code."""
     if not isinstance(value, str):
         return value
     shown = attendance_reason(ValueError(value), language)
-    return value if shown is None else shown
+    if shown is not None:
+        return shown
+    if _CODE_LIKE.match(value):
+        logger.warning("stored code shown to the owner without a label: %s", value)
+        return UNMAPPED_CODE_TEXT[language if language in UNMAPPED_CODE_TEXT else "ar"]
+    return value
 
 
 def reason_for(exc, request) -> str:

@@ -115,6 +115,26 @@ def test_http_auth_csrf_roles_and_nothing_written(seeded):
     assert counts() == before
 
 
+def test_summary_line_is_a_sentence_in_every_language(seeded):
+    """The count line read "2 day(s) need review out of 4" (Main, 10 Dec 2026).
+
+    A parenthesised plural is a placeholder, not a sentence a hotel owner reads. The line now names the
+    count and the total around two translated fragments, so no language has to carry an "(s)".
+    """
+    from app.i18n import translate_html
+    with TestClient(main.app) as client:
+        login(client, 'system_admin')
+        page = client.get('/attendance/punch-review')
+        posted = client.post('/attendance/punch-review', data={'csrf_token': token(page)},
+                             files={'file': ('att.xlsx', fixture_bytes())})
+        assert posted.status_code == 200
+        assert 'الأيام التي تحتاج مراجعة:' in posted.text and 'من أصل' in posted.text
+        for language, expected in (('en', 'Days needing review:'), ('zh', '需要审核的天数：')):
+            out = translate_html(posted.text, language)
+            assert expected in out, (language, expected)
+            assert '(s)' not in out, language
+            assert not re.search('[\u0600-\u06ff]', out), re.findall('[\u0600-\u06ff][^<]*', out)
+
 def test_bad_date_or_time_gives_a_stable_message_not_a_python_error(seeded):
     with TestClient(main.app) as client:
         login(client, 'system_admin')

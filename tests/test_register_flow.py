@@ -140,7 +140,11 @@ def test_latin_name_used_on_en_zh_pdfs_with_arabic_fallback(factory):
     from app.models import Employee
     with factory() as db:
         emp = db.scalar(select(Employee)); run, item = objs(db)
-        assert employee_name(emp, "en") == emp.full_name  # legacy row without a Latin name
+        # A row with no stored Latin name still shows one in the English and Chinese UIs: app/ar_translit.latin_name
+        # transliterates the Arabic name. Printing the Arabic name there was the defect (Mo's decision,
+        # my-business-hotel-multilingual-data.md:14; Main, 10 Dec 2026).
+        from app.ar_translit import latin_name as _latin
+        assert employee_name(emp, "en") == _latin(emp) == "Muzaf Tagariby"
         emp.full_name_latin = "Test Employee"
         item.employee_name_latin_snapshot = "Test Employee"
         assert employee_name(emp, "en") == employee_name(emp, "zh") == "Test Employee"
@@ -275,5 +279,5 @@ def test_employee_card_shows_the_last_approved_salary_and_names_a_draft(client):
                            daily_hours=emp.daily_hours, net_pay=_D("9999")))
         db.commit()
     page = client.get("/employees").text
-    assert "9999.00" not in page
+    assert "9,999.00" not in page          # the formatted figure: a bare "9999.00" check passed on any page
     assert "مسودة (غير معتمد)" in page

@@ -94,8 +94,10 @@ def card_figures(db: Session, employee: Employee, include_payroll: bool) -> dict
         from app.leave_exact_amount import display_days, exact_sum
         from app.leave_expiry_balance import expiry_aware_grouped_balances
 
-        # The pass marks the grants that are due before the card is drawn; the card prints the raw ledger, because the
-        # exclusion is the manager's reviewed decision and no machine deducts a day (Main, 9 Dec 2026).
+        # The pass marks the grants that are due before the card is drawn. Whether the card shows the balance with or
+        # without those exclusions is still open: this call is expiry_aware, so the sentence that used to say "the card
+        # prints the raw ledger" disagreed with the code, and its attribution had no source.
+        # source: none - behaviour inherited from 7c1d0a1e.
         grouped = expiry_aware_grouped_balances(db, employee_ids=[employee.id])["grouped"]
         leave_balance = display_days(exact_sum(v for (owner, _kind), v in grouped.items() if owner == employee.id))
     latest = None

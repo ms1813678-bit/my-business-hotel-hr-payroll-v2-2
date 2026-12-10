@@ -8,7 +8,7 @@
 <section class="notice">
   <h2>{{ t.export_heading }}</h2>
   <p>{{ t.export_intro }}</p>
-  <form method="get" action="/schedules"><label>{{ t.month }}</label><input type="month" name="month" value="{{ month }}"><button type="submit">{{ t.search }}</button></form>
+  <form method="get" action="/schedules"><label>{{ t.month }}</label><input type="month" name="month" value="{{ month|iso_input }}"><button type="submit">{{ t.search }}</button></form>
   {% for group in groups %}
   <article class="tile notice">
     <h3>{{ group.department_name }}</h3>
@@ -19,7 +19,7 @@
       <tr>
         <td><bdi>{{ row.week_start|fmt_d }}</bdi> — <bdi>{{ row.week_end|fmt_d }}</bdi></td>
         <td>{{ row.status }}</td>
-        <td><form method="post" action="/schedules/export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="department_id" value="{{ group.department_id }}"><input type="hidden" name="week_start" value="{{ row.week_start.isoformat() }}"><button type="submit">{{ t.export }}</button></form></td>
+        <td><form method="post" action="/schedules/export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month|iso_input }}"><input type="hidden" name="department_id" value="{{ group.department_id }}"><input type="hidden" name="week_start" value="{{ row.week_start|iso_input }}"><button type="submit">{{ t.export }}</button></form></td>
       </tr>
       {% endfor %}
       </tbody>
@@ -28,7 +28,7 @@
   {% endfor %}
   <article class="tile notice">
     <h3>Security</h3>
-    <form method="post" action="/schedules/security-export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month }}"><bdi>{{ month }}</bdi> <button type="submit">{{ t.export }}</button></form>
+    <form method="post" action="/schedules/security-export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="month" value="{{ month|iso_input }}"><bdi>{{ month_label }}</bdi> <button type="submit">{{ t.export }}</button></form>
   </article>
   {% if not groups %}<p>{{ t.no_data }}</p>{% endif %}
 </section>
