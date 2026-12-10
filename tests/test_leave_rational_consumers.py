@@ -197,7 +197,9 @@ def test_workbook_source_digest_is_stable_and_numerically_sensitive(consumer_sto
 
 
 def test_workbook_source_refuses_stale_epoch(consumer_store):
-    with pytest.raises(Exception):  # noqa: B017  (HTTPException 409 wrapped as ValueError by the bound wrapper)
+    # The bound wrapper turns the 409 into a ValueError, and the refusal has to say which epoch it expected
+    # (review, 10 Dec 2026: a bare raises(Exception) would have accepted any failure).
+    with pytest.raises(ValueError, match='epoch'):
         _source(consumer_store, expected_epoch='stale-epoch')
 
 
