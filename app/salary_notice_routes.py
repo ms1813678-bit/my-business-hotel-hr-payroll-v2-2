@@ -89,7 +89,8 @@ def salary_notice_router(templates, settings):
         problem = "amount_invalid" if new is None else salary_change_problem(db, emp, new, reason, effective_date)
         if problem:
             return _page(request, db, admin, error=problem_message(db, emp, problem), status_code=400,
-                         error_detail=problem_detail(db, emp, problem))
+                         error_detail=problem_detail(db, emp, problem,
+                                                     getattr(request.state, 'language', 'ar')))
         if is_device():   # main applies it at the next sync; nothing about the salary changes here
             add_notice(db, emp, None, new, effective_date, reason, actor_role=FINANCE, actor_label=admin.username,
                        status="pending")

@@ -300,7 +300,8 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         # written. That refusal is reverted (docs/OPEN_ITEMS.md) and the issue records like any other, so the five are
         # the print issue, the docx issue, the typed-figure issue, the English print and the English docx
         # (Main, 10 Dec 2026 - the count at the earlier assertion was moved to 3 in the same revert, this one was missed).
-        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued'))))==5
+        assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued',
+                                                          AuditLog.entity_id==str(employee_id)))))==5
     c.get('/language/ar', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
 
 

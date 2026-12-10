@@ -25,7 +25,7 @@ def test_zero_and_negative_are_refused(value):
         exact_amount(value)
 
 
-@pytest.mark.parametrize("value", ["10000000000", "1e10", "99999999999999999999"])
+@pytest.mark.parametrize("value", ["10000000000", "1e10", "1e30", "99999999999999999999"])
 def test_above_the_ceiling_is_refused_with_a_sentence(value):
     with pytest.raises(ValueError) as refusal:
         exact_amount(value)

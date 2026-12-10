@@ -44,13 +44,18 @@ def later_salary_change_date(db, emp):
         EmployeeChange.employee_id == emp.id, EmployeeChange.field_name == "basic_salary"))
 
 
-def problem_detail(db, emp, problem):
+def problem_detail(db, emp, problem, language='ar'):
     """The second line under a refusal when it names a value. Only the stale-date refusal does (Main, 10 Dec 2026:
     naming the date the refusal is about is what lets the employee see the problem; the line comes back)."""
     if problem != "date_older_than_later_change":
         return None
     later = later_salary_change_date(db, emp)
-    return None if later is None else "آخر تاريخ سريان: " + later.isoformat()
+    if later is None:
+        return None
+    # The label is translated before the date is joined to it: a "label: value" node never matches a catalog key,
+    # so translate_html cannot help here (Main, 10 Dec 2026).
+    from app.i18n import translate_text
+    return f"{translate_text('آخر تاريخ سريان', language)}: {later.isoformat()}"
 
 
 def salary_change_problem(db, emp, new, reason, when):

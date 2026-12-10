@@ -207,6 +207,21 @@ def audit(app_dir=None):
             if label not in table:
                 sync_conflicts.setdefault(code, set()).add(language)
 
+    # Every owner sentence can reach a screen: the refusal routes pass it into the template as a variable, so it is
+    # translated by the same catalog a literal template string uses. Checking one group of codes (reason_sentences)
+    # while 97 sentences of OWNER_MESSAGES had no English or Chinese entry is how the gate stayed green on a red tree
+    # (Main, 10 Dec 2026).
+    owner_sentences = {}
+    for _code, sentence in rm.OWNER_MESSAGES.values():
+        if not sentence:
+            continue
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            printed = table.get(sentence)
+            if printed is None:
+                owner_sentences.setdefault(sentence, set()).add(f"{language} missing")
+            elif ARABIC.search(printed):
+                owner_sentences.setdefault(sentence, set()).add(f"{language} prints Arabic")
+
     audit_reasons = {}
     from app.audit_display import REASON_LABELS_AR
     for (action, reason), where in audit_reason_pairs(app_dir).items():
@@ -225,7 +240,7 @@ def audit(app_dir=None):
     return dict(refusal_codes=refusal_codes, internal_texts=internal_texts, http_details=http_details,
                 reason_sentences=reason_sentences, action_labels=action_labels,
                 unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts,
-                audit_reasons=audit_reasons)
+                audit_reasons=audit_reasons, owner_sentences=owner_sentences)
 
 
 def report(result):
@@ -244,6 +259,7 @@ def report(result):
     dump("ACTION CODES WITH NO LABEL", result["unlabelled_actions"])
     dump("SYNC CONFLICT CODES MISSING A LABEL OR EN/ZH", result["sync_conflicts"])
     dump("AUDIT REASON CODES MISSING A LABEL OR EN/ZH", result["audit_reasons"])
+    dump("OWNER SENTENCES MISSING EN/ZH", result["owner_sentences"])
 
 
 def check(result):
