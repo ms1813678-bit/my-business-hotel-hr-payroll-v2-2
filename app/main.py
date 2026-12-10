@@ -2669,6 +2669,22 @@ def translate_suggest_route(
                         headers={"Cache-Control": "no-store"})
 
 
+def _chinese_box(value: str, field_label: str) -> str | None:
+    """The Chinese box on a create/edit form: blank means none, and Arabic letters are refused there.
+
+    The Chinese value is what the Chinese sheet prints, so an Arabic name in that box would put Arabic letters in front
+    of a Chinese reader - the same rule the forms follow (review, 10 Dec 2026).
+    """
+    import re as _re
+
+    text = (value or "").strip()
+    if not text:
+        return None
+    if _re.search(r"[\u0600-\u06ff]", text):
+        raise HTTPException(status_code=400, detail=f"{field_label} بالصينية لازم يكون بحروف صينية، مش عربي.")
+    return text[:120]
+
+
 @app.post("/departments", dependencies=[Depends(csrf_protect)])
 def create_department(
     name: str = Form(...),
@@ -2684,7 +2700,11 @@ def create_department(
     with SessionLocal.begin() as db:
         if db.scalar(select(Department.id).where(Department.name == name)):
             raise HTTPException(status_code=409, detail="اسم القسم مستخدم بالفعل.")
-        department = Department(name=name, name_en=name, active=True)
+        # The Chinese box was on the screen and its value was dropped on the floor: the department printed the English
+        # name on the Chinese sheet with nothing to say why (review, 10 Dec 2026). What HR typed is stored; an Arabic
+        # value in the Chinese box is refused, because that box is what the Chinese sheet prints.
+        department = Department(name=name, name_en=name_en.strip() or name,
+                                name_zh=_chinese_box(name_zh, "اسم القسم"), active=True)
         db.add(department)
         db.flush()
         if name.casefold() == "security":
@@ -2694,7 +2714,8 @@ def create_department(
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
-            new_value=f"name={name}; name_en={name}", reason="Department created by HR",
+            new_value=f"name={name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}",
+            reason="Department created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2732,9 +2753,12 @@ def edit_department(
         old_value = f"name={department.name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={department.active}"
         if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
             department.name = name
-            department.name_en = name
+            department.name_en = name_en.strip() or name
             if name.casefold() == "security":
                 remember_security_department(db, department)
+        if name_zh.strip():
+            # A typed Chinese name replaces the stored one; an empty box leaves it alone rather than erasing it.
+            department.name_zh = _chinese_box(name_zh, "اسم القسم")
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",
