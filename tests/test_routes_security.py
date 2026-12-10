@@ -3102,3 +3102,27 @@ def test_inverted_custom_range_lands_on_the_friendly_message(client):
     page = client.get(response.headers["location"])
     assert page.status_code == 200
     assert "راجع التاريخين" in page.text
+
+
+def test_an_unmapped_import_issue_code_reaches_the_owner_as_a_sentence(client):
+    """The import issues screen prints a sentence for a code no map knows yet, and the code stays out of the page."""
+    from app import main as app_main
+    from app.models import AttendanceImportBatch, AttendanceImportIssue
+    with app_main.SessionLocal() as db:
+        batch = AttendanceImportBatch(
+            source_type="fingerprint", period_start=date(2026, 11, 1), period_end=date(2026, 11, 1),
+            original_filename="unmapped.xlsx", file_sha256="b" * 64, uploaded_by="integration-admin",
+            status="needs_review", row_count=1, issue_count=1,
+        )
+        db.add(batch)
+        db.flush()
+        db.add(AttendanceImportIssue(import_batch_id=batch.id, source_sheet="Att.log report", source_row=9,
+                                     reason="a_code_no_map_knows", raw_value="FP-UNKNOWN"))
+        db.commit()
+        batch_id = batch.id
+
+    assert login(client).status_code == 303
+    page = client.get(f"/attendance/import/{batch_id}/issues")
+    assert page.status_code == 200
+    assert "مشكلة في هذا السطر" in page.text
+    assert "a_code_no_map_knows" not in page.text
