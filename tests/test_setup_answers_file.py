@@ -71,7 +71,9 @@ def test_a_silent_install_checks_the_admin_variables_before_creating_the_account
     administrator and still finished as if it had. The script now refuses first, in words a person can act on."""
     text = _setup()
     guard = text.index("$env:MYHOTEL_SETUP_ADMIN_USER")
-    call = text.index("-m scripts.create_admin --skip-if-exists --silent")
+    # The call is an argument array, so the pieces are separate quoted strings in the file: the sentence searched
+    # for here used to be written as one line, and the search never matched anything (Main, 10 Dec 2026, 03:47).
+    call = text.index("Invoke-PythonStep @('-m', 'scripts.create_admin', '--skip-if-exists', '--silent')")
     assert guard < call, "the variables must be checked before create_admin is called"
     assert "IsNullOrWhiteSpace($AdminUser)" in text
     assert "IsNullOrWhiteSpace($AdminPassword)" in text

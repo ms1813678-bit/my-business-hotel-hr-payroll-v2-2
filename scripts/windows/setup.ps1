@@ -372,6 +372,10 @@ Write-Stage "initialize-database"
 $DbExit = Invoke-PythonStep @('-m', 'scripts.initialize_database')
 if ($DbExit -ne 0) {
     Write-Host ("initialize_database exit code: " + $DbExit)
+    # Nothing answered on the port: that is the sentence, whatever the step printed, and it has to come before the
+    # password is blamed. A server that did answer is the only case where the password is the explanation
+    # (Main, 10 Dec 2026, 03:47; the batch of 9 Dec 14:18 put the credentials branch in front of this one).
+    if ($null -ne $PortListening -and -not $PortListening) { Write-SetupFailure "port" $ParsedPort }
     if ($script:LastStepOutput -and $script:LastStepOutput.Trim()) {
         # The step printed its own reason above, and that reason stays visible. But a wrong database password is the
         # case the person installing can actually fix, so it still gets the Arabic and English line that says what to
