@@ -7171,6 +7171,9 @@ _REGISTER_FLOW = {
     "التوقيع: ________________": ("Signature: ________________", "签字：________________"),
     "ختم الفندق: ________________": ("Hotel stamp: ________________", "酒店盖章：________________"),
     # Payroll page: the three-source review acknowledgement (Mo, 5 Dec 2026: warn and acknowledge, never block).
+    # The payroll month banner's heading. It sits above the acknowledgement sentence below, which was already
+    # catalogued; the heading was not, so the i18n gate stopped the run before a single test started.
+    "بنود مراجعة مصادر مفتوحة": ("Open three-source review items", "三来源核对未完成"),
     "إقرار إنشاء المسير": ("Confirm creating the payroll run", "确认创建工资单"),
     "إنشاء المسير مع الإقرار": ("Create the run with the acknowledgement", "确认后创建工资单"),
     "الشهر المطلوب:": ("Month requested:", "请求的月份："),

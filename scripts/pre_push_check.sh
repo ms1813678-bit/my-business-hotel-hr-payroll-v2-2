@@ -4,6 +4,7 @@
 # 1. Every tracked tests/test_*.py has a measured weight in scripts/ci_linux_seconds.json. The Linux plan refuses to
 #    distribute an unweighted file and the run dies in planning, so a missing weight means the push tests nothing.
 # 2. ruff on the Python files this branch changes. A lint error is cheaper to find here than in a ninety-minute run.
+# 3. The i18n gate, because an uncatalogued screen sentence kills the run in planning.
 #
 # Usage: scripts/pre_push_check.sh [base-ref]        base-ref defaults to origin/ui-overhaul
 #        RUFF=/path/to/ruff to pick a specific ruff binary (default: ruff on PATH)
@@ -35,6 +36,20 @@ if [ -n "$missing" ]; then
   echo "  measure each one and add its seconds to scripts/ci_linux_seconds.json"
 fi
 
+# 3. The i18n gate. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
+#    the third time today. If the gate cannot run at all - wrong interpreter, missing settings - that is a failure, not
+#    a pass: a check that stays silent about what it could not read is worse than no check.
+i18n_log=$(mktemp)
+if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+     SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+     PYTHONPATH="$(pwd)" "${PYTHON:-python3}" scripts/i18n_audit.py --check >"$i18n_log" 2>&1; then
+  echo "FAIL: the i18n gate did not pass, or did not run at all. Its own output follows:"
+  sed 's/^/  /' "$i18n_log"
+  echo "  (if this says the program cannot start, the interpreter or the settings are wrong: fix that, do not skip)"
+  status=1
+fi
+rm -f "$i18n_log"
+
 changed=$(git diff --name-only "$base"...HEAD -- '*.py' 2>/dev/null)
 if [ -n "$changed" ]; then
   if ! "${RUFF:-ruff}" check $changed; then
@@ -43,5 +58,5 @@ if [ -n "$changed" ]; then
   fi
 fi
 
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, ruff clean on changed files)"
+[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, ruff clean on changed files)"
 exit "$status"
