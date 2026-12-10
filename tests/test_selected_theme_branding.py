@@ -8,7 +8,7 @@ STATIC = ROOT / 'app/static'
 
 
 def test_the_removed_vendor_logo_is_not_drawn_on_any_page():
-    """Mo, 10 Dec 2026, through Main: the HOnY logo leaves the sidebar, the footer and the app icon, and the hotel
+    """A delegated decision of 10 Dec 2026: the HOnY logo leaves the sidebar, the footer and the app icon, and the hotel
     logo takes its place. The asset files stay on disk; no template may point at them."""
     for name in ('base.html', 'login.html', 'recover.html'):
         text = (ROOT / 'app/templates' / name).read_text(encoding="utf-8")

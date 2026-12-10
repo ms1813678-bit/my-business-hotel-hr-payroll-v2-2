@@ -173,12 +173,13 @@ def test_command_disables_background_mode():
     assert "--disable-background-mode" in app_window.build_command("b.exe", "http://127.0.0.1:8000", "P")
 
 
-def test_login_base_and_recover_link_the_hony_icon():
+def test_login_base_and_recover_link_the_hotel_icon():
+    """The tab icon is the hotel's own icon since Mo, 10 Dec 2026, through Main: the vendor logo left the product."""
     root = Path(__file__).resolve().parents[1]
-    assert (root / "app" / "static" / "hony.ico").is_file()
+    assert (root / "app" / "static" / "hotel.ico").is_file()
     for name in ("base", "login", "recover"):
         html = (root / "app" / "templates" / f"{name}.html").read_text(encoding="utf-8")
-        assert '<link rel="icon" type="image/x-icon" href="/static/hony.ico">' in html, name
+        assert '<link rel="icon" type="image/x-icon" href="/static/hotel.ico">' in html, name
 
 
 def test_stop_raising_is_contained_and_reported(caplog):

@@ -71,7 +71,7 @@ def next_payroll_month(request_date: date) -> date:
 def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_id: int | None = None) -> Decimal:
     """What the month already reserves, from both kinds of advance.
 
-    Mo, 10 Dec 2026 (through Main): an installment advance carries a cap like the regular one, so the two share
+    A delegated decision of 10 Dec 2026: an installment advance carries a cap like the regular one, so the two share
     one month's room. The regular-only filter that used to sit here let an installment take the month past the
     cap without ever being measured against it.
     """
@@ -232,12 +232,12 @@ def create_advance(
 
     payroll_month = payroll_month_for_advance(request_date)
     exception_over = None
-    # The cap covers both kinds of advance (Mo, 10 Dec 2026, through Main: an installment advance has a cap like the
+    # The cap covers both kinds of advance (a delegated decision of 10 Dec 2026: an installment advance has a cap like the
     # regular one, and it is not open on the basic salary). The exception flag stays a regular-advance mechanism.
     cap = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (ordinary_percent / 100))
     already_reserved = reserved_amount(db, employee_id, payroll_month)
     if already_reserved + amount > cap:
-        # An installment advance has no exception route: the cap is the cap (Mo, 10 Dec 2026, through Main).
+        # An installment advance has no exception route: the cap is the cap (a delegated decision of 10 Dec 2026).
         if advance_type == "installment" or not cap_exception:
             raise ValueError(
                 f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
@@ -374,7 +374,7 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
     if request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, request.payroll_month, actor, "The monthly advance limit would be exceeded.")
     elif request.advance_type in ("regular", "installment"):
-        # Both kinds are measured against the month's cap (Mo, 10 Dec 2026, through Main).
+        # Both kinds are measured against the month's cap (a delegated decision of 10 Dec 2026).
         cap = money(advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * request_rates(request)[0])
         already_reserved = reserved_amount(
             db, request.employee_id, request.payroll_month, exclude_id=request.id

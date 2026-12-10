@@ -168,7 +168,7 @@ def test_certificate_refuses_when_neither_the_file_nor_a_closed_month_has_a_sala
 
 
 def test_a_closed_month_is_read_when_the_file_has_no_salary(pgapp):
-    """Mo, 10 Dec 2026, through Main: the certificate reads the closed month and falls back to the employee file
+    """A delegated decision of 10 Dec 2026: the certificate reads the closed month and falls back to the employee file
     instead of refusing. With nothing on the file, the closed month's own salary basis is what it prints."""
     from app.models import Employee, PayrollRun
     c=pgapp;_,item_id,run_id=create(c)

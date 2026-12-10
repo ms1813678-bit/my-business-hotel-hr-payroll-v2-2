@@ -156,7 +156,7 @@ def test_waive_month_zeroes_the_deduction(db):
 def test_waived_days_no_longer_count_toward_the_nine_or_the_warnings():
     """Mo, 4 Dec 2026: a waived day is forgiven completely, so one waiver drops the counter to 8 and no cancel.
 
-    Built on the tolerated band since 10 Dec 2026, when the owner decided a 9+ minute late does not move the counter:
+    Built on the tolerated band since 10 Dec 2026, when a delegated decision said a 9+ minute late does not move the counter:
     the band is the only uncovered late that counts.
     """
     days = [date(2026, 11, d) for d in range(1, 10)]

@@ -3,7 +3,7 @@
 Computes the CALCULATED dues for one employee and last work day from recorded sources. It writes
 nothing, pays nothing and excludes nobody from payroll. Four things stay separate:
   1. calculated dues (this module);
-  2. payment source: the payroll run, decided by the owner on 10 Dec 2026 through Main - the leaver's last
+  2. payment source: the payroll run, decided by a delegated decision of 10 Dec 2026 - the leaver's last
      month is the month's payroll run, never cash typed in the clearance sheet;
   3. recorded paid/received amounts: not recorded anywhere yet, so always None here;
   4. outstanding debt (advance larger than the dues).
@@ -37,7 +37,7 @@ from app.payroll_workflow import (_active_day_set, _employee_snapshot_on_date, _
                                   deduction_line_amounts, employee_month_deductions)
 
 SETTLED_RUN_STATUSES = ('approved', 'closed')  # warning only: the end month is already in such a run
-# Mo, 10 Dec 2026, through Main: the leaver's last month comes from the payroll run, not from cash in the
+# a delegated decision of 10 Dec 2026: the leaver's last month comes from the payroll run, not from cash in the
 # clearance sheet. The field stays so a reader sees which source the figures came from.
 PAYMENT_SOURCE = 'payroll_run'
 
