@@ -1065,6 +1065,20 @@ would add nothing.
 
 ## Code items recorded on e16c561 (10 December 2026): the Excel payslip skips both refusals
 
+**Closed on 1d4fdc75 (10 December 2026):** items 1 and 2 below are fixed. Both payslip routes answer through one `_payslip_refusal` (`app/main.py:4038-4057`), and `build_payslip_xlsx` raises `PayslipDoesNotAddUpError` itself (`app/payslip.py:978`). The text stays as the record of what was wrong.
+
 1. `/payroll/runs/{run_id}/items/{item_id}/payslip.xlsx` has no `try` around `build_payslip_xlsx` (`app/main.py:4056-4076`), and that builder calls `deduction_lines` → `advance_plan_note`, which raises `PayslipAdvanceScheduleMismatch`. A schedule that disagrees with the deduction by more than a pound therefore returns a server error on the Excel download instead of the 409 sentence the PDF route gives.
 2. The add-up refusal exists only in `build_payslip_pdf` (`app/payslip.py:525-533`). `build_payslip_xlsx` computes the same rounding gap and, when it is larger than the allowance, prints the sheet without a gap line, so the Excel payslip can still be handed out with lines that do not reach its net. The guide's item 18 in section 5 says the Excel payslip prints the same figures as the PDF; for this refusal it does not.
 3. The register prints the department inside the employee cell in PDF (the owner's 7 Dec order: name, then code and department) and in its own column in Excel (`app/payroll_register.py:550-557` against `:746-778`). Not a defect by itself, but the two outputs no longer look alike, and the guide now says so in section 16أ item 15.
+
+## State after 7d3a1f50 (10 December 2026)
+
+Three commits on e16c561, 31 files. Read in the diffs; nothing was run.
+
+- Both payslip files refuse the same two records with the same sentences and the same 409, in the page's language (`_payslip_refusal`, `app/main.py:4038-4057`); the workbook also refuses a net its own lines do not reach (`app/payslip.py:978`). The gap recorded under "Code items recorded on e16c561" is closed.
+- A month prints only through a filter that refuses anything which is not a stored month: `fmt_month` on the payroll list, the run header, the staff actions month and the leave month pages, and `month_label` for the certificate's source month. A money figure can no longer print as a bare number through a month filter, and `tests/test_templates_guard.py` now refuses a month filter reading a field that is not a month.
+- `absence_days_in_month` bounds-checks the month before the divisor is used and raises `AbsenceDaysOutOfMonth` (`app/payroll_math.py:9-26`). The simulation names the reason `absence_bounds`, and the row prints «غير ممكن: القيمة خارج نطاق أيام الشهر» instead of the general sentence.
+- The certificate's passport and national-ID refusals use the wording the three-language catalogue carries, so a clerk reads the same sentence on every page language.
+- Display only: «من أصل» on the punch-review screen is a `kv-connector` with a real CSS rule, and the settings language picker is static inside its row.
+- The CI concurrency group goes back to the branch, without the sha (037e4ec9): with the sha no run started for the newest head, without it a push cancels the run before it. The job-level groups keep the sha, and the protection is procedural: one push, then wait for its verdict.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.

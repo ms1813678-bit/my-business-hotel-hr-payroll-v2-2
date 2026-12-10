@@ -2232,3 +2232,15 @@ Built: one sheet per request form (leave, permission, overtime, advance) with Ar
 **اللي أكده الكود:** `advance_schedule` و`advance_plan_note` و`ADVANCE_PLAN`، و`PayslipDoesNotAddUpError` (سطر 533) و`PayslipAdvanceScheduleMismatch` (سطور 101-111)، والجملتان في `app/main.py:3992-4004`، و`AbsenceNotWholeDays` في `app/payroll_blockers.py:39`، و`currency_words` في `app/salary_words.py`، و`_cell_units` و`department_width` في `app/payroll_register.py`، و`_source_month_label` في `app/salary_certificate_routes.py:35`، و`مسؤول التشغيل` في `app/launcher.py` و`app/launch_guard.py` و`app/i18n.py:7822`.
 
 **حدود لسه:** مسار `payslip.xlsx` مالوش التقاط للرفضين (ممكن خطأ خادم بدل الجملة)، والملف بيطبع من غير رفض «مش بيجمع» — مسجَّل في OPEN_ITEMS. والكشف في PDF لسه بيطبع القسم جوه خلية الموظف حسب ترتيب Mo في 7 ديسمبر، وExcel بيعمله عمود مستقل، فالشكلين مختلفين.
+
+## تحديث 10 ديسمبر 2026 على 7d3a1f50 (3 كوميتات فوق e16c561)
+
+**المصدر:** origin/ui-overhaul اتحرك من e16c561 لـ7d3a1f50 (تشغيل كامل على e16c561: ثمان ملاحظات طباعة وترجمة، ثم إصلاح الستة الحمرا). قرأت الفروق، ومفيش تشغيل عندي.
+
+**اللي دخل الدليل:** بند 36 في القسم 5 اتعدّل (ملف Excel بقى يرفض زي الـPDF)، وبند 13 (سطر المحاكاة «غير ممكن: القيمة خارج نطاق أيام الشهر»)، وبند 16 في 16أ (جملتا رفض الجواز والرقم القومي بالتلات لغات).
+
+**اللي أكده الكود:** `_payslip_refusal` في `app/main.py:4038-4057`، و`PayslipDoesNotAddUpError` في `build_payslip_xlsx` (سطر 978)، و`app/month_labels.py` (`month_label`)، و`absence_days_in_month` و`AbsenceDaysOutOfMonth` في `app/payroll_math.py:9-26`، وسطر `absence_bounds` في `app/templates/payroll_run.html:323-324`، ونصوص الجواز والرقم القومي في `app/i18n.py:1039` و`2173`.
+
+**قرارات تنفيذ مش قرارات مالك (مسجّلة كذلك):** حدود أيام الغياب قبل القسمة، وفلتر الشهر اللي بيرفض غير الشهر، وإرجاع مجموعة الـCI للفرع (037e4ec9) بعد ما كانت بالـsha — والسبب مقيس: بالـsha مفيش run بدأ لآخر هيد، ومن غيرها الدفعة بتلغي اللي قبلها، فالحماية إجرائية.
+
+**حدود:** مفيش تشغيل عندي؛ «أخضر» بتتكتب بعد تأكيد نتيجة الـCI.

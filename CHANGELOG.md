@@ -1,3 +1,18 @@
+## Batch eighteen on 7d3a1f50: the Excel payslip refuses what the printed one refuses (10 Dec 2026)
+
+- The payslip workbook now answers the same two refusals as the PDF, with the same sentences in the page's language:
+  a net its own lines do not reach, and an installment schedule more than a pound away from the advance deducted.
+- A month prints only through a filter that refuses anything which is not a stored month, so a money figure can never
+  come out as a bare number where a month belongs. The certificate's source month prints through the same rule.
+- A payroll simulation row whose absence days do not fit the month says «غير ممكن: القيمة خارج نطاق أيام الشهر»
+  instead of the general sentence.
+- The certificate's passport and national-ID refusals now read the same in Arabic, English and Chinese.
+- «من أصل» on the punch-review screen is a connector with its own style, and the settings language picker keeps its
+  place inside its row.
+- The CI concurrency group goes back to the branch: with the commit sha in it, no run started for the newest head.
+  The job-level groups keep the sha, and one push at a time is the rule.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch seventeen on e16c561: the payslip prints the installment it is paying, and refuses when its lines do not reach the net (10 Dec 2026)
 
 - The advance deduction on a payslip carries the plan it is paying: «خصم السلف (قسط 1 من 3 — 500 من 1,500)». With no linked
