@@ -1028,7 +1028,14 @@ would add nothing.
   clearance and reports never write it; the month-review section therefore never appears while the writer is unwired.
   Hiding the section while it is empty is the parent's instruction of 9 Dec 2026 to this task, not an owner decision, and
   with no writer it is already the behaviour. Whether a recording form is built (a mockup to the owner first) is open.
-- **`complete_incomplete_employee` is the one of the three that is a missing feature, not a naming gap.** Present in
+- **`complete_incomplete_employee` is the one of the three that is a missing feature, and it is DEFERRED, not done.**
+  Deferred on 10 Dec 2026 with its reason: it does not hold up the single hotel laptop, and it does hold up the paired
+  devices, which the owner phased after the laptop (one to four months). The screen's mockup is to be asked of the owner
+  when that work starts, not now. What happens meanwhile is safe and is stated in the guide: a device-created employee
+  is stored as a waiting row with status «غير مكتمل», it shows under that filter in the employee list, and every other
+  screen's employee list excludes it (`Employee.status != "incomplete"` across `app/main.py`), so it earns no payroll, no
+  attendance and no leave balance until it is completed. Nothing is lost, and nothing reaches the payroll by accident.
+  Present in
   `app/sync_incomplete.py`: the `SyncIncompleteEmployee` row written by a device create, the validation (position, a
   salary above zero, daily hours between 0 and 24, the administrator's name), the completion itself (position, salary and
   hours written, status set to active, the service period created from the hire date), the audit row, the journal entry
