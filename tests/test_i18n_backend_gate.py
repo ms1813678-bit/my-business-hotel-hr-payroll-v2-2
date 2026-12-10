@@ -89,6 +89,28 @@ def test_every_stored_code_label_reads_in_the_request_language():
                 assert printed and not arabic.search(printed), (code, language, printed)
 
 
+def test_a_label_map_is_found_by_shape_not_by_name(tmp_path):
+    """`part_labels`, `DONE_TEXT` and the assistant's own refusals are label tables with ordinary names.
+
+    The first version of this group matched the name `*_LABELS_AR` and covered 8 maps while the tree held 50, so a
+    value like "تم اعتماد البند." could reach the English page as Arabic (Main, 10 Dec 2026).
+    """
+    (tmp_path / "injected_shape.py").write_text(
+        'part_labels = {"a": "كلمة بلا ترجمة في خريطة بلا اسم معروف", "b": "كلمة تانية بلا ترجمة"}\n',
+        encoding="utf-8")
+    problems = [p for p in check(audit(tmp_path)) if p[0] == "label_maps"]
+    assert [p for p in problems if p[1] == "كلمة بلا ترجمة في خريطة بلا اسم معروف"], problems
+
+
+def test_an_exclusion_whose_map_is_gone_fails_the_gate(tmp_path, monkeypatch):
+    """An exclusion list that outlives its reason keeps the gate quiet about a map nobody prints any more."""
+    from scripts import i18n_backend_audit
+
+    monkeypatch.setitem(i18n_backend_audit.NOT_PRINTED, "app/nowhere.py:GONE_LABELS_AR", "injected for this test only")
+    problems = [p for p in check(audit(tmp_path)) if p[0] == "label_maps"]
+    assert [p for p in problems if p[1] == "exclusion app/nowhere.py:GONE_LABELS_AR"], problems
+
+
 def test_the_sync_conflict_list_follows_the_check_constraint(tmp_path):
     """A new reason added to the constraint in `app/models.py` must reach the gate without anyone editing it.
 

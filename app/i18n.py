@@ -8106,3 +8106,50 @@ for _ar, _en, _zh in [
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
+
+# Wording the backend holds as data, not as a template string (Main, 10 Dec 2026). A value with no entry here
+# reaches the English and Chinese pages in Arabic: nothing raises it as a refusal and nothing lists it as a
+# code, so no other group in the i18n gate can see it. A feature module that merges its own TEXT (schedules,
+# three-way review) already covers its labels there and needs nothing here.
+for _ar, _en, _zh in [
+    ('رقم الهوية', 'ID number', '证件号码'),
+    ('إجمالي الراتب', 'Total salary', '工资总额'),
+    ('الراتب بالحروف (عربي)', 'Salary in words (Arabic)', '工资大写（阿拉伯语）'),
+    ('الراتب بالحروف (صيني)', 'Salary in words (Chinese)', '工资大写（中文）'),
+    ('الاسم باللاتيني', 'Name in Latin letters', '拉丁字母姓名'),
+    ('البنك (عربي)', 'Bank (Arabic)', '银行（阿拉伯语）'),
+    ('البنك (صيني)', 'Bank (Chinese)', '银行（中文）'),
+    ('نوع رقم الهوية', 'ID type', '证件类型'),
+    ('تعذّر التعرف على مجلد البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The program folder could not be identified. Startup was stopped. Contact the system administrator.', '无法识别程序文件夹。已停止启动。请联系系统管理员。'),
+    ('البرنامج اتفتح من فولدر غلط. لم يبدأ التشغيل حتى لا يقرأ إعدادات أو قاعدة بيانات غير مقصودة. افتحه من أيقونة البرنامج أو من فولدر البرنامج نفسه.', 'The program was started from the wrong folder. Startup was stopped so it cannot read settings or a database it was not meant to. Open it from the program icon or from the program folder itself.', '程序从错误的文件夹启动。已停止启动，以免读取非预期的设置或数据库。请从程序图标或程序文件夹启动。'),
+    ('ملف الإعدادات غير موجود في فولدر البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings file is missing from the program folder. Startup was stopped. Contact the system administrator.', '程序文件夹中缺少设置文件。已停止启动。请联系系统管理员。'),
+    ('مكان ملف الإعدادات في فولدر البرنامج ليس ملفًا. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings location in the program folder is not a file. Startup was stopped. Contact the system administrator.', '程序文件夹中的设置位置不是文件。已停止启动。请联系系统管理员。'),
+    ('المنحة دي مالها تاريخ نهاية مسجّل، فمش ممكن نحسب انتهاءها. سجّل تاريخ النهاية الأول وارجع للاستبعاد.', 'This grant has no recorded end date, so its expiry cannot be calculated. Record the end date first, then come back to the exclusion.', '该额度没有记录结束日期，无法计算到期。请先记录结束日期，再返回排除。'),
+    ('فيه استعمال في سجل الحضور لسه مش متخصّص لمنحة. خصّصه من شاشة التخصيص الأول، وبعدين ارجع للاستبعاد.', 'Some attendance usage is not yet allocated to a grant. Allocate it from the allocation screen first, then come back to the exclusion.', '出勤记录中仍有使用未分配到额度。请先在分配页面完成分配，再返回排除。'),
+    ('شهور الخدمة والاستعمال لحد تاريخ انتهاء المنحة مش كاملة. كمّلها الأول وبعدين ارجع للاستبعاد.', "The service and usage months up to the grant's end date are not complete. Complete them first, then come back to the exclusion.", '截至额度结束日期的服务与使用月份尚不完整。请先补全，再返回排除。'),
+    ('المنحة دي اتستبعدت قبل كده، ومش بيتسجل الاستبعاد مرتين.', 'This grant was already excluded, and an exclusion is not recorded twice.', '该额度已被排除，排除不会重复记录。'),
+    ('المنحة لسه سارية، فمفيش انتهاء يستوجب استبعادها.', 'The grant is still valid, so there is no expiry that requires excluding it.', '该额度仍然有效，没有到期需要排除。'),
+    ('مفيش أيام متبقية من المنحة دي تستحق الاستبعاد.', 'No days remain on this grant to exclude.', '该额度没有剩余天数可排除。'),
+    ('فيه حركة في الدفتر بعد المنحة دي ممكن تكون استهلكتها. محتاجة مطابقة مراجَعة الأول.', 'There is ledger movement after this grant that may have used it. It needs a reviewed reconciliation first.', '该额度之后有账目变动可能已使用它。需先完成经审核的核对。'),
+    ('المنحة السنوية محتاجة إثبات الصرف النقدي قبل الاستبعاد.', 'An annual grant needs proof of cash payout before exclusion.', '年度额度在排除前需要现金发放凭证。'),
+    ('مصدر الرصيد الافتتاحي المؤكَّد مش موجود. أكّد المصدر الأول وارجع للاستبعاد.', 'The confirmed opening balance source is missing. Confirm the source first, then come back to the exclusion.', '缺少已确认的期初余额来源。请先确认来源，再返回排除。'),
+    ('إثبات الاستعمال اتغيّر بعد المراجعة. راجع الشهور تاني قبل ما تستبعد.', 'The usage evidence changed after the review. Review the months again before excluding.', '使用凭证在审核后发生变化。排除前请重新审核各月。'),
+    ('تخصيص الاستعمال اتغيّر بعد المراجعة. راجع التخصيص تاني قبل ما تستبعد.', 'The usage allocation changed after the review. Review the allocation again before excluding.', '使用分配在审核后发生变化。排除前请重新审核分配。'),
+    ('مصدر استعمال الشهور اتغيّر بعد المراجعة. راجع المصدر تاني قبل ما تستبعد.', "The months' usage source changed after the review. Review the source again before excluding.", '各月使用来源在审核后发生变化。排除前请重新审核来源。'),
+    ('مصدر المنحة المسجّل نسخة مش مدعومة. راجع المصدر مع HR.', 'The recorded grant source is an unsupported version. Review the source with HR.', '记录的额度来源是不受支持的版本。请与人力资源一起检查来源。'),
+    ('اختار منحة الموظف نفسه ونوع الإجازة الصح.', "Choose the employee's own grant and the correct leave type.", '请选择该员工本人的额度和正确的休假类型。'),
+    ('اختار المنحة وتاريخ المراجعة واكتب سبب مراجَع.', 'Choose the grant and the review date, and write a reviewed reason.', '请选择额度和审核日期，并填写经审核的原因。'),
+    ('المراجعة لازم تبدأ من غير تعديلات معلّقة. أعد تحميل الصفحة وابدأ من جديد.', 'The review must start with no pending edits. Reload the page and start again.', '审核开始时不能有未保存的修改。请重新加载页面后重试。'),
+    ('إثبات الاستعمال أكبر من الحد المسموح. راجع الشهور على دفعات.', 'The usage evidence is larger than the allowed limit. Review the months in batches.', '使用凭证超过允许的上限。请分批审核各月。'),
+    ('نطاق مراجعة التخصيص أكبر من الحد المسموح. راجع الشهور على دفعات.', 'The allocation review range is larger than the allowed limit. Review the months in batches.', '分配审核范围超过允许的上限。请分批审核各月。'),
+    ('استعمال المنحة أكبر من الحد المسموح للمراجعة. راجع الشهور على دفعات.', 'The grant usage is larger than the review limit. Review the months in batches.', '额度使用量超过审核上限。请分批审核各月。'),
+    ('الموظف أو نوع الإجازة غير صالح.', 'The employee or leave type is not valid.', '员工或休假类型无效。'),
+    ('يوجد تداخل مع إجازة أخرى.', 'This overlaps another leave.', '与其他休假重叠。'),
+    ('بيانات الإجازة غير صحيحة.', 'The leave data is not valid.', '休假数据无效。'),
+    ('قرار قديم بقيمة يوم قبل قرار الأساسي فقط: أعد حفظ قرار الإجازة من شاشة القرار.', 'An old decision with one day before the base decision: save the leave decision again from the decision screen.', '旧决定只有基准决定前的一天：请从决定页面重新保存休假决定。'),
+    ('قرار قديم لا يحمل حالة الستة أشهر: أعد حفظ قرار الإجازة من شاشة القرار.', 'An old decision without the six-month state: save the leave decision again from the decision screen.', '旧决定没有六个月状态：请从决定页面重新保存休假决定。'),
+    ('جزاء لم يخصم من الأجر', 'A sanction not deducted from pay', '未从工资扣除的处罚'),
+    ('مكافأة لم تدفع', 'A reward not paid', '未发放的奖励'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
