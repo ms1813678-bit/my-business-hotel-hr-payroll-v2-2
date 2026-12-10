@@ -163,10 +163,11 @@ def test_a_day_outside_the_service_period_is_missing_evidence_even_when_the_cell
     employees = [GridEmployee(1, '1', 'سامح', date(2026, 12, 10), date(2026, 12, 20))]
     result = resolve(build(rows=[('1', 'سامح', {})]), employees=employees)
     samah = result.rows[0]
-    assert [day.status for day in samah.days[:9]] == ['insufficient'] * 9
+    assert [day.status for day in samah.days[:9]] == ['outside_service'] * 9
     assert {day.reason for day in samah.days[:9]} == {'outside_service'}
     assert samah.worked_days == 11                     # days 10..20 only
     assert {day.reason for day in samah.days[20:]} == {'outside_service'}
+    assert samah.outside_service_days == 20 and result.outside_service_employees == 1
 
 
 def test_a_letter_outside_the_five_codes_is_missing_evidence():
@@ -287,7 +288,7 @@ def test_every_reason_and_refusal_sentence_has_arabic_english_and_chinese():
     screen, so each one carries all three, and the gate is not the only guard."""
     from app import i18n
     from app.attendance_grid_texts import TRIPLES
-    assert len(TRIPLES) == len(grid.REASONS) + 11          # every reason, every refusal, and the sheet diagnosis
+    assert len(TRIPLES) == len(grid.REASONS) + 12          # every reason, every refusal, the diagnosis and the summary
     for arabic, english, chinese in TRIPLES:
         assert english.strip() and chinese.strip()
         assert i18n.EN.get(arabic) == english and i18n.ZH.get(arabic) == chinese
@@ -589,3 +590,59 @@ def test_the_single_employee_rule_goes_red_when_the_row_count_is_not_checked(mon
     assert resolve(payload).diagnosis is None
     _patch(monkeypatch, '_sheet_defect_share', lambda incomplete, total: incomplete / total >= 0.8)
     assert resolve(payload).diagnosis is not None
+
+
+# ---- a day outside service is known, not unknown: it must not block a month ----------------------
+
+_HIRE = [GridEmployee(1, '1', 'سامح', date(2025, 1, 1)),
+         GridEmployee(2, '2', 'هند', date(2026, 12, 15))]
+
+
+def test_a_mid_month_hire_does_not_block_the_import():
+    """The 2026 data hires and leaves mid-month. A day before hiring is settled by the register, not guessed
+    from the sheet, so it is no work and it blocks nothing: blocking would make every such month
+    unimportable."""
+    from app import i18n
+    from app.attendance_grid_texts import TRIPLES
+    payload = build(rows=[('1', 'سامح', {1: 'W'}), ('2', 'هند', {})])
+    result = resolve(payload, employees=_HIRE)
+    hired = result.rows[1]
+    assert hired.outside_service_days == 14
+    assert {day.reason for day in hired.days[:14]} == {'outside_service'}
+    assert all(not day.is_work and not day.blocks_import for day in hired.days[:14])
+    assert hired.worked_days == 17
+    assert result.importable is True
+    assert (result.outside_service_employees, result.outside_service_days) == (1, 14)
+    summary = 'موظفون برّه فترة الخدمة جزء من الشهر'
+    assert (summary, i18n.EN[summary], i18n.ZH[summary]) in TRIPLES
+
+
+def test_the_same_sheet_with_one_row_that_is_missing_evidence_is_not_importable():
+    payload = build(rows=[('1', 'سامح', {1: 'W'}), ('2', 'هند', {})], short_rows=('2',))
+    result = resolve(payload, employees=_HIRE)
+    assert result.importable is False
+
+
+def test_the_import_gate_goes_red_when_a_day_outside_service_blocks_it(monkeypatch):
+    payload = build(rows=[('1', 'سامح', {1: 'W'}), ('2', 'هند', {})])
+    assert resolve(payload, employees=_HIRE).importable is True
+    monkeypatch.setattr(grid.DayOutcome, 'blocks_import', property(lambda self: self.status != 'worked'))
+    assert resolve(payload, employees=_HIRE).importable is False
+
+
+def test_the_import_gate_goes_red_when_missing_evidence_stops_blocking(monkeypatch):
+    payload = build(rows=[('1', 'سامح', {1: 'W'}), ('2', 'هند', {})], short_rows=('2',))
+    assert resolve(payload, employees=_HIRE).importable is False
+    monkeypatch.setattr(grid.DayOutcome, 'blocks_import', property(lambda self: False))
+    assert resolve(payload, employees=_HIRE).importable is True
+
+
+def test_a_letter_on_a_day_outside_service_is_a_review_not_a_settled_day():
+    """A day the register says he was not employed, carrying leave or a rest letter: two sources disagree,
+    and that one is worth HR's eyes, so it blocks."""
+    payload = build(rows=[('1', 'سامح', {1: 'W'}), ('2', 'هند', {3: 'A'})])
+    result = resolve(payload, employees=_HIRE)
+    day = result.rows[1].days[2]
+    assert day.status == 'insufficient' and day.reason == 'outside_service_with_code'
+    assert day.blocks_import is True
+    assert result.importable is False

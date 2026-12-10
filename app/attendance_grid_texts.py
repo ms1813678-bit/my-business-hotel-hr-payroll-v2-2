@@ -25,6 +25,9 @@ TRIPLES = (
     ('اليوم بره فترة خدمة الموظف',
      'The day falls outside the employee service period.',
      '该日期不在员工的服务期内。'),
+    ('اليوم بره فترة خدمة الموظف وعليه حرف، فمحتاج مراجعة',
+     'The day is outside the employee service period and carries a letter, so it needs review.',
+     '该日期不在员工的服务期内且带有字母标记，需要复核。'),
     ('الموظف مكرر في الشيت أكتر من مرة',
      'The employee appears more than once in the sheet.',
      '该员工在表中出现多次。'),
@@ -43,6 +46,10 @@ TRIPLES = (
       'the rows to the last day column or fill the count columns, then import the file again.'),
      ('表格没有延伸到最后一个日期列：各行未延伸到最后一个日期，或表格末尾的统计列为空。'
       '请将各行延伸到最后一个日期列或填写统计列，然后重新导入该文件。')),
+    # The one-line summary of a month that only partly covers some employees.
+    ('موظفون برّه فترة الخدمة جزء من الشهر',
+     'employees are outside their service period for part of the month',
+     '名员工在本月部分时间内处于服务期之外'),
     # Why the whole file was refused.
     ('الشيت أكبر من الحد المسموح للصفوف أو الأعمدة',
      'The sheet is larger than the allowed number of rows or columns.',

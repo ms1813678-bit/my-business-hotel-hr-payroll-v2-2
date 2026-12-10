@@ -57,6 +57,7 @@ REASONS = {
     'ambiguous_employee': 'فيه أكتر من موظف بنفس الكود أو الاسم',
     'missing_employee_code': 'الصف مفيهوش كود موظف',
     'outside_service': 'اليوم بره فترة خدمة الموظف',
+    'outside_service_with_code': 'اليوم بره فترة خدمة الموظف وعليه حرف، فمحتاج مراجعة',
     'duplicate_employee_row': 'الموظف مكرر في الشيت أكتر من مرة',
     'unknown_day_code': 'الخانة فيها حاجة مش حرف من W/A/S/U/H',
     'formula_in_day_cell': 'الخانة معادلة، والقارئ مش بينفّذ معادلات',
@@ -130,6 +131,13 @@ class DayOutcome:
     def is_work(self) -> bool:
         return self.status == 'worked'
 
+    @property
+    def blocks_import(self) -> bool:
+        """Only missing evidence blocks an import. A day outside the service period is resolved, not unknown:
+        the hire and end dates come from the employee's register, so the day is known to be no work — and
+        blocking on it would make every month with a mid-month hire unimportable (11 Dec 2026)."""
+        return self.status == 'insufficient'
+
 
 @dataclass(frozen=True)
 class ResolvedEmployeeRow:
@@ -155,6 +163,10 @@ class ResolvedEmployeeRow:
     @property
     def insufficient_days(self) -> int:
         return sum(1 for day in self.days if day.status == 'insufficient')
+
+    @property
+    def outside_service_days(self) -> int:
+        return sum(1 for day in self.days if day.status == 'outside_service')
 
 
 @dataclass(frozen=True)
@@ -184,10 +196,20 @@ class MonthGridResolution:
     @property
     def importable(self) -> bool:
         """Nothing here may be imported while the sheet itself is the defect, or while any day is missing
-        evidence: the caller shows the reasons and HR fixes the file first."""
+        evidence: the caller shows the reasons and HR fixes the file first. A day outside service is not
+        missing evidence and does not block."""
         if self.diagnosis is not None:
             return False
-        return all(not row.insufficient_days for row in self.rows)
+        return all(not day.blocks_import for row in self.rows for day in row.days)
+
+    @property
+    def outside_service_employees(self) -> int:
+        """How many employees the month only partly covers, so the screen can say so once."""
+        return sum(1 for row in self.rows if row.outside_service_days)
+
+    @property
+    def outside_service_days(self) -> int:
+        return sum(row.outside_service_days for row in self.rows)
 
 
 def _day_number(value):
@@ -510,8 +532,13 @@ def resolve_month_grid(evidence, *, employees):
                                        'row_incomplete', coordinate, raw_text))
                 continue
             if not _inside_service(employee, work_date):
-                days.append(DayOutcome(employee.employee_id, work_date, 'insufficient', None,
-                                       'outside_service', coordinate, raw_text))
+                # Known, not unknown: the register fixes the service period, so a blank day there is settled
+                # at no work and blocks nothing. A letter on a day he was not employed contradicts the
+                # register — that one is worth a review, so it blocks (11 Dec 2026).
+                status = 'insufficient' if code else 'outside_service'
+                reason = 'outside_service_with_code' if code else 'outside_service'
+                days.append(DayOutcome(employee.employee_id, work_date, status, None, reason, coordinate,
+                                       raw_text))
                 continue
             status = 'code' if code else 'worked'
             days.append(DayOutcome(employee.employee_id, work_date, status, code, None, coordinate, raw_text))
