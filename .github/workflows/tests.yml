@@ -109,8 +109,10 @@ jobs:
   windows:
     name: Windows runner compatibility (Python 3.11, shard ${{ matrix.shard }}/3)
     # Windows shards sit on long timers, so a newer push supersedes the older shards (Main, 10 Dec 2026).
+    # The group carries the shard: one group for all three shards meant the newest shard cancelled the other
+    # two, so a run could finish "green" with two thirds of the suite never executed (Main, 10 Dec 2026).
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-windows
+      group: ${{ github.workflow }}-${{ github.ref }}-windows-${{ matrix.shard }}
       cancel-in-progress: true
     runs-on: windows-latest
     # Three shards of whole sessions, balanced by the measured Linux map. A session owns one freshly migrated database,
