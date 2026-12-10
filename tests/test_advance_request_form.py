@@ -75,7 +75,8 @@ def test_the_english_words_are_the_ones_the_payslip_uses(amount, words):
     "and" and printed piastres as digits. The form now asks the payslip's function (Main, 10 Dec 2026)."""
     from app.salary_words import currency_words_en
 
-    assert currency_words_en(Decimal(amount)) + " only" == words
+    # unit=True: the English sheet's line IS the words, so it names the currency (Main, 10 Dec 2026).
+    assert currency_words_en(Decimal(amount), unit=True) + " only" == words
 
 
 def test_the_form_no_longer_carries_its_own_english_amount_words():

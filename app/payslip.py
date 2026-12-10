@@ -816,7 +816,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         elif language == "zh":
             words_text = words_zh
         else:
-            words_text = "Only " + currency_words_en(words_amount)
+            words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
     if words_text:
         story.append(Spacer(1, 1.5 * mm))
         story.append(Paragraph(cell_(words_text), meta_style))
@@ -1029,7 +1029,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     elif language == "zh":
         words_text = words_zh
     else:
-        words_text = "Only " + currency_words_en(words_amount)
+        words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
     sheet.append([words_text])
     if item.note:
         sheet.append([f"{L('ملاحظات:')} {item.note}"])

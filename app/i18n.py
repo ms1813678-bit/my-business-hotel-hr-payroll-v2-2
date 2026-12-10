@@ -3754,6 +3754,13 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    "إلغاء تأكيد الصرف": "Reverse the payment confirmation",
+    "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "Only a paid advance can have its payment confirmation reversed.",
+    "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "Write the reason for reversing the payment confirmation (300 characters or fewer).",
+    "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "The payment confirmation could not be reversed. Nothing was changed.",
+    "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "The payment confirmation cannot be reversed: an installment of this advance has already been deducted by payroll. That deduction stands, and reversing here would not remove it.",
+    "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "Use this when the payment was recorded by mistake or the money was never handed over. The advance goes back to approved, its installment schedule is free again, and you can record the payment with the right date. It is refused once an installment has been deducted by payroll.",
     # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
     "أيام هذا الموظف أكثر من …: المعروض أحدث … يومًا فقط، وما قبلها مش داخل القائمة.": "This employee has more days than the limit shown: only the latest days are listed, and anything before them is not in the list.",
     "إلغاء الدفعة": "Reverse the payment",
@@ -3796,6 +3803,13 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    "إلغاء تأكيد الصرف": "撤销付款确认",
+    "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "只有已支付的预支款才能撤销付款确认。",
+    "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "请填写撤销付款确认的原因（不超过 300 个字符）。",
+    "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "无法撤销付款确认。未作任何更改。",
+    "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "无法撤销付款确认：该预支款的一期已由工资单扣除。该扣款继续有效，在此撤销不会删除它。",
+    "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "用于付款记录有误或款项未交付的情况。预支款将回到「已批准」，分期计划重新可用，可按正确日期重新记录付款。若某期已由工资单扣除，则不允许撤销。",
     # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
     "أيام هذا الموظف أكثر من …: المعروض أحدث … يومًا فقط، وما قبلها مش داخل القائمة.": "该员工的记录超过显示上限：仅列出最近的记录，之前的记录不在列表中。",
     "إلغاء الدفعة": "撤销付款",

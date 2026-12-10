@@ -3466,6 +3466,29 @@ def mark_advance_request_paid(
     return RedirectResponse("/advances?done=" + done, status_code=303)
 
 
+@app.post("/advances/{request_id}/reverse-payment", dependencies=[Depends(csrf_protect)])
+def reverse_advance_payment_route(
+    request_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Undo a payment confirmation that never happened. Nothing is deleted and the reason is audited."""
+    from app.advance_workflow import reverse_advance_payment
+    try:
+        with SessionLocal.begin() as db:
+            request = db.scalar(
+                select(AdvanceRequest).where(AdvanceRequest.id == request_id).with_for_update()
+            )
+            if request is None:
+                return RedirectResponse("/advances?error=record", status_code=303)
+            reverse_advance_payment(db, request, admin.username, reason=reason)
+    except ValueError as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "reverse"), status_code=303)
+    except SQLAlchemyError:
+        return RedirectResponse("/advances?error=reverse", status_code=303)
+    return RedirectResponse("/advances?done=reversed", status_code=303)
+
+
 @app.get("/staff-actions", response_class=HTMLResponse)
 def staff_actions_page(request: Request, page: int = 1, admin: AdminAccount = Depends(require_payroll_access)):
     page_size = 100

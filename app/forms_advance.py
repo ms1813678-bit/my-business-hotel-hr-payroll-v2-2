@@ -103,7 +103,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         # One English spelling of an amount in the product: the form's own copy wrote lower case, dropped the "and"
         # and printed piastres as digits ("and 50 piastres"), so two documents from the same system reached the same
         # employee in two styles (Main, 10 Dec 2026). The payslip's spelling wins.
-        return (currency_words_en(printed) + ' only',)
+        return (currency_words_en(printed, unit=True) + ' only',)   # the words are the sentence here
 
     def v(value):
         return (value,) if filled and value not in (None, "") else ()

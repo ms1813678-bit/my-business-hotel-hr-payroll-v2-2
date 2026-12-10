@@ -1187,7 +1187,10 @@ class AbsenceDayWeight(Base):
 class PayrollRun(Base):
     __tablename__ = "payroll_runs"
     __table_args__ = (
-        UniqueConstraint("period_start", name="uq_payroll_runs_period_start"),
+        # A cancelled run must not hold its month: the unique constraint alone made a cancelled November impossible to
+        # rebuild, which is the whole reason cancelling exists (Main, 10 Dec 2026).
+        Index("uq_payroll_runs_period_start", "period_start", unique=True,
+              postgresql_where=text("status != 'cancelled'"), sqlite_where=text("status != 'cancelled'")),
         CheckConstraint("period_end >= period_start", name="ck_payroll_runs_period"),
         CheckConstraint(
             "status IN ('draft', 'approved', 'closed', 'reopened', 'cancelled')",

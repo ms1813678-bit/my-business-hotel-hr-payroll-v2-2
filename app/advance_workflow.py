@@ -398,6 +398,57 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
     )
 
 
+def reverse_advance_payment(db: Session, request: AdvanceRequest, actor: str, *, reason: str) -> None:
+    """Undo "paid" on an advance that was never handed over, with a written reason in the audit trail.
+
+    A paid advance is what payroll deducts from, and nothing reversed it: HR confirming a payment that never happened
+    left the employee paying an installment every month for good, and the wrong payment date moved the first deduction
+    to the wrong month with no way to correct it (Main, 10 Dec 2026).
+
+    The request goes back to approved and its schedule is free again, so marking it paid a second time with the right
+    date is the correction. It is refused once an installment has been applied by payroll: the money is in a run, and
+    reversing the confirmation here would leave that run deducting an advance that says it was never paid.
+    """
+    request = _lock_request(db, request)
+    reason = (reason or "").strip()
+    if request.status != "paid":
+        raise AdvanceError("reverse_state", "Only a paid advance can be reversed.")
+    if not reason:
+        raise AdvanceError("reverse_reason", "A written reason is required to reverse the payment.")
+    if len(reason) > 300:
+        raise AdvanceError("reverse_reason", "The reason must be 300 characters or fewer.")
+    rows = db.scalars(
+        select(AdvanceInstallment)
+        .where(AdvanceInstallment.advance_request_id == request.id)
+        .order_by(AdvanceInstallment.installment_number)
+        .with_for_update()
+    ).all()
+    applied = [row for row in rows if row.status == "applied" or row.applied_payroll_run_id is not None]
+    if applied:
+        month = min(row.payroll_month for row in applied)
+        # No step is invented: the deduction is in a payroll run, and the page says so instead of pointing at a
+        # correction that does not exist for an applied installment.
+        raise AdvanceError(
+            "reverse_applied",
+            "An installment of this advance was already deducted by payroll (month %s), so the payment cannot be "
+            "reversed from here." % month.strftime("%Y-%m"))
+    previous_month = request.payroll_month
+    request.status = "approved"
+    request.paid_date = None
+    request.paid_by = None
+    request.paid_at = None
+    request.retroactive_for_month = None
+    request.late_payment_reason = None
+    _audit(
+        db, actor=actor, action="advance_payment_reversed", request=request,
+        old="paid", new="approved",
+        reason=(f"Payment confirmation reversed: {reason}. Deduction month was {previous_month:%d/%m/%Y}; "
+                f"the schedule is free again and no installment was applied by payroll."),
+    )
+    from app.payroll_workflow import refresh_draft_for_month
+    refresh_draft_for_month(db, previous_month, actor)   # a draft that had taken the installment drops it
+
+
 def reject_advance(db: Session, request: AdvanceRequest, actor: str, reason: str) -> None:
     request = _lock_request(db, request)
     if request.status != "pending":

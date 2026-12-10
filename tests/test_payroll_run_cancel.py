@@ -114,3 +114,22 @@ def test_the_run_page_offers_the_cancel_and_the_payroll_page_explains_the_empty_
     assert '/cancel' in run_page and 'name="reason"' in run_page
     payroll = pathlib.Path("app/templates/payroll.html").read_text(encoding="utf-8")
     assert 'create_no_employees' in payroll
+
+
+def test_the_same_month_can_be_created_again_after_its_run_was_cancelled(db):
+    """The measured defect (Main, 10 Dec 2026): UNIQUE (period_start) kept the cancelled row holding November, so the
+    month could never be rebuilt. Cancelling exists to rebuild a month with corrected figures."""
+    from app.models import EmployeeServicePeriod
+    _approved_month(db)
+    db.add(Employee(code="E9", full_name="A", department_id=1, position="p", hire_date=date(2025, 1, 1),
+                    basic_salary=Decimal("6000"), daily_hours=Decimal("8")))
+    db.flush()
+    db.add(EmployeeServicePeriod(employee_id=1, start_date=date(2025, 1, 1), end_date=None))
+    db.flush()
+    first = create_payroll_run(db, year=2026, month=11, actor="hr")
+    cancel_payroll_run(db, first, "hr", reason="أرقام غلط")
+    db.flush()
+    again = create_payroll_run(db, year=2026, month=11, actor="hr")
+    db.flush()
+    assert again.id != first.id
+    assert first.status == "cancelled" and again.status == "draft"
