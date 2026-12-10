@@ -200,25 +200,73 @@ def test_the_gate_is_taken_on_a_declared_route(monkeypatch):
     assert calls == ["db-sentinel"]
 
 
-def test_a_second_acquisition_in_the_same_request_is_a_no_op(monkeypatch):
-    """The gate is re-entrant per request: the leave confirmation reaches it through five helpers, not one.
+class _Session:
+    """A session stand-in: the gate records the transaction that took it, so the record dies with the lock."""
 
-    Each nested call used to ask for a lock the same request already held, so a route that reached the gate through a
-    helper answered 500 (Main, 10 Dec 2026). The declaration stays required - a route that never declared it is still
-    refused - and inside a declared request the second acquisition returns without taking the lock again.
+    def __init__(self):
+        self.info = {}
+        self._transaction = object()
+
+    def get_transaction(self):
+        return self._transaction
+
+    def commit(self):
+        self._transaction = object()
+
+
+def test_a_second_acquisition_in_the_same_transaction_is_a_no_op(monkeypatch):
+    """The gate is re-entrant inside one transaction: the leave confirmation reaches it through five helpers.
+
+    Each nested call used to ask for a lock the same transaction already held, so a route that reached the gate through
+    a helper answered 500 (Main, 10 Dec 2026).
     """
     import app.restore_lock as lock
 
     taken = []
     monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
+    session = _Session()
     token = lock.set_request_gate_declaration(True)
     try:
-        lock.take_exclusive_credential_gate(object())
-        lock.take_exclusive_credential_gate(object())
-        lock.take_exclusive_credential_gate(object())
+        lock.take_exclusive_credential_gate(session)
+        lock.take_exclusive_credential_gate(session)
+        lock.take_exclusive_credential_gate(session)
     finally:
         lock.reset_request_gate_declaration(token)
-    assert len(taken) == 1, "the gate was taken more than once inside one request"
+    assert len(taken) == 1, "the gate was taken more than once inside one transaction"
+
+
+def test_a_new_transaction_takes_the_gate_again(monkeypatch):
+    """The record is keyed on the transaction, so it cannot outlive the lock it describes."""
+    import app.restore_lock as lock
+
+    taken = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
+    session = _Session()
+    token = lock.set_request_gate_declaration(True)
+    try:
+        lock.take_exclusive_credential_gate(session)
+        session.commit()                      # the lock is released here, so the next call has to take it again
+        lock.take_exclusive_credential_gate(session)
+    finally:
+        lock.reset_request_gate_declaration(token)
+    assert len(taken) == 2, "the gate was skipped in a fresh transaction"
+
+
+def test_a_direct_call_outside_http_does_not_let_the_next_one_skip_the_gate(monkeypatch):
+    """A script, a job or a direct call has no middleware to clear anything, and nothing may be cleared.
+
+    The first version of the re-entrancy kept a plain flag that only the middleware reset, so outside HTTP the first
+    call left it set and every later call in that context skipped the exclusive gate silently - the restore blocker no
+    longer stopped a mutation (Main, 10 Dec 2026). Two direct calls on two sessions must both take the lock.
+    """
+    import app.restore_lock as lock
+
+    taken = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
+    assert lock._REQUEST_DECLARATION.get() is None, "this test has to run outside a request"
+    lock.take_exclusive_credential_gate(_Session())
+    lock.take_exclusive_credential_gate(_Session())
+    assert len(taken) == 2, "a direct call left the gate open for the next one"
 
 
 def test_an_undeclared_route_is_still_refused_even_with_re_entrancy(monkeypatch):
@@ -231,13 +279,13 @@ def test_an_undeclared_route_is_still_refused_even_with_re_entrancy(monkeypatch)
     token = lock.set_request_gate_declaration(False)
     try:
         with pytest.raises(RuntimeError, match="without declaring"):
-            lock.take_exclusive_credential_gate(object())
+            lock.take_exclusive_credential_gate(_Session())
     finally:
         lock.reset_request_gate_declaration(token)
 
 
-def test_the_held_gate_does_not_leak_to_a_parallel_request(monkeypatch):
-    """The flag belongs to the request, not to the thread: a second request has to take the lock for real."""
+def test_the_gate_is_taken_again_for_a_parallel_request(monkeypatch):
+    """The record lives on the session, not on the thread: a second request takes the lock for real."""
     import threading
 
     import app.restore_lock as lock
@@ -246,14 +294,13 @@ def test_the_held_gate_does_not_leak_to_a_parallel_request(monkeypatch):
     monkeypatch.setattr(lock, "_acquire_credential_write_lock", lambda db, expected_epoch=None: taken.append(db))
     token = lock.set_request_gate_declaration(True)
     try:
-        lock.take_exclusive_credential_gate(object())
+        lock.take_exclusive_credential_gate(_Session())
         assert len(taken) == 1
 
         def parallel_request():
-            # A fresh request: the middleware sets the declaration (and clears the held flag) before the handler runs.
             inner = lock.set_request_gate_declaration(True)
             try:
-                lock.take_exclusive_credential_gate(object())
+                lock.take_exclusive_credential_gate(_Session())
             finally:
                 lock.reset_request_gate_declaration(inner)
 
