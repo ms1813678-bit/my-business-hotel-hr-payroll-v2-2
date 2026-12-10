@@ -307,14 +307,46 @@ def _code_text(value: Any, language: str) -> str:
     return shown or UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"])
 
 
-def _issues(parsed: Any, language: str) -> list[dict[str, str]]:
-    """The parse's issues, in the neutral columns this screen prints."""
+def _cell_row(cell: Any) -> Any:
+    """The sheet row a cell reference points at: D9 is row 9."""
+    match = re.search(r"(\d+)$", str(cell or ""))
+    return int(match.group(1)) if match else None
+
+
+def _employee_codes(db: Any, parsed: Any) -> dict[int, str]:
+    """The codes of the employees an issue names, so the screen shows the code and not an internal id."""
+    from app.models import Employee
+
+    ids = {_field(issue, "employee_id") for issue in (_field(parsed, "issues") or ())}
+    ids = {item for item in ids if isinstance(item, int)}
+    if not ids:
+        return {}
+    return dict(db.execute(select(Employee.id, Employee.code).where(Employee.id.in_(ids))).all())
+
+
+def _issues(parsed: Any, language: str, employee_codes: dict[int, str] | None = None) -> list[dict[str, str]]:
+    """The parse's issues, in the neutral columns this screen prints.
+
+    The parse hands back ReturnIssue(code, employee_id, work_date, sheet, cell, raw), so reading the screen's own
+    column names off it produced a dash in the row, date and employee columns of every real issue while the cell and
+    the note printed (review, 10 Dec 2026). The neutral names are still read first for callers that build dicts.
+    """
+    codes = employee_codes or {}
     rows: list[dict[str, str]] = []
     for issue in _field(parsed, "issues") or ():
+        row_number = _field(issue, "row")
+        if row_number is None:
+            row_number = _cell_row(_field(issue, "cell"))
+        work_date = _field(issue, "date")
+        if work_date is None:
+            work_date = _field(issue, "work_date")
+        employee_code = _field(issue, "employee_code")
+        if employee_code is None:
+            employee_code = codes.get(_field(issue, "employee_id"))
         rows.append({
-            "row": _shown(_field(issue, "row")),
-            "date": _shown_date(_field(issue, "date")),
-            "employee_code": _shown(_field(issue, "employee_code")),
+            "row": _shown(row_number),
+            "date": _shown_date(work_date),
+            "employee_code": _shown(employee_code),
             "cell": _shown(_field(issue, "cell")),
             "note": _code_text(_field(issue, "code"), language),
         })
@@ -514,7 +546,7 @@ def router(templates):
         except (ValueError, KeyError) as refusal:
             db.rollback()
             return _issues_page(templates, request, admin, language, _refusal(_refusal_code(refusal), language))
-        issues = _issues(parsed, language)
+        issues = _issues(parsed, language, _employee_codes(db, parsed))
         if not issues:
             try:
                 _store_returned_week(db, parsed, actor=admin.username)
