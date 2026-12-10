@@ -835,6 +835,19 @@
     "tests/test_zero_expiry_races_pg.py": 62,
     "tests/test_zero_independent_review.py": 11,
     "tests/test_zero_ui_owner_adversarial.py": 1,
-    "tests/test_zh_pdf_font_embedded.py": 5
+    "tests/test_zh_pdf_font_embedded.py": 5,
+    "tests/test_payroll_run_cancel.py": 2,
+    "tests/test_advance_payment_reversal.py": 2,
+    "tests/test_allowance_carry_message_names_a_real_step.py": 2,
+    "tests/test_batch24_duplicate_and_print_token.py": 2,
+    "tests/test_clearance_gate_pg.py": 12,
+    "tests/test_debt_payment_reversal.py": 2,
+    "tests/test_money_words_one_style.py": 2,
+    "tests/test_refusal_sentences_language.py": 2,
+    "tests/test_return_register_cycle.py": 3,
+    "tests/test_system_reason_language_purity.py": 2,
+    "tests/test_termination_evidence_read_gate.py": 2,
+    "tests/test_ci_weights_cover_every_test_file.py": 1,
+    "tests/test_migration_0152_downgrade_pg.py": 4
   }
 }

@@ -8,7 +8,11 @@ row keeps its history.
 Revision ID: 0152_run_month_partial_unique
 Revises: 0151_debt_payment_reversal
 """
+import logging
+
 from alembic import op
+
+log = logging.getLogger("alembic.runtime.migration")
 
 revision = '0152_run_month_partial_unique'
 down_revision = '0151_debt_payment_reversal'
@@ -23,8 +27,24 @@ def upgrade():
 
 
 def downgrade():
-    # A month that now has both a cancelled run and a live one cannot satisfy the old constraint. The downgrade keeps
-    # the live run and deletes the cancelled one, and the audit row that recorded the cancellation stays.
-    op.execute("DELETE FROM payroll_runs WHERE status = 'cancelled'")
+    # A month that now has both a cancelled run and a live one cannot satisfy the old constraint, so the cancelled
+    # row goes - and it goes BEFORE the full constraint is restored, because a downgrade runs in reverse order: at
+    # this moment 0150 (which deletes the same rows) has not run yet, and restoring the constraint first would raise a
+    # unique violation from inside the migration on any database where a run was ever cancelled (review, 10 Dec 2026).
+    # Its items and their payments go with it: a cancelled run created through the app holds items, and the foreign
+    # keys are RESTRICT. The audit row that recorded the cancellation stays, so the log still says what happened.
+    conn = op.get_bind()
+    cancelled = [row[0] for row in conn.exec_driver_sql(
+        "SELECT id FROM payroll_runs WHERE status = 'cancelled'").fetchall()]
+    if cancelled:
+        log.info("0152 downgrade: removing %d cancelled payroll run(s) and their items", len(cancelled))
+        conn.exec_driver_sql(
+            "DELETE FROM payroll_payments WHERE payroll_item_id IN "
+            "(SELECT id FROM payroll_items WHERE payroll_run_id IN "
+            "(SELECT id FROM payroll_runs WHERE status = 'cancelled'))")
+        conn.exec_driver_sql(
+            "DELETE FROM payroll_items WHERE payroll_run_id IN "
+            "(SELECT id FROM payroll_runs WHERE status = 'cancelled')")
+        conn.exec_driver_sql("DELETE FROM payroll_runs WHERE status = 'cancelled'")
     op.execute("DROP INDEX IF EXISTS uq_payroll_runs_period_start")
     op.execute("ALTER TABLE payroll_runs ADD CONSTRAINT uq_payroll_runs_period_start UNIQUE (period_start)")
