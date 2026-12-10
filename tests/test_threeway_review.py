@@ -441,6 +441,29 @@ def test_hr_sees_the_open_days_and_the_pass_form(client):
     assert f'/attendance/threeway-review/{_open_item_id(client)}/pass' in page.text
 
 
+def test_the_english_and_chinese_pages_carry_the_latin_name(client):
+    """Mo, 1 Dec 2026 (through Main, 10 Dec 2026): names are entered in Arabic and the Latin spelling is what the English
+    and Chinese pages print; a name HR typed in Latin is never overwritten. This employee has no stored Latin spelling,
+    so the generator has to supply it."""
+    from app.ar_translit import transliterate
+
+    with client.test_session_factory() as session:
+        employee = session.get(Employee, client.test_employee_id)
+        employee.full_name = "منى عبد الرحمن سيد"
+        employee.full_name_latin = None
+        session.commit()
+    _login(client)
+    arabic = client.get("/attendance/threeway-review?year=2026&month=11").text
+    assert "منى عبد الرحمن سيد" in arabic
+    latin = transliterate("منى عبد الرحمن سيد")
+    assert latin, "the generator produces a Latin spelling"
+    for language in ("en", "zh"):
+        client.cookies.set("my_hr_language", language)
+        page = client.get("/attendance/threeway-review?year=2026&month=11").text
+        assert "منى" not in page, f"the {language} page still carries the Arabic name"
+        assert latin in page, f"the {language} page does not carry the Latin name"
+
+
 @pytest.mark.parametrize("username", ["fin", "asst"])
 def test_only_hr_may_open_the_screen_or_pass_an_item(client, username):
     _login(client, username)

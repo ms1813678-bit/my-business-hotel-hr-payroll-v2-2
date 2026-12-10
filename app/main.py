@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 import re
+import zlib
 import secrets
 import time as time_module
 
@@ -452,16 +453,23 @@ def _reason_text_filter(context, value):
 templates.env.filters["reason_text"] = _reason_text_filter
 templates.env.globals["bilingual_preview"] = BILINGUAL_PREVIEW
 
-# The developer credit is one line on every page, from this one constant (Main, 10 Dec 2026). It used to alternate
-# between the two names on every render (62b), so the same page showed a different name after a reload, and the login
-# page carried a hardcoded copy of its own: two pages in one session, two different names on the hotel's laptop.
-# The wording is the project notebook's own (docs/PROJECT_DECISIONS_NOTEBOOK_AR.md, E1): both names, one after the other.
+# The developer credit: the two names are Mo's sons and alternate BETWEEN PAGES (Mo, 21 Nov 2026 05:00-05:33; "keep as
+# each page has it", 1 Dec 2026 19:41). The old counter advanced on every render, so one page changed its name on
+# refresh (Main, 10 Dec 2026). The page decides now, through a stable hash of its own path: a refresh keeps the name and
+# two pages still differ. The year stays 2027 (1 Dec 2026 19:41-19:42).
 _CREDIT_NAMES = ("Abu Younes", "Abu Dalida")
-CREDIT_TEXT = "/".join(_CREDIT_NAMES)
+
+
+def _credit_name_for_path(path: str) -> str:
+    return _CREDIT_NAMES[zlib.crc32((path or "/").encode("utf-8")) % len(_CREDIT_NAMES)]
 
 
 def _credit_name(request):
-    return CREDIT_TEXT
+    name = getattr(request.state, "credit_name", None)
+    if name is None:
+        name = _credit_name_for_path(getattr(getattr(request, "url", None), "path", "/"))
+        request.state.credit_name = name
+    return name
 
 
 templates.env.globals["credit_name"] = _credit_name

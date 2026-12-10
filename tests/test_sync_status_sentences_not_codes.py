@@ -62,3 +62,27 @@ def test_the_sync_screen_shows_no_refusal_code_in_any_language(page_with_rows):
         for sentence in SKIP_REASON_SENTENCES.values():
             expected = sentence if language == "ar" else translate_html(sentence, language)
             assert expected.split("<")[0][:20] in rendered, f"missing the {language} sentence for one code"
+
+
+@pytest.fixture()
+def one_changed_value(lst):  # noqa: F811
+    before = len(app.router.routes)
+    assert register_sync_routes(app, templates, enabled=True, role="main")
+    # The shared environment already carries exactly one overwritten value, which is the count this test needs.
+    try:
+        yield lst
+    finally:
+        del app.router.routes[before:]
+
+
+def test_a_count_of_one_reads_as_one_value(one_changed_value):
+    """Main, 10 Dec 2026: the screen said "1 Values changed by the main device copy". The label follows the count, and a
+    count of three still reads as the plural, so the branch is wired to the number and not to the wording."""
+    with TestClient(app) as c:
+        _login(c, one_changed_value.admin)
+        arabic = c.get("/sync/status").text
+    assert "<strong>1</strong> <span>قيمة اتغيّرت بنسخة الجهاز الرئيسي</span>" in arabic
+    assert "قيم اتغيّرت بنسخة الجهاز الرئيسي" not in arabic
+    english = translate_html(arabic, "en")
+    assert "<strong>1</strong> <span>Value changed by the main device copy</span>" in english
+    assert "Values changed by the main device copy" not in english

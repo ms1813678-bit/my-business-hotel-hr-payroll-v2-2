@@ -8084,3 +8084,12 @@ for _ar, _en, _zh in [
     EN[_ar] = _en
     ZH[_ar] = _zh
 
+# Main, 10 Dec 2026: the sync status tables headed a column of table names as "الجدول", which the catalog already
+# translates for the shift schedule; and a count of one read "1 Rows waiting" / "1 Values changed".
+for _ar, _en, _zh in [
+    ('اسم الجدول', 'Table', '表'),
+    ('صف واحد مستني', 'Row waiting', '待处理行'),
+    ('قيمة اتغيّرت بنسخة الجهاز الرئيسي', 'Value changed by the main device copy', '已由主设备副本更改的值'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
