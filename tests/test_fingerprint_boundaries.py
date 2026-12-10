@@ -193,3 +193,38 @@ def malformed_decoder_cases():
 @pytest.mark.parametrize('filename,source',malformed_decoder_cases())
 def test_malformed_decoder_failures_controlled(filename,source):
     with pytest.raises(ValueError): parse(source,filename)
+
+
+# The decoder boundary has to catch ElementTree's ParseError as well as lxml's XMLSyntaxError. lxml is installed
+# wherever the dev extra is, which is every local run and the hotel machine, so the ElementTree side was only ever
+# measured by the Windows job: removing ParseError from the boundary left 54 tests green (review, 11 Dec 2026).
+# This runs the same corrupt workbook with lxml absent from the interpreter, and requires the decode refusal itself.
+NO_LXML_SCRIPT = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from app.fingerprint_evidence import parse_fingerprint_evidence
+payload = open(sys.argv[2], 'rb').read()
+try:
+    parse_fingerprint_evidence(payload, filename='corrupt_sheet.xlsx', verified_aliases={'SYN': 1})
+except ValueError as exc:
+    print(str(exc))
+"""
+
+
+def test_the_decode_refusal_holds_without_lxml(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    blocker = tmp_path / 'no_lxml'
+    (blocker / 'lxml').mkdir(parents=True)
+    (blocker / 'lxml' / '__init__.py').write_text('raise ImportError("lxml is absent for this test")\n')
+    env = {'PYTHONPATH': f'{blocker}{os.pathsep}{root}', 'PATH': os.environ.get('PATH', '')}
+    completed = subprocess.run(
+        [sys.executable, '-c', NO_LXML_SCRIPT, str(root),
+         str(root / 'verification/windows_runtime_compatibility/fixtures/corrupt_sheet.xlsx')],
+        capture_output=True, text=True, env=env, timeout=120, check=False)
+    assert completed.returncode == 0, completed.stderr[-800:]
+    assert completed.stdout.strip() == 'invalid_fingerprint_workbook_decode'
