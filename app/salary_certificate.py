@@ -124,7 +124,7 @@ def certificate_source(db, employee_id):
         .order_by(EmployeeServicePeriod.start_date.desc()).limit(1)) or employee.hire_date
     salary = basic + allowances
     # Printed money: the certificate states whole pounds, and the words say the same figure that is printed
-    # (Mo, 5 Dec 2026: no piastres; applied here on 6 Dec, item 2 of his answers).
+    # (Mo, WhatsApp 6 Dec 2026 22:17–22:19: no piastres; applied here on 6 Dec, item 2 of his answers).
     from app.print_amounts import printed_pounds
     shown = printed_pounds(salary)
     ar, zh = currency_words(shown)

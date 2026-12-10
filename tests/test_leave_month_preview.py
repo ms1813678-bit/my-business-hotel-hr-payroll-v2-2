@@ -88,6 +88,10 @@ def test_the_screen_refuses_the_annual_figure_under_six_months():
         'leave_month_preview.html': source,
     }), autoescape=True)
     env.globals.update(page_intro=lambda key: '', field_hint=lambda key, name: '', annual_refusal='REFUSED')
+    # The template prints a stored date through the app's own iso_input filter (Main, 10 Dec 2026). A hand-built
+    # environment has to register it, or the page cannot render here while it renders fine in the app.
+    from app.main import _iso_input
+    env.filters['iso_input'] = _iso_input
 
     def row(under_six, annual_accrued='0', annual_balance='0'):
         return SimpleNamespace(code='E1', name='A', blocked=False, worked='31', weekly_accrued='4',

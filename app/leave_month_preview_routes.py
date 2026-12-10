@@ -22,7 +22,8 @@ from app.insurance_entry_service import load_entries
 from app.leave_preview_segments import DEVICE_HISTORY_UNAVAILABLE, effective_device_role, preview_month_segments
 from app.refusal_messages import DEVICE_SENTENCES
 from app.models import (AbsenceDayWeight, AdminAccount, Employee, EmployeeServicePeriod, LeaveHoliday,
-    LeaveMonthEarning, LeaveRegisterEntry, LeaveType)
+                        LeaveMonthEarning, LeaveRegisterEntry, LeaveType)
+from app.localized_names import employee_name
 
 
 def month_preview_router(templates):

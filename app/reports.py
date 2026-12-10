@@ -359,7 +359,7 @@ def build_hr_workbook(
     from app.allowance_catalog import total as allowance_total
 
     def money(value):
-        """A money cell holds the pounds it prints (Mo, 5 Dec 2026).
+        """A money cell holds the pounds it prints (Mo, WhatsApp 6 Dec 2026 22:17–22:19).
 
         The sheet wrote the exact piastre figures beside a net that was already whole, so a row's components did not add
         up to the net printed on the same row (reviewer, 9 Dec 2026, REP-1). Only the printed figure changes; the stored

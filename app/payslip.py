@@ -122,7 +122,7 @@ def _stored_net(item) -> Decimal:
 def printed_remaining(printed_net, paid_total):
     """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
 
-    Mo, 5 Dec 2026 (through Main): every printed total equals the sum of the printed lines, so the remaining figure
+    Mo, WhatsApp 6 Dec 2026 22:17–22:19: every printed total equals the sum of the printed lines, so the remaining figure
     is derived from the printed net rather than from the stored net_pay (Main, 6 Dec 2026: the same sheet showed
     Net 6,002 against Remaining 6,001). A blank sheet has no remaining line at all.
     """
@@ -560,7 +560,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     # Mo, 4 Dec 2026 (approved preview) and Muse's defect: the payslip prints what was paid and what is still due.
     paid_total, _stored_remaining, _payment_status = payment_totals
-    # Mo, 5 Dec 2026 (through Main): each printed total equals the sum of the printed lines. Paid prints in whole
+    # Mo, WhatsApp 6 Dec 2026 22:17–22:19: each printed total equals the sum of the printed lines. Paid prints in whole
     # pounds, and Remaining is the printed net minus that printed paid figure, never the stored net_pay, so the two
     # figures on the same page cannot disagree by a pound (Main, 6 Dec 2026: Net 6,002 against Remaining 6,001).
     # The stored net_pay itself is not changed.

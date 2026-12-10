@@ -17,6 +17,7 @@ from app.leave_late_year_preservation import describe_late_year_annual
 from app.leave_month_preview import preview_month_balances
 from app.leave_year_policy import YearPolicies
 from app.leave_read_model import register_evidence_summary
+from app.localized_names import employee_name
 from app.config import settings
 from app.leave_tier_preview import annual_tier_preview
 from app.insurance_entry_service import load_entries
