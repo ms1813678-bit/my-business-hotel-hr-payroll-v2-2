@@ -1011,17 +1011,30 @@ zero Arabic in both languages. The script `scripts/i18n_runtime_gate.py` is unch
 parameterless routes; the new file covers the gap where the suite runs, and a second run of the same pages as a script
 would add nothing.
 
-## Closed in code on c312aa6 (10 December 2026): the two unwired writers now say so in the tree
+## The two unwired writers and the one missing feature (state on c312aa6, 10 December 2026)
 
-- **`reopen_payroll_run` is settled as the explicit-comment route, not moved to the abandoned branch.** `app/payroll_workflow.py`
-  now carries a comment above the function: no way in from the app (Mo, 28 Nov 2026 17:32:23, «شيله»), the button and its
-  route were removed, a correction is a back-dated entry in the current month, and the function stays because the test
-  suite uses it to put a run into the reopened state. Nothing in `app/` calls it.
-- **`record_unpaid_accrual` is marked unwired on purpose, and the section it feeds only renders when a line exists.**
-  `app/unpaid_accruals.py` now says nothing calls the writer and no route, screen or button reaches it; payroll,
-  clearance and reports never write it. The month-review section therefore never appears while the writer is unwired,
-  which is the hiding the parent asked for on 9 Dec 2026, without a template change. It stays in the tree as information.
-- Still open: **`complete_incomplete_employee`** (C9e of 27 Nov 2026). `app/sync_incomplete.py` still holds the only
-  function that fills position, salary and daily hours and sets the record active, and no route reaches it in this head
-  either. This is the one of the three that is a missing feature, not a naming gap.
+- **`reopen_payroll_run`: the button is gone and nothing in the app calls the function. Whether a closed run should be
+  reopenable at all is still open.** What is recorded is the button, not the feature: Mo, 28 Nov 2026 17:32:23, «شيله»,
+  answering a question about the button (decisions notebook, the 2026-11-28 17:40 entry). That record carries the time
+  and the word and no message ID, and its scope is removing the button. Current behaviour: a closed or approved run stays
+  closed and a correction is a back-dated entry in the current month. `app/payroll_workflow.py` keeps the function
+  because the test suite uses it to put a run into the reopened state, and a comment above it now says exactly that.
+  That comment cites Mo and the 28 Nov quote with no message ID, so under the rule applied on 10 Dec 2026 it needs a
+  source or neutral wording; that is the builder's edit in the code, not the guide's. **The open question is whether a
+  closed run should be reopenable (question 2 of the 10 Dec morning report), and until it is answered the guide states
+  the lock as the current behaviour and nothing more.**
+- **`record_unpaid_accrual`: nothing calls the writer, and the section it feeds only renders when a line exists.**
+  `app/unpaid_accruals.py` now says it is unwired on purpose, with no route, screen or button, and that payroll,
+  clearance and reports never write it; the month-review section therefore never appears while the writer is unwired.
+  Hiding the section while it is empty is the parent's instruction of 9 Dec 2026 to this task, not an owner decision, and
+  with no writer it is already the behaviour. Whether a recording form is built (a mockup to the owner first) is open.
+- **`complete_incomplete_employee` is the one of the three that is a missing feature, not a naming gap.** Present in
+  `app/sync_incomplete.py`: the `SyncIncompleteEmployee` row written by a device create, the validation (position, a
+  salary above zero, daily hours between 0 and 24, the administrator's name), the completion itself (position, salary and
+  hours written, status set to active, the service period created from the hire date), the audit row, the journal entry
+  that carries it to the other devices, and two read helpers (`open_incomplete_count`, `open_incomplete_employees`).
+  Missing: a route and a screen to fill those three fields, a link from the employee list's «غير مكتمل» rows, the
+  administrator notice C9e asks for (the count helper exists and nothing calls it), the screen's strings in three
+  languages with their gate entries, and tests for the route. The module's own docstring says a screen needs a mockup to
+  the owner first, so the owner's approval gates the build.
 - Not run here: pytest, the app, CI.
