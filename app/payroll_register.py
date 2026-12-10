@@ -109,9 +109,9 @@ def _dec(value) -> Decimal:
 def _net_column(item) -> Decimal:
     """The net the row prints: the stored net_pay, the same figure the payslip prints and the payment is checked against.
 
-    Mo via Main, 8 Dec 2026 — no message id: the net column prints the stored net. It used to print the net before the amount carried to the
-    next month, so a carried row printed a figure that was neither stored nor paid. The carry keeps its own column
-    beside it, and what the month could not deduct is never inside the net.
+    It used to print the net before the amount carried to the next month, so a carried row printed a figure that was
+    neither stored nor paid (final-review choices:41 — the net prints the amount actually paid, 7 Dec 2026 11:30).
+    The carry keeps its own column beside it, and what the month could not deduct is never inside the net.
     """
     return _dec(item.net_pay)
 
@@ -148,7 +148,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
     Each printed money line can be off by half a pound, so a difference up to half the number of lines is whole-pound
     rounding. Anything larger is a disagreement between the stored net and the row's own lines, and the payslip already
     refuses to absorb it (app/payslip.py, Main 12:19); the register must not print it under the name "فرق التقريب"
-    either, because a deduction that never reached the net would read as rounding (Mo via Main, 8 Dec 2026 — no message id).
+    either, because a deduction that never reached the net would read as rounding (final-review choices:41 — the net prints the amount actually paid (7 Dec 2026 11:30)).
     """
     limit = Decimal(len(earn_cols) + len(ded_cols)) / 2
     return [(item.employee_name_snapshot or item.employee_code_snapshot) for item in items
@@ -158,7 +158,7 @@ def _gap_is_rounding_only(items, earn_cols, ded_cols) -> list:
 def _rounding_gap(item, earn_cols, ded_cols) -> Decimal:
     """The pounds whole-pound printing moves, so every row reads across: earnings - deductions + carried + gap = net.
 
-    Mo via Main, 8 Dec 2026 — no message id (from reviewer3): a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
+    payroll rules:59 — totals equal the sum of the printed figures (5 Dec 2026 09:43; found by reviewer3): a row of 6,000.40 basic plus 100.30 attendance prints 6,000 and 100, so its
     earnings total prints 6,100, while the stored net it must show is 6,101. Without this column the net column stood
     a pound above the sum of its own row and the sheet could not be read across. The gap carries the rounding of every
     line plus the distance between the exact net and the stored net, and it prints only when a row needs it.
@@ -320,7 +320,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     period = f"{run.period_start.strftime('%d/%m/%Y')} - {run.period_end.strftime('%d/%m/%Y')}"
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Mo via Main, 7 Dec 2026 — no message id).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])
@@ -500,7 +500,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if has_carry:
             row += [num(item.carried_out_amount)]
         # The net is the sheet's most important figure: a zero net means the employee has nothing due, which is a
-        # figure, not a blank. Only the rounding gap keeps the dash (Mo via Main, 8 Dec 2026 — no message id).
+        # figure, not a blank. Only the rounding gap keeps the dash (8 Dec 2026 decisions item 12 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — printed = stored = paid).
         row += [num(_net_column(item), False)]
         if has_leave_cash:
             row += [num(c[2](item)) for c in OUTSIDE_COLUMNS]
@@ -645,7 +645,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.title = T("title")
     sheet.sheet_view.rightToLeft = language == "ar"
     value_align = "right" if language == "ar" else "left"
-    money = "#,##0"  # whole pounds, as the PDF prints them (Mo via Main, 7 Dec 2026 — no message id) 
+    money = "#,##0"  # whole pounds, as the PDF prints them (final-review choices:41 — the register prints whole pounds (7 Dec 2026 11:30)) 
     bold = Font(bold=True)
     head_fill = PatternFill("solid", fgColor="24415E")
     head_font = Font(bold=True, color="FFFFFF")
@@ -663,7 +663,7 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
-    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (Mo via Main, 7 Dec 2026 — no message id).
+    # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
     totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
     totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
     totals_net = printed_total([_net_column(i) for i in items])

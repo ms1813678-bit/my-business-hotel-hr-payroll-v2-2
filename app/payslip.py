@@ -91,7 +91,8 @@ def deduction_day_detail(item) -> list:
 
     The rate here is the monthly basic in force on that day, not a day's price: the divisor that turns it into the
     deduction is printed with every line, so a reader can redo the arithmetic on the sheet and reach the figure
-    beside it (Mo via Main, 10 Dec 2026 — no message id: the note printed "8,000 × 1" next to a deduction of 857, which reads as 24,000).
+    beside it (Mo via Main, 10 Dec 2026 — no message id: the note printed "8,000 × 1" next to a deduction of 857,
+    which reads as 24,000).
     """
     from app.payroll_workflow import _stored_day_rates
 
@@ -194,8 +195,9 @@ def printed_remaining(printed_net, paid_total):
     """Remaining as the payslip prints it: the printed net minus the printed paid figure, never below zero.
 
     Mo, WhatsApp 6 Dec 2026 22:17–22:19: every printed total equals the sum of the printed lines, so the remaining figure
-    is derived from the printed net rather than from the stored net_pay (Mo via Main, 6 Dec 2026 — no message id: the same sheet showed
-    Net 6,002 against Remaining 6,001). A blank sheet has no remaining line at all.
+    is derived from the printed net rather than from the stored net_pay (the same sheet showed Net 6,002 against
+    Remaining 6,001; final-review choices:41 — the net prints the amount actually paid, 7 Dec 2026 11:30). A blank
+    sheet has no remaining line at all.
     """
     if printed_net is None:
         return None
@@ -546,7 +548,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if bilingual and _L(text, "zh") != text:
             return [para, Paragraph(zh_cell(_L(text, "zh")), zh_cell_style)]
         return para
-    # The per-day basis behind the absence and lateness lines (Mo via Main, 10 Dec 2026 — no message id): the days the figure was priced
+    # The per-day basis behind the absence and lateness lines (leave-attendance rules:93 — daily rate = salary ÷ the month's actual days, 2 Dec 2026 00:09): the days the figure was priced
     # from, each with the rate in force on it and its weight. A month whose salary changed inside it prints the basis
     # it was charged on, instead of a single rate that never applied to the whole month. It prints as a compact note
     # under the two panels, one line per deduction, so the sheet stays the one page it has always been.
@@ -565,7 +567,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         # Every line carries its own divisor and the group's own result, so the note can be checked by hand: absence is
         # the rate in force on the day divided by the month's real days, lateness is that rate times the minutes over
         # (daily hours × 30 × 60). Both are the formulas the engine priced the month with, so the figure the reader
-        # reaches is the figure printed beside the line (Mo via Main, 10 Dec 2026 — no message id).
+        # reaches is the figure printed beside the line (leave-attendance rules:93 — daily rate = salary ÷ the month's actual days, 2 Dec 2026 00:09).
         from app.payroll_math import absence_deduction_for_days, lateness_deduction_for_days
 
         for line_label_text, rows in grouped.items():
@@ -606,7 +608,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
     # (it raised TypeError and the blank payslip could not print at all).
     # The net printed is the stored net_pay - the amount that was actually paid - not a figure recomputed from the
-    # printed lines (Mo via Main, 7 Dec 2026 — no message id: 6,002 on the payslip against 6,000.90 on the register and 6,001 on the card).
+    # printed lines (payroll rules:59 — totals equal the sum of the printed figures, 5 Dec 2026 09:43; final-review
+    # choices:39): 6,002 on the payslip against 6,000.90 on the register and 6,001 on the card.
     printed_net = None if blank else max(_stored_net(item), Decimal("0"))
     net_table = LongTable(
         [_row(Paragraph(_fmt(printed_net), net_value_style), net_label_cell)],
@@ -666,7 +669,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     paid_total, _stored_remaining, _payment_status = payment_totals
     # Mo, WhatsApp 6 Dec 2026 22:17–22:19: each printed total equals the sum of the printed lines. Paid prints in whole
     # pounds, and Remaining is the printed net minus that printed paid figure, never the stored net_pay, so the two
-    # figures on the same page cannot disagree by a pound (Mo via Main, 6 Dec 2026 — no message id: Net 6,002 against Remaining 6,001).
+    # figures on the same page cannot disagree by a pound (final-review choices:39 — no piastres on any printed table,
+    # one figure under one name, 6 Dec 2026 22:17–22:19): Net 6,002 against Remaining 6,001.
     # The stored net_pay itself is not changed.
     paid_printed = printed_pounds(paid_total)
     remaining_printed = printed_remaining(printed_net, paid_total)
@@ -884,7 +888,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
         sheet.append([L("بدل رصيد الإجازات"), float(printed_pounds(item.leave_cash_amount))])
         sheet.cell(row=sheet.max_row, column=2).number_format = money
     paid_total, _stored_remaining, _payment_status = payment_totals
-    # Same method as the PDF (Mo via Main, 7 Dec 2026 — no message id): Remaining is the printed net minus the printed paid figure, never
+    # Same method as the PDF (final-review choices:41 — the net prints the amount actually paid (7 Dec 2026 11:30)): Remaining is the printed net minus the printed paid figure, never
     # the stored remainder, so the two versions of one payslip cannot print two different remainders.
     paid_printed = printed_pounds(paid_total)
     remaining_printed = printed_remaining(net, paid_total)

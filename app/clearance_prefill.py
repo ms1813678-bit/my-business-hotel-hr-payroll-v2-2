@@ -86,7 +86,8 @@ def last_service_end(db, employee_id):
 def advance_installments(db, employee_id):
     """(payroll_month, amount) of paid advances' installments that no run has applied and that are still due.
 
-    Only a scheduled installment is due (Mo via Main, 9 Dec 2026 — no message id, the same rule the payroll queries follow): a reversed one
+    Only a scheduled installment is due (Mo via Main, 9 Dec 2026 — no message id, the same rule the payroll queries
+    follow): a reversed one
     means the money was given back or the installment was cancelled, and a reopened run releases its installments
     back to scheduled, so nothing genuinely owed is lost by this filter.
     """
@@ -173,7 +174,7 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
         pay, absence, lateness = salary.amount, month.absence_deduction, month.lateness_deduction
         reason = 'computed_net_of_absence_and_lateness'
     # Payroll pays whole pounds and stores its net that way, so the sheet states the same figure instead of a
-    # piastre amount payroll never pays (Mo via Main, 10 Dec 2026 — no message id: the two readers must agree).
+    # piastre amount payroll never pays (final-review choices:39 — no piastres on any printed table (6 Dec 2026 22:17–22:19)).
     amount = printed_pounds(pay - absence - lateness)
     if amount < 0:
         return None
@@ -221,7 +222,7 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     if salary is None:
         return _incomplete('deductions_exceed_salary', employee_id, end, basic_salary=basic, days_in_month=dim,
                            days_worked=worked)
-    # Every amount payable is stored in whole pounds (Mo via Main, 8 Dec 2026 — no message id, item 6): the rule the printed pages already
+    # Every amount payable is stored in whole pounds (final-review choices:41 — the clearance form rounds to whole pounds (7 Dec 2026 11:30), item 6): the rule the printed pages already
     # follow, applied where the amount is kept. The settlement and payroll reach that whole pound by different routes,
     # so they are not the same figure:
     #   - here every line is taken to whole pounds first (the salary line, the leave line, the advance), then added up,
