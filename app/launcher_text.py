@@ -16,9 +16,9 @@ DEFAULT = "ar"
 
 TEXT = {
     "port_busy": {
-        "ar": "المنفذ 8000 مشغول ببرنامج آخر. لم يبدأ التشغيل. اتصل بمدير النظام.",
-        "en": "Port 8000 is used by another program. The program did not start. Contact the system administrator.",
-        "zh": "8000 端口被其他程序占用，程序未启动。请联系系统管理员。",
+        "ar": "المنفذ 8000 مشغول ببرنامج آخر. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.",
+        "en": "Port 8000 is used by another program. The program did not start. Contact the operations administrator.",
+        "zh": "8000 端口被其他程序占用，程序未启动。请联系运行管理员。",
     },
     "no_app_window": {
         "ar": "تعذّر فتح نافذة البرنامج، فسيُفتح في المتصفح العادي. إغلاق الصفحة لا يوقف البرنامج، استخدم أيقونة إيقاف البرنامج.",
@@ -26,30 +26,30 @@ TEXT = {
         "zh": "无法打开程序窗口，将改用普通浏览器打开。关闭网页不会停止程序，请使用停止图标。",
     },
     "start_failed": {
-        "ar": "تعذّر تشغيل البرنامج. اتصل بمدير النظام.",
-        "en": "The program could not start. Contact the system administrator.",
-        "zh": "程序无法启动。请联系系统管理员。",
+        "ar": "تعذّر تشغيل البرنامج. اتصل بمسؤول التشغيل.",
+        "en": "The program could not start. Contact the operations administrator.",
+        "zh": "程序无法启动。请联系运行管理员。",
     },
     "not_ready": {
-        "ar": "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمدير النظام.",
-        "en": "The program is not ready yet. Make sure the database is running, then open the program again, or contact the system administrator.",
+        "ar": "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمسؤول التشغيل.",
+        "en": "The program is not ready yet. Make sure the database is running, then open the program again, or contact the operations administrator.",
         "zh": "程序尚未就绪。请确认数据库正在运行，然后重新打开程序，或联系系统管理员。",
     },
     "install_root_invalid": {
-        "en": "The program folder could not be recognised. The program did not start. Contact the system administrator.",
-        "zh": "无法识别程序文件夹，程序未启动。请联系系统管理员。",
+        "en": "The program folder could not be recognised. The program did not start. Contact the operations administrator.",
+        "zh": "无法识别程序文件夹，程序未启动。请联系运行管理员。",
     },
     "wrong_working_folder": {
         "en": "The program was opened from the wrong folder. It did not start, so it does not read unintended settings or a wrong database. Open it from the program icon or from the program folder itself.",
         "zh": "程序是从错误的文件夹打开的，未启动，以免读取错误的设置或数据库。请从程序图标或程序所在文件夹打开。",
     },
     "env_missing": {
-        "en": "The settings file is missing from the program folder. The program did not start. Contact the system administrator.",
-        "zh": "程序文件夹中缺少设置文件，程序未启动。请联系系统管理员。",
+        "en": "The settings file is missing from the program folder. The program did not start. Contact the operations administrator.",
+        "zh": "程序文件夹中缺少设置文件，程序未启动。请联系运行管理员。",
     },
     "env_not_a_file": {
-        "en": "The place of the settings file in the program folder is not a file. The program did not start. Contact the system administrator.",
-        "zh": "程序文件夹中设置文件的位置不是文件，程序未启动。请联系系统管理员。",
+        "en": "The place of the settings file in the program folder is not a file. The program did not start. Contact the operations administrator.",
+        "zh": "程序文件夹中设置文件的位置不是文件，程序未启动。请联系运行管理员。",
     },
 }
 

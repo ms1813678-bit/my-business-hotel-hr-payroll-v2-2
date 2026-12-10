@@ -7812,7 +7812,7 @@ for _ar,_en,_zh in [
     ZH[_ar]=_zh
 
 for _ar,_en,_zh in [
-('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.','Something unexpected went wrong. Try again, and if it keeps happening tell the system administrator.','发生了意外错误。请重试；如果反复出现，请联系系统管理员。'),
+('حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مسؤول التشغيل.','Something unexpected went wrong. Try again, and if it keeps happening tell the operations administrator.','发生了意外错误。请重试；如果反复出现，请联系运行管理员。'),
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
@@ -8034,7 +8034,7 @@ for _ar, _en, _zh in [
     ('المصدر المعتمد مش مطابق لبصمته. أعد المراجعة.', 'The approved source does not match its fingerprint. Review it again.', '批准的来源与其指纹不一致。请重新审核。'),
     ('المصدر المعتمد مش من الحالة الحالية للنظام. أعد المراجعة بعد آخر استعادة.', "The approved source is not from the system's current state. Review again after the last restore.", '批准的来源并非系统当前状态。请在最近一次恢复后重新审核。'),
     ('المعاينة اللي بتوافق عليها مش النسخة الحالية. افتح المعاينة من جديد وراجعها.', 'The preview you are approving is not the current version. Open the preview again and review it.', '您要批准的预览不是当前版本。请重新打开预览并核对。'),
-    ('المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.', 'The preview could not be built because of a problem in the saved data. Reload the page, and if it happens again check with the system administrator.', '由于已保存数据出现问题，预览未能生成。请重新加载页面，如再次出现请联系系统管理员。'),
+    ('المعاينة مش اتعملت بسبب مشكلة في البيانات المحفوظة. أعد تحميل الصفحة، ولو تكرر راجع الأدمن.', 'The preview could not be built because of a problem in the saved data. Reload the page, and if it happens again check with the system administrator.', '由于已保存数据出现问题，预览未能生成。请重新加载页面，如再次出现请联系运行管理员。'),
     ('المقارنة أكبر من الحد المسموح للمراجعة المحفوظة. راجع شهر أقصر أو قسم الملف.', 'The comparison is larger than the limit for a saved review. Use a shorter month or split the file by department.', '比对范围超过已保存审核的上限。请选择更短的月份或按部门拆分文件。'),
     ('الملف اللي رفعته مش نسخة أصلية من الملف اللي نزّلته. نزّل الملف من الشاشة تاني وارفعه زي ما هو.', 'The file you uploaded is not the original copy of the file you downloaded. Download it from the screen again and upload it unchanged.', '您上传的文件不是所下载文件的原始副本。请从页面重新下载，并按原样上传。'),
     ('الملف مش مقروء كملف Excel سليم. تأكد إنه نفس الملف اللي نزّلته من غير تعديل.', 'The file cannot be read as a valid Excel file. Make sure it is the same file you downloaded, unchanged.', '该文件无法作为有效的 Excel 文件读取。请确认它与您下载的文件完全相同，未作修改。'),
@@ -8122,10 +8122,10 @@ for _ar, _en, _zh in [
     ('البنك (عربي)', 'Bank (Arabic)', '银行（阿拉伯语）'),
     ('البنك (صيني)', 'Bank (Chinese)', '银行（中文）'),
     ('نوع رقم الهوية', 'ID type', '证件类型'),
-    ('تعذّر التعرف على مجلد البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The program folder could not be identified. Startup was stopped. Contact the system administrator.', '无法识别程序文件夹。已停止启动。请联系系统管理员。'),
+    ('تعذّر التعرف على مجلد البرنامج. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The program folder could not be identified. Startup was stopped. Contact the operations administrator.', '无法识别程序文件夹。已停止启动。请联系运行管理员。'),
     ('البرنامج اتفتح من فولدر غلط. لم يبدأ التشغيل حتى لا يقرأ إعدادات أو قاعدة بيانات غير مقصودة. افتحه من أيقونة البرنامج أو من فولدر البرنامج نفسه.', 'The program was started from the wrong folder. Startup was stopped so it cannot read settings or a database it was not meant to. Open it from the program icon or from the program folder itself.', '程序从错误的文件夹启动。已停止启动，以免读取非预期的设置或数据库。请从程序图标或程序文件夹启动。'),
-    ('ملف الإعدادات غير موجود في فولدر البرنامج. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings file is missing from the program folder. Startup was stopped. Contact the system administrator.', '程序文件夹中缺少设置文件。已停止启动。请联系系统管理员。'),
-    ('مكان ملف الإعدادات في فولدر البرنامج ليس ملفًا. لم يبدأ التشغيل. اتصل بمدير النظام.', 'The settings location in the program folder is not a file. Startup was stopped. Contact the system administrator.', '程序文件夹中的设置位置不是文件。已停止启动。请联系系统管理员。'),
+    ('ملف الإعدادات غير موجود في فولدر البرنامج. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The settings file is missing from the program folder. Startup was stopped. Contact the operations administrator.', '程序文件夹中缺少设置文件。已停止启动。请联系运行管理员。'),
+    ('مكان ملف الإعدادات في فولدر البرنامج ليس ملفًا. لم يبدأ التشغيل. اتصل بمسؤول التشغيل.', 'The settings location in the program folder is not a file. Startup was stopped. Contact the operations administrator.', '程序文件夹中的设置位置不是文件。已停止启动。请联系运行管理员。'),
     ('المنحة دي مالها تاريخ نهاية مسجّل، فمش ممكن نحسب انتهاءها. سجّل تاريخ النهاية الأول وارجع للاستبعاد.', 'This grant has no recorded end date, so its expiry cannot be calculated. Record the end date first, then come back to the exclusion.', '该额度没有记录结束日期，无法计算到期。请先记录结束日期，再返回排除。'),
     ('فيه استعمال في سجل الحضور لسه مش متخصّص لمنحة. خصّصه من شاشة التخصيص الأول، وبعدين ارجع للاستبعاد.', 'Some attendance usage is not yet allocated to a grant. Allocate it from the allocation screen first, then come back to the exclusion.', '出勤记录中仍有使用未分配到额度。请先在分配页面完成分配，再返回排除。'),
     ('شهور الخدمة والاستعمال لحد تاريخ انتهاء المنحة مش كاملة. كمّلها الأول وبعدين ارجع للاستبعاد.', "The service and usage months up to the grant's end date are not complete. Complete them first, then come back to the exclusion.", '截至额度结束日期的服务与使用月份尚不完整。请先补全，再返回排除。'),

@@ -341,7 +341,7 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
 #Formal Arabic, because the interface does not use the spoken form (Mo's rule).
 GENERIC_CODE = '1'
 # Technical failure message: the reader is told to call the technician who installed the system, not the HR manager role.
-GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مدير النظام.'
+GENERIC_SENTENCE = 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مسؤول التشغيل.'
 
 
 def sentence_for_code(code: str | None, table: dict | None = None) -> str:

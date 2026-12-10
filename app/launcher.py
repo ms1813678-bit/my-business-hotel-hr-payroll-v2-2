@@ -25,11 +25,11 @@ PORT = 8000
 URL = f"http://{HOST}:{PORT}"
 TITLE = "M.Y. Business Hotel HR"
 
-MSG_PORT_BUSY = "المنفذ 8000 مشغول ببرنامج آخر. لم يبدأ التشغيل. اتصل بمدير النظام."
+MSG_PORT_BUSY = "المنفذ 8000 مشغول ببرنامج آخر. لم يبدأ التشغيل. اتصل بمسؤول التشغيل."
 MSG_NO_APP_WINDOW = ("تعذّر فتح نافذة البرنامج، فسيُفتح في المتصفح العادي. "
                      "إغلاق الصفحة لا يوقف البرنامج، استخدم أيقونة إيقاف البرنامج.")
-MSG_START_FAILED = "تعذّر تشغيل البرنامج. اتصل بمدير النظام."
-MSG_NOT_READY = "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمدير النظام."
+MSG_START_FAILED = "تعذّر تشغيل البرنامج. اتصل بمسؤول التشغيل."
+MSG_NOT_READY = "البرنامج لم يجهز بعد. تأكد أن قاعدة البيانات تعمل ثم افتح البرنامج مرة أخرى، أو اتصل بمسؤول التشغيل."
 LOG_NAME = os.path.join("var", "launcher.log")
 # The running program writes its own process id here so scripts\windows\stop.ps1 can find exactly this program
 # (a command-line search cannot: a program started with "-m app.launcher" from this folder has no folder in its command line).
