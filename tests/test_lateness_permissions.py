@@ -154,14 +154,19 @@ def test_waive_month_zeroes_the_deduction(db):
 
 
 def test_waived_days_no_longer_count_toward_the_nine_or_the_warnings():
-    """Mo, 4 Dec 2026: a waived day is forgiven completely, so one waiver drops the counter to 8 and no cancel."""
+    """Mo, 4 Dec 2026: a waived day is forgiven completely, so one waiver drops the counter to 8 and no cancel.
+
+    Built on the tolerated band since 10 Dec 2026, when the owner decided a 9+ minute late does not move the counter:
+    the band is the only uncovered late that counts.
+    """
     days = [date(2026, 11, d) for d in range(1, 10)]
-    events = [LatenessEvent(d, LATE, 10, None, waived=(i == 0)) for i, d in enumerate(days)]
+    events = [LatenessEvent(d, LATE, 4, None, waived=(i == 0)) for i, d in enumerate(days)]
     res = evaluate_month(events, Decimal("6000"), Decimal("8"))
-    assert res.counted_events == 8 and res.cancelled is False and res.warning_events == 8
-    plain = evaluate_month([LatenessEvent(d, LATE, 10) for d in days], Decimal("6000"), Decimal("8"))
+    # the warning counts the charged events only: the six tolerated lates stay out of it
+    assert res.counted_events == 8 and res.cancelled is False and res.warning_events == 2
+    plain = evaluate_month([LatenessEvent(d, LATE, 4) for d in days], Decimal("6000"), Decimal("8"))
     assert plain.counted_events == 9 and plain.cancelled
-    assert res.deducted_minutes == 8 * 10        # the waived day costs nothing and the cancel never fires
+    assert res.deducted_minutes == 2 * 4         # six tolerated cost nothing; the 7th and 8th are charged at once
     allw = evaluate_month([LatenessEvent(d, LATE, 4, None, waived=True) for d in days], Decimal("6000"), Decimal("8"))
     assert allw.deducted_minutes == 0 and allw.counted_events == 0 and allw.warning_events == 0
 
