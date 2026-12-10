@@ -592,7 +592,7 @@ def test_payroll_run_calculates_and_closes_once_then_tracks_partial_payment(payr
 
     with client.test_session_factory() as db:
         installment = db.scalar(select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == advances[0].id))
-        # Main, 9 Dec 2026: a reopen releases the installment back to the schedule, so the close can collect it.
+        # 9 Dec 2026: a reopen releases the installment back to the schedule, so the close can collect it.
         assert installment.status == "scheduled"
         assert installment.applied_payroll_run_id is None
         assert db.get(AdvanceRequest, advances[0].id).status == "paid"
@@ -730,3 +730,57 @@ def test_the_month_screen_warns_about_open_review_items_before_any_attempt(payro
     done = client.post("/payroll", data={"csrf_token": csrf(acknowledgement), "year": "2026", "month": "10",
                                          "threeway_ack": "1"}, follow_redirects=False)
     assert done.status_code == 303 and done.headers["location"].startswith("/payroll/runs/")
+
+
+def test_the_month_warning_reads_the_cairo_calendar_not_the_host_clock(payroll_client, monkeypatch):
+    """Half past midnight in Cairo is still the previous evening in UTC, and the two disagree about which month it is.
+
+    The window the warning scans is the last thirteen months counted from the Cairo first of the month. Frozen at
+    00:30 Cairo on 1 January (23:30 UTC on 31 December), a host clock puts December 2025 inside that window and the
+    Cairo clock leaves it out, so a review item from that month says which clock the screen read.
+    """
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
+
+    import app.main as main_module
+    import app.open_month as open_month
+    from app.threeway_review_store import NOTE_SOURCE, _list_day
+
+    frozen = datetime(2026, 12, 31, 23, 30, tzinfo=timezone.utc)   # 2027-01-01 01:30 Africa/Cairo
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen.astimezone(tz) if tz is not None else frozen.replace(tzinfo=None)
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return frozen.date()          # the host clock, which is still 31 December
+
+    monkeypatch.setattr(open_month, "datetime", FrozenDatetime)
+    monkeypatch.setattr(main_module, "date", FrozenDate)
+
+    def seed(start, end, work_date):
+        payload = {
+            "source": NOTE_SOURCE, "run_id": 1,
+            "period_start": start, "period_end": end,
+            "employee_id": payroll_client.test_employee_id, "work_date": work_date,
+            "sources_present": ["fingerprint", "schedule", "department"],
+            "issues": [{"code": "schedule_off_or_leave_but_punched", "sources": ["schedule", "fingerprint"],
+                        "difference": {"schedule": "OFF", "fingerprint": "09:00-17:00"}}],
+            "verdict_hash": "0" * 64,
+        }
+        with payroll_client.test_session_factory.begin() as db:
+            _list_day(db, record=None, payload=payload, actor="payroll-admin")
+
+    seed("2025-12-01", "2025-12-31", "2025-12-07")          # thirteen months back on the host clock, outside Cairo's
+    login(payroll_client)
+    page = payroll_client.get("/payroll")
+    assert "توجد بنود مراجعة مصادر مفتوحة" not in page.text, "the window counted from the host clock, not Cairo"
+
+    seed("2027-01-01", "2027-01-31", "2027-01-07")          # the Cairo month itself
+    page = payroll_client.get("/payroll")
+    assert "توجد بنود مراجعة مصادر مفتوحة" in page.text
+    assert "1/2027" in page.text
+    assert "12/2025" not in page.text
