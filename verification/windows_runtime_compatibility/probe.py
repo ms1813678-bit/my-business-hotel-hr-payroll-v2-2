@@ -12,6 +12,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--root', required=True)
     p.add_argument('--source', required=True)
+    p.add_argument('--corrupt-source', default=None)
     args = p.parse_args()
     root = Path(args.root).resolve()
     sys.path.insert(0, str(root))
@@ -34,6 +35,18 @@ def main():
                       separators=(',', ':')).encode()
     first, last, events, issues = _decode_worker(wire, {'SYN': 1})
     assert len(events) == 4 and first == date(2026, 11, 1) and last == date(2026, 11, 2)
+    # The corrupt case. A valid zip whose sheet XML is cut in half: openpyxl parses it with lxml when lxml is
+    # installed, which `.[dev]` always is on the hotel's Windows machine, so this is the shape that decides which
+    # sentence a hotel PC prints. It must be the decode refusal, not a parse error escaping the decoder boundary
+    # (the difference the 11 Dec 2026 fix closed). Run without lxml is a separate matrix case and is NOT covered here.
+    corrupt_refusal = None
+    if args.corrupt_source:
+        corrupt = Path(args.corrupt_source).read_bytes()
+        try:
+            parse_fingerprint_evidence(corrupt, filename=Path(args.corrupt_source).name, verified_aliases={'SYN': 1})
+        except ValueError as exc:
+            corrupt_refusal = str(exc)
+        assert corrupt_refusal == 'invalid_fingerprint_workbook_decode', corrupt_refusal
     modules = {name: getattr(module, '__file__', '<built-in>') for name, module in sorted(sys.modules.items())
                if module is not None}
     import importlib.metadata
@@ -51,6 +64,7 @@ def main():
                          python=sys.version, executable=sys.executable, source_sha256=hashlib.sha256(payload).hexdigest(),
                          source_suffix=source.suffix, source_hashes=sources, occurrences=len(events),
                          output_bytes=len(wire), duplicate_preserved=True, versions=versions,
+                         corrupt_refusal=corrupt_refusal,
                          sensitive_imports={name: name in modules for name in ('socket', '_socket', '_ssl', 'ssl', '_ctypes',
                                           'ctypes', '_overlapped', 'asyncio', 'http.client', 'urllib.request')},
                          modules=modules), sort_keys=True, indent=2))

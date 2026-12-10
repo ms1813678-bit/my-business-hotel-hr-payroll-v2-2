@@ -3,7 +3,8 @@
   "app/fingerprint_bounded_parse.py": "3b8d690e74f4d949b448a161dabfd21c93467b11e95253e1ae21249026640a49",
   "app/fingerprint_evidence.py": "18b6facef376f3a6d22b0a8e59893063521d434d760a0f4af6a0a3abf941af48",
   "app/fingerprint_parse_worker.py": "478db3fa09804237c8482c2a4821412e4ac0c20a6a444f98f981a23472f63992",
+  "verification/windows_runtime_compatibility/fixtures/corrupt_sheet.xlsx": "84c6850102eb3289fd3e00247b5213559714d203e7be7df74f8ff112f3ccd1cf",
   "verification/windows_runtime_compatibility/fixtures/synthetic.xls": "f0302c74d467bfc9ad8691ea3f90b2c41d756d15ba99c978da6306a17b9876de",
   "verification/windows_runtime_compatibility/fixtures/synthetic.xlsx": "0bf4aece77af2bd87382b52e30bcc829bbd09935b09775904e865f50fbf1dfa7",
-  "verification/windows_runtime_compatibility/probe.py": "1b1b16ae9d95428929a655b37d7cb039f8ed2d4e63e3fe501686d879a5c97ba5"
+  "verification/windows_runtime_compatibility/probe.py": "07f8c20dd9b19e5a3a6e773d7802eb2ebb09b4408cdec8cee30c5feb7253019c"
 }
