@@ -754,7 +754,13 @@ def _arabic_reshaper():
     global _ARABIC_RESHAPER
     if _ARABIC_RESHAPER is None:
         import arabic_reshaper
-        _ARABIC_RESHAPER = arabic_reshaper.ArabicReshaper(configuration={"support_ligatures": False})
+        # Ligatures stay on, the package default the module-level `reshape` call used before this cache existed.
+        # `support_ligatures: False` arrived inside the 22 Nov 2026 reports-redesign commit (32622fd7), whose message
+        # is about the report screens and says nothing about shaping, and nothing in the repository records a reason
+        # for it. With ligatures off the shaper emits the two contextual forms instead of the lam+alef ligature and
+        # ReportLab draws them apart, so every Arabic PDF printed «ل ا غير» (Mo, 11 Dec 2026). This is the only
+        # shaper for the PDF paths: `_pdf_cell` here and `_visual` in app/form_layout.py both use it.
+        _ARABIC_RESHAPER = arabic_reshaper.ArabicReshaper(configuration={"support_ligatures": True})
     return _ARABIC_RESHAPER
 
 

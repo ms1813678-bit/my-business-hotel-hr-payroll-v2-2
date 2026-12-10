@@ -21,7 +21,7 @@ def test_reshaper_constructed_once_and_output_identical(monkeypatch):
     reports._arabic_reshaper_cache_clear()
     out = [[reports._pdf_cell(s) for s in SAMPLES] for _ in range(50)]
     assert len(built) == 1
-    fresh = real(configuration={"support_ligatures": False})
+    fresh = real(configuration={"support_ligatures": True})
     expected = [escape(get_display(fresh.reshape(s))) for s in SAMPLES]
     assert all(row == expected for row in out)
     assert expected[0] != SAMPLES[0]  # shaping really happened

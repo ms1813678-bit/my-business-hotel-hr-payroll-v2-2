@@ -623,6 +623,7 @@
     "tests/test_payslip_totals_decimal.py": 1,
     "tests/test_payslip_xlsx_refusals.py": 3,
     "tests/test_pdf_cell_reshaper_cache.py": 1,
+    "tests/test_pdf_lam_alef_ligature.py": 3,
     "tests/test_pdf_footer_font.py": 3,
     "tests/test_peer_manual_1003.py": 8,
     "tests/test_pending_manual_label.py": 3,
