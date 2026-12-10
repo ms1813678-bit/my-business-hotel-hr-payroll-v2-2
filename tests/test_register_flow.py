@@ -275,5 +275,5 @@ def test_employee_card_shows_the_last_approved_salary_and_names_a_draft(client):
                            daily_hours=emp.daily_hours, net_pay=_D("9999")))
         db.commit()
     page = client.get("/employees").text
-    assert "9999.00" not in page
+    assert "9,999.00" not in page          # the formatted figure: a bare "9999.00" check passed on any page
     assert "مسودة (غير معتمد)" in page

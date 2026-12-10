@@ -310,13 +310,13 @@
     {% for row in simulation.rows %}
     <tr>
       <td>{{ row.employee_code }} — {{ row.employee_name }}</td>
-      <td>{{ row.stored_value }}</td>
-      <td>{{ row.hypothetical_value }}</td>
+      <td>{{ row.stored_value|fmt_money if row.value_is_money else row.stored_value }}</td>
+      <td>{{ row.hypothetical_value|fmt_money if row.value_is_money else row.hypothetical_value }}</td>
       <td>{{ row.net_before|fmt_money }}</td>
       {% if row.feasible %}
       <td>{{ row.net_after|fmt_money }}</td>
       <td>{{ row.net_delta|fmt_money }}</td>
-      <td>{{ row.carried_out_after }}</td>
+      <td>{{ row.carried_out_after|fmt_money }}</td>
       {% else %}
       {% if row.infeasible_reason == "absence_bounds" %}
       <td colspan="3">غير ممكن: القيمة خارج نطاق أيام الشهر</td>
