@@ -165,7 +165,7 @@ simulation columns, `forms_clearance.html:17`, `leave_annual_settlement.html:6`,
 spelling) and 5 (the `app/digits.py` docstring now names the two exempt forms). Item 3 measured: the four pages the
 purity test covers carry no Arabic in en or zh, and the base chrome rides on all four.
 
-Settled 10 Dec 2026 (Main, 13:02), not changed: `/leave` in en and zh carries the Arabic leave-type names («سنوية»,
+Settled 10 Dec 2026 (the coordinator, 13:02), not changed: `/leave` in en and zh carries the Arabic leave-type names («سنوية»,
 «مرضية», «عارضة / طارئة», «عطلة رسمية», «راحة أسبوعية», «بدون أجر») inside the hidden `data-tr-kind="leave_type"` inputs
 of the translation editor. The visible page is pure English/Chinese. The standard was written wider than it meant (see
 the purity standard below), and hidden metadata that feeds the translation editor is not text that reaches the user. A
@@ -1014,7 +1014,7 @@ and the rest), and a real logged-in en page renders the sidebar as
 `<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
 en holding no Arabic text node and no Arabic in a visible attribute at all.
 
-**The purity standard, corrected 10 Dec 2026 (Main, 13:02).** "No Arabic in an attribute" was written wider than it
+**The purity standard, corrected 10 Dec 2026 (the coordinator, 13:02).** "No Arabic in an attribute" was written wider than it
 meant, and the wider reading was wrong, not the code. What a page owes its language is the text that reaches the person:
 text nodes, `placeholder`, `label`, `title`, `aria-label` and error messages. It does not cover hidden metadata that
 feeds a tool, such as the translation editor's `data-tr-kind` inputs carrying the Arabic source term on `/leave`. Anyone
@@ -1113,7 +1113,7 @@ One commit on 7d3a1f50, three test files, no product line. Read in the diff; not
 
 ## `f6313333`'s message describes a job-level split that does not exist (10 Dec 2026, record only)
 
-Status: not fixed on purpose. Main's decision, 10 Dec 12:55: the message stays as it is and the code stays as it is.
+Status: not fixed on purpose. The coordinator's decision, 10 Dec 12:55: the message stays as it is and the code stays as it is.
 
 The message of `f6313333` says the workflow group drops the sha while every job keeps it. The tree does not implement
 that split: `pg-acceptance.yml` and `extra-test-groups.yml` carry no `concurrency` key at all, and `tests.yml` has the
@@ -1140,7 +1140,7 @@ totals sit in trailing columns, and the workbook also carries other month tabs a
 export, and the importer in the tree reads two shapes only (a program report of code/date/in/out, or a fingerprint
 report), so it refuses this file with `attendance_headers_not_found`.
 
-The letter key, in the owner's own words as relayed by Main on 10 Dec 2026 — «يوم شغل ومتجمعين في الاخر»: a blank cell
+The letter key, in the owner's own words as relayed by the coordinator on 10 Dec 2026 — «يوم شغل ومتجمعين في الاخر»: a blank cell
 is an ordinary working day and the letters are the exceptions only, with the totals gathered in the last columns of the
 sheet. The five letters as he listed them: `W` راحة أسبوعية (weekly rest), `A` سنوية (annual leave), `S` مرضي (sick
 leave), `U` غياب بدون أجر (unpaid absence), `H` رسمية (official leave). He does not write `P` at all, because a blank
@@ -1151,3 +1151,25 @@ error rather than interpreted, and identity is matched on the code exactly, neve
 
 Two consequences for whoever builds it: the reader needs a new day-worked-without-a-punch path in the attendance model
 (the owner's answer, not an inference), and the shape check has to accept a monthly grid instead of a punch header.
+
+## State after a3369d7b (10 December 2026)
+
+Eleven commits on 0d52d2f2, read in the diff. Nothing was run here.
+
+- The monthly counter no longer takes a nine-minute late: the deduction is immediate and the counter stays where it is,
+  and only a permission-covered nine-minute late still counts (`evaluate_month` in `app/lateness_rules.py`). The rule
+  written on 4 December, that a nine-minute late counts, is superseded in the guide and the business rules guide, with
+  the date on the line.
+- The installment advance is inside the monthly 25% cap together with the regular advance (`reserved_amount` in
+  `app/advance_workflow.py` now counts both kinds). The 100% exception stays regular-only.
+- The leaver's last month is read from that month's payroll run, not from cash in the clearance sheet
+  (`PAYMENT_SOURCE = 'payroll_run'` in `app/clearance_prefill.py`).
+- The carry check runs for a paid item too (88915b4e): an action entered after a reopen can no longer make its
+  difference disappear from the next month.
+- No route or module can put a closed month back, and a test holds it (`test_no_route_or_module_can_put_a_closed_month_back`).
+- The vendor logo is gone from the sidebar and the footer, and the desktop icon and favicon are the hotel logo
+  (`app/static/hotel.ico`). No guide line named the old logo, so this is a CHANGELOG and notebook record.
+- The monthly attendance register import stays open and is written above with the owner's letter key; the reader that
+  accepts a monthly grid does not exist yet.
+- Still open and unchanged by this head: the eight questions waiting on the owner, the review findings already listed
+  in the earlier states, and the CI result. Not run here: pytest, the app, CI. Nothing in this state is acceptance.

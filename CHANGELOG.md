@@ -1,3 +1,19 @@
+## Batch nineteen on a3369d7b: the late minutes stop feeding the counter, and the installment carries the cap (10 Dec 2026)
+
+- A late arrival of nine minutes or more is still deducted at once, and no longer counts toward the monthly counter.
+  The owner's example holds: a counter of eight plus a nine-minute late stays at eight, the month is not cancelled, and
+  the nine minutes cost 3.75 on a 6,000 basic and an eight-hour day. Only a nine-minute late covered by a permission
+  still counts, because the permission covers the event.
+- The installment advance is inside the same monthly cap as the regular advance, and the cap measures both kinds
+  together. The 100% exception stays regular-only, and the advance screen says «سلفة مقسطة — تخضع للحد المسجل للسلفة».
+- The leaver's last month is read from that month's payroll run, never from cash typed into the clearance sheet.
+- The carry check runs for a paid item too, so an action entered after a reopen can no longer make its difference
+  vanish from the next month.
+- The vendor logo is gone from the sidebar and the footer, and the desktop icon and favicon are the hotel logo.
+- A test proves no route or module can put a closed month back, and the monthly attendance register import is recorded
+  in the open items with the owner's letter key: a blank day is a working day, and the five letters are the exceptions.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch eighteen on 7d3a1f50: the Excel payslip refuses what the printed one refuses (10 Dec 2026)
 
 - The payslip workbook now answers the same two refusals as the PDF, with the same sentences in the page's language:
