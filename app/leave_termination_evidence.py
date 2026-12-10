@@ -74,7 +74,7 @@ class TerminationEvidence:
 
 @bounded_workbook_operation
 def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
-        current_insurance_years,age_evaluation_dates,release_evaluated_on,**identity):
+        current_insurance_years,age_evaluation_dates,release_evaluated_on,writing=False,**identity):
     """Recorded service end must match the explicit date, no active-flag guess.
 
     The six-month classification is computed from the recorded hire date and
@@ -85,8 +85,18 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
     """
     if type(end_work_date) is not date:
         raise ValueError('Explicit termination date required.')
-    from app.write_guards import leave_write_guard
-    leave_write_guard(db,**identity)
+    # A READ takes the shared restore gate; only a WRITE takes the exclusive one. The request already holds the
+    # shared restore gate on the middleware connection, so an exclusive lock on the same key in the same request
+    # waits on its own request and dies at the 3-second lock_timeout (LockNotAvailable) - which is how the
+    # clearance screen answered 500 for every employee with a saved leave decision and a carried month
+    # (measured from the log and pg_stat_activity, Main 10 Dec 2026). Callers that write after this read pass
+    # writing=True and keep the exclusive gate; the table locks below are SHARE MODE, compatible with readers.
+    if writing:
+        from app.write_guards import leave_write_guard
+        leave_write_guard(db,**identity)
+    else:
+        from app.leave_policy_store import policy_read_guard
+        policy_read_guard(db,**identity)
     db.execute(text('LOCK TABLE employees, employee_service_periods, leave_register_entries IN SHARE MODE'))
     selected=db.get(LeaveOpeningSelection,selection_id,populate_existing=True)
     if selected is None:raise ValueError('Explicit confirmed selection required.')
