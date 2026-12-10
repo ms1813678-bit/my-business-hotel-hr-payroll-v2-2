@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ui-overhaul]
-    paths: [.github/workflows/windows-runtime-compatibility.yml]
+    # The job reads probe.py, its fixtures and their pins, so a change to any of them has to run it: the push that
+    # added the corrupt fixture and the flag that exercises it never started this job (review, 11 Dec 2026).
+    paths:
+      - .github/workflows/windows-runtime-compatibility.yml
+      - 'verification/windows_runtime_compatibility/**'
 permissions:
   contents: read
 jobs:
@@ -47,9 +51,22 @@ jobs:
             & $python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: openpyxl==3.1.5 xlrd==2.0.2 et_xmlfile==2.0.0
             if($LASTEXITCODE -ne 0){throw 'Pinned dependency staging failed'}
             foreach($suffix in @('xls','xlsx')){
-              & $python "$root/probe.py" --root $pwd --source "$root/fixtures/synthetic.$suffix"
+              # The corrupt workbook is a valid zip with half a sheet XML: it decides which sentence a hotel PC prints,
+              # and this venv has no lxml, so it measures the ElementTree side of the decoder boundary.
+              $corrupt=@('--corrupt-source', "$root/fixtures/corrupt_sheet.xlsx")
+              & $python "$root/probe.py" --root $pwd --source "$root/fixtures/synthetic.$suffix" @corrupt
               if($LASTEXITCODE -ne 0){throw ('Synthetic parse failed: '+$suffix)}
             }
+            # The hotel machine runs with lxml (.[dev] installs it); this venv does not. The decoder boundary behaves
+            # differently on each, so both runs have to report the decode refusal, one after the other, in this job
+            # (review, 11 Dec 2026). No matrix: two runs, both printed.
+            # Pinned to the version the app's dev extra resolves, and a cp311 win_amd64 wheel exists for it:
+            # `pip download lxml --platform win_amd64 --python-version 3.11 --only-binary=:all:` fetches
+            # lxml-6.2.1-cp311-cp311-win_amd64.whl.
+            & $python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: lxml==6.2.1
+            if($LASTEXITCODE -ne 0){throw 'lxml staging failed'}
+            & $python "$root/probe.py" --root $pwd --source "$root/fixtures/synthetic.xlsx" @corrupt
+            if($LASTEXITCODE -ne 0){throw 'Synthetic parse with lxml failed'}
             Write-Output 'Ordinary Windows compatibility PASS; NOT LPAC or network acceptance.'
           } finally {
             if(Test-Path -LiteralPath $owned){Remove-Item -LiteralPath $owned -Recurse -Force}

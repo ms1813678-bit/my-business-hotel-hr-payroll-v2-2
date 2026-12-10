@@ -779,3 +779,25 @@ def test_both_jobs_run_both_i18n_gates():
         assert 'python scripts/i18n_audit.py --check' in job
         assert 'python scripts/i18n_backend_audit.py --check' in job
         assert 'python scripts/i18n_runtime_gate.py --check' in job
+
+
+WINDOWS_COMPATIBILITY = WORKFLOW.parents[0] / 'windows-runtime-compatibility.yml'
+
+
+def test_the_windows_compatibility_job_runs_the_corrupt_case_it_pins():
+    """The probe takes --corrupt-source, but a flag nobody passes measures nothing: the job ran only the healthy
+    workbooks while the corrupt fixture and its pin sat unused (review, 11 Dec 2026)."""
+    text = WINDOWS_COMPATIBILITY.read_text(encoding='utf-8')
+    assert '"$root/probe.py"' in text
+    assert "'--corrupt-source', \"$root/fixtures/corrupt_sheet.xlsx\"" in text
+    assert '@corrupt' in text
+    # The hotel machine has lxml and this venv does not, so the job runs both and prints both refusals.
+    assert '--only-binary=:all: lxml==6.2.1' in text
+    assert text.count(' @corrupt\n') == 2          # the two probe calls: before lxml is installed, and after
+
+
+def test_the_windows_compatibility_job_runs_when_what_it_reads_changes():
+    """A paths trigger that names only the workflow file never starts the job that reads the fixtures."""
+    text = WINDOWS_COMPATIBILITY.read_text(encoding='utf-8')
+    assert "'verification/windows_runtime_compatibility/**'" in text
+    assert '.github/workflows/windows-runtime-compatibility.yml' in text
