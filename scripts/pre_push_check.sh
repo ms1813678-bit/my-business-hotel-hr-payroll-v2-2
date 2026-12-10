@@ -1,5 +1,5 @@
 #!/bin/bash
-# Two checks that must pass before a push, because both have failed after one.
+# Five checks that must pass before a push, because each of them has failed after one.
 #
 # 1. Every tracked tests/test_*.py has a measured weight in scripts/ci_linux_seconds.json. The Linux plan refuses to
 #    distribute an unweighted file and the run dies in planning, so a missing weight means the push tests nothing.
@@ -76,5 +76,30 @@ if ! "${PYTHON:-python3}" scripts/check_pins.py --check "$base" >"$pins_log" 2>&
 fi
 rm -f "$pins_log"
 
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, no ruff error added, source pins match)"
+# 5. The PostgreSQL acceptance list. The ordinary suite runs on SQLite, where the restore gate is a no-op on both
+#    sides, so a route can answer 500 on PostgreSQL while every test that touches it is green. That is how the
+#    clearance 500 reached a pushed head (10 Dec 2026) and how the fingerprint decode sentence changed when lxml became
+#    a test dependency with nothing local noticing (11 Dec 2026). The list is scripts/prepush_pg_tests.txt; every run
+#    creates its own database from HOTEL_PREPUSH_PG_URL and drops it again.
+if [ -z "${HOTEL_PREPUSH_PG_URL:-}" ]; then
+  echo "NOTE: the PostgreSQL acceptance tests were NOT run. Name a disposable server to run them, e.g."
+  echo "      HOTEL_PREPUSH_PG_URL=postgresql+psycopg://postgres@127.0.0.1:55432/postgres scripts/pre_push_check.sh"
+  if [ "${HOTEL_PREPUSH_PG_REQUIRED:-0}" = "1" ]; then
+    echo "FAIL: HOTEL_PREPUSH_PG_REQUIRED=1 and no PostgreSQL server was named."
+    status=1
+  fi
+else
+  pg_log=$(mktemp)
+  if ! PYTHONPATH="$(pwd)" APP_ENV=test SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" \
+       HOTEL_PREPUSH_PG_URL="$HOTEL_PREPUSH_PG_URL" "${PYTHON:-python3}" scripts/prepush_pg_run.py >"$pg_log" 2>&1; then
+    echo "FAIL: the PostgreSQL acceptance list did not pass. Its own output follows:"
+    sed 's/^/  /' "$pg_log"
+    status=1
+  else
+    echo "postgresql acceptance: $(tail -1 "$pg_log")"
+  fi
+  rm -f "$pg_log"
+fi
+
+[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, no ruff error added, source pins match, PostgreSQL acceptance list green)"
 exit "$status"

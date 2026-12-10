@@ -1,0 +1,10 @@
+# PostgreSQL acceptance tests to run before a push, one path per line.
+#
+# The ordinary suite runs on SQLite, where the restore gate is a no-op on both sides, so a route can answer 500 on
+# PostgreSQL while every test that touches it is green: that is how the clearance 500 reached a pushed head
+# (10 Dec 2026), and how the fingerprint decode sentence changed with lxml installed with nothing local noticing
+# (11 Dec 2026). These files are the ones that have caught such a case. Add the file, not the single test, so the next
+# defect in the same area is covered too.
+tests/test_clearance_gate_pg.py
+tests/test_leave_carry_gate_pg.py
+tests/test_manual_opening_fullpath.py
