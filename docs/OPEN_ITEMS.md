@@ -1189,3 +1189,39 @@ Two commits on a3369d7b, read in the diff. Nothing was run here.
   the owner with a decision he delegated. No decision changed.
 - Still open and unchanged by this head: the eight questions waiting on the owner, the review findings already listed,
   and the CI result. Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 4c2caace (10 December 2026, the final delivery head)
+
+Sixty-one commits on d40c6a9c, 169 files, read in the diff. Nothing was run here.
+
+- Migrations 0149 to 0154: a refused push records any reason, a payroll run can be cancelled, a debt payment can be
+  reversed, a cancelled run frees its month, a cash-out receipt can be cancelled, and a carried-in deduction is a row
+  with a source and a target.
+- Two rules moved twice in one day and the code now holds these: a nine-minute late never enters the counter, with or
+  without a permission, and the installment advance is outside the 25% cap (the delegated widening on a3369d7b was
+  withdrawn in 138f6ccb after the decision log was checked). Both are corrected in the guide and the business rules
+  guide with the date on the line.
+- A draft payroll run can be cancelled with a written reason, an empty month never creates a run, a cancelled run no
+  longer blocks its month, a financial entry captured by a draft is released, and a carry is released by hand or
+  automatically when its source run is cancelled.
+- A payment recorded by mistake can be reversed: an advance confirmation, a debt payment, and a cash-out receipt.
+  **The cash-out reversal is service-only: no route and no screen calls `cancel_cash_out` on this head**, so the days
+  come back through the service and not through the interface. That is the one built capability with no door.
+- Clearance no longer answers 500 for an employee with a saved leave decision and a carried month; the shared read
+  gate is proven end to end on a real PostgreSQL server in all three languages.
+- Still open and unchanged by this head: the eight questions waiting on the owner, the review findings already listed
+  in the earlier states, the monthly attendance register reader (14/7 in the guide), and the CI result. Not run here:
+  pytest, the app, CI. Nothing in this state is acceptance.
+
+## عكس الصرف النقدي للإجازات: الخدمة موجودة والشاشة لأ (10 December 2026)
+
+Status: built in the service, not reachable from the interface. Recorded as an open item for the next batch.
+
+`cancel_cash_out` (app/leave_cash_out.py) reverses a recorded cash-out: one counter credit with its own source key,
+the receipt marked cancelled with who, when and why, one audit row, and migration 0153 allows exactly that one
+transition. `cash_receipt_ledger_ids` is the single definition of the two ledger rows a receipt owns, and the four
+readers (verified balance, month close, carry expiry, `proven_ledger_ids`) call it.
+
+What is missing: no route, no template and no button call it. Grep over app/ finds the function in tests only, so the
+days come back through the service and not through a screen. The next batch needs the screen, the reason box and the
+three languages before anyone at the hotel can use it.

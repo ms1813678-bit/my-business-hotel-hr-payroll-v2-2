@@ -1,3 +1,25 @@
+## Batch twenty-one on 4c2caace: cancelled runs, reversed payments, and a carry that names its month (10 Dec 2026)
+
+- A payroll run can be cancelled: a draft, with a written reason, nothing deleted, and the month is free to build
+  again. A run carrying payments refuses and names the step that exists, and a month with nobody in service never
+  creates a run in the first place.
+- A carried-in deduction names the month it came from and can be released, by hand or automatically when the source
+  run is cancelled. A later month already approved keeps the figure it paid, and the record says so.
+- A payment recorded by mistake can be reversed: an advance confirmation goes back to approved, a debt payment stays
+  on the record marked reversed and the debt returns open. A recorded cash-out reversal exists in the service, with one
+  counter credit and the receipt marked cancelled, but no screen calls it yet.
+- A cancelled month frees the entry it captured: a financial entry linked to a draft run is released and the draft
+  rebuilt; once the month is approved the refusal names the opposite entry in next month's run.
+- The financial manager can open a deduction and see the days behind it: the price in force, the money it produced,
+  the price of a minute, the divisor the payroll uses, and a rounding difference line instead of a hidden piastre.
+- The lateness counter takes no nine-minute late at all, with or without a permission, and the installment advance is
+  outside the 25% cap again; both rules moved twice on this branch and these are the states the code holds.
+- The payslip freezes each item's title and department at the approval, the amount in words follows one style on every
+  sheet, page numbers come from the saved stack, and the footer sits 11 mm from the edge.
+- Clearance no longer answers 500 for an employee with a saved leave decision and a carried month, and its print
+  refusal says the reason the screen gives.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch twenty on d40c6a9c: two money defects, and the vendor logo leaves the installer (10 Dec 2026)
 
 - A financial entry whose kind is neither a reward nor a sanction used to be priced on the sanction line by default,
