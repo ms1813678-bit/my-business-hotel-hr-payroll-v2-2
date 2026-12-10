@@ -35,6 +35,87 @@ def _zero(value) -> bool:
     return value is None or float(value) == 0.0
 
 
+class PayslipAdvanceScheduleMismatch(RuntimeError):
+    """The installments scheduled for this run do not add up to the advance deducted on it.
+
+    A payslip prints the plan beside the figure, so the two have to be the same money. A whole pound of difference is
+    the most whole-pound rounding of one installment can produce; more than that is a disagreement between the
+    schedule and the deduction, and the page is not printed (Main, 10 Dec 2026).
+    """
+
+    def __init__(self, scheduled, deducted):
+        self.scheduled = scheduled
+        self.deducted = deducted
+        super().__init__(
+            f"Advance installments scheduled for this run add up to {scheduled}, the advance deducted is {deducted}."
+        )
+
+
+ADVANCE_PLAN = 'قسط {number} من {count} — {amount} من {principal}'
+
+
+def advance_schedule(item):
+    """The installment the advance deduction on this payslip is paying, or None when no schedule is linked.
+
+    No schedule prints nothing extra: a plan invented on the sheet would be a promise the hotel never made. The
+    schedule is read from the rows payroll applied in this run, so the page shows what was actually taken.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import object_session
+
+    from app.models import AdvanceInstallment, AdvanceRequest
+
+    db = object_session(item)
+    if db is None or not getattr(item, "payroll_run_id", None):
+        return None
+    applied = db.scalars(
+        select(AdvanceInstallment)
+        .join(AdvanceRequest, AdvanceRequest.id == AdvanceInstallment.advance_request_id)
+        .where(AdvanceRequest.employee_id == item.employee_id,
+               AdvanceInstallment.applied_payroll_run_id == item.payroll_run_id)
+        .order_by(AdvanceInstallment.installment_number)
+    ).all()
+    if not applied:
+        return None
+    request_id = applied[0].advance_request_id
+    if any(row.advance_request_id != request_id for row in applied):
+        # Two advances in one month: the numbering of one plan would misdescribe the other, so the sheet prints the
+        # deduction alone rather than a half-true plan.
+        return None
+    plan = db.scalars(
+        select(AdvanceInstallment).where(AdvanceInstallment.advance_request_id == request_id)
+        .order_by(AdvanceInstallment.installment_number)
+    ).all()
+    from app.forms_advance import printed_installments
+    principal = sum((Decimal(str(row.amount)) for row in plan), Decimal(0))
+    printed = printed_installments(tuple(Decimal(str(row.amount)) for row in plan), principal)
+    numbers = [row.installment_number for row in plan]
+    index = numbers.index(applied[0].installment_number) if applied[0].installment_number in numbers else 0
+    return {"amount": printed[index],
+            "principal": printed_pounds(principal), "number": applied[0].installment_number, "count": len(plan),
+            # The figure this payslip deducts is the installment applied in this run, so that is what the deduction
+            # has to match; the plan's total is context printed beside it.
+            "scheduled": printed[index]}
+
+
+def advance_plan_note(item, L, zh=None) -> str:
+    """The installment line printed beside the advance deduction, or '' when no schedule is linked.
+
+    Raises PayslipAdvanceScheduleMismatch when the schedule and the deduction are more than a pound apart.
+    """
+    schedule = advance_schedule(item)
+    if schedule is None:
+        return ""
+    deducted = printed_pounds(Decimal(str(getattr(item, "advance_deduction", 0) or 0)))
+    if abs(schedule["scheduled"] - deducted) > 1:
+        raise PayslipAdvanceScheduleMismatch(schedule["scheduled"], deducted)
+    def build(translate):
+        return translate(ADVANCE_PLAN).format(
+            number=schedule["number"], count=schedule["count"],
+            amount=fmt_pounds(schedule["amount"]), principal=fmt_pounds(schedule["principal"]))
+    return build(L), build(zh) if zh else None
+
+
 def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
     """The payslip's deduction lines as dicts carrying the printed label, the Chinese label and the amount.
 
@@ -67,11 +148,20 @@ def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
         ("حصة التأمين", "insurance_share"),
         ("الضرائب", "taxes"),
         ("خصومات أخرى", "other_deductions"),
-        ("خصم السلف", "advance_deduction"),
+        ("خصم السلف", "advance_deduction"),  # its plan, when one is linked, is added in the loop below
         ("خصم الجزاءات", "staff_sanction_amount"),
         ("مرحّل من الشهر السابق", "carried_in_deduction"),
     ]:
         if not _zero(getattr(item, column)) or column in cancelled:
+            if column == "advance_deduction":
+                plan = advance_plan_note(item, L, zh)
+                if plan:
+                    # The plan travels in the same cell as the label: a figure the employee can check against the
+                    # schedule the hotel signed, printed beside the amount taken this month (Main, 10 Dec 2026).
+                    entries.append({"label": f"{L(key)} ({plan[0]})",
+                                    "zh": (f"{zh(key)} ({plan[1]})" if zh and plan[1] else None),
+                                    "amount": effective[column]})
+                    continue
             add(key, effective[column], column=column)
     return entries
 

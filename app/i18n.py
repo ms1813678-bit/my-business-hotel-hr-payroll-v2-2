@@ -7057,6 +7057,12 @@ _REGISTER_FLOW = {
     "القسيمة مش هتتطبع: السطور المطبوعة بتجمع {gross}، والصافي المخزَّن {net}، والفرق {gap}. ده مش فرق تقريب — السجل محتاج إعادة حساب قبل الطباعة.": (
         "The payslip will not print: its printed lines add up to {gross}, the stored net is {net}, and the difference is {gap}. This is not rounding — the record needs recomputing before it is printed.",
         "工资条不会打印：各行的合计为 {gross}，存储的净额为 {net}，差额为 {gap}。这不是四舍五入，打印前需要重新计算这条记录。"),
+    "قسط {number} من {count} — {amount} من {principal}": (
+        "installment {number} of {count} — {amount} of {principal}",
+        "第 {number} 期，共 {count} 期 — {amount}，总额 {principal}"),
+    "القسيمة مش هتتطبع: أقساط السلفة المجدولة لهذا المسير بتجمع {scheduled}، والمخصوم منها {deducted}. راجع جدول الأقساط أو السلفة قبل الطباعة.": (
+        "The payslip will not print: the advance installments scheduled for this run add up to {scheduled}, and the advance deducted is {deducted}. Check the installment schedule or the advance before printing.",
+        "工资条不会打印：本次工资批次计划的预支分期合计为 {scheduled}，而扣款为 {deducted}。打印前请核对分期计划或预支记录。"),
     "هل استلم الموظف الراتب؟": ("Did the employee receive the salary?", "员工是否已领取工资？"),
     "المبلغ المتبقي": ("Remaining amount", "剩余金额"),
     "طريقة الاستلام": ("Receipt method", "领取方式"),

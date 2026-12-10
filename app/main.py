@@ -3991,6 +3991,10 @@ def _payslip_item(db, run_id: int, item_id: int):
 
 # The payslip refusal, worded once here and translated by the interface catalog (app/i18n.py) for every language the
 # screen speaks; the figures are filled in after translation so the placeholder survives it.
+PAYSLIP_ADVANCE_SCHEDULE_MISMATCH = (
+    "القسيمة مش هتتطبع: أقساط السلفة المجدولة لهذا المسير بتجمع {scheduled}، والمخصوم منها {deducted}. "
+    "راجع جدول الأقساط أو السلفة قبل الطباعة."
+)
 PAYSLIP_DOES_NOT_ADD_UP = (
     "القسيمة مش هتتطبع: السطور المطبوعة بتجمع {gross}، والصافي المخزَّن {net}، والفرق {gap}. "
     "ده مش فرق تقريب — السجل محتاج إعادة حساب قبل الطباعة."
@@ -4015,11 +4019,19 @@ def payroll_item_payslip(
         totals = payment_totals(db, item)
         # blank=1 prints the same payslip with every value left empty, to be filled by hand
         # (Mo through Main, 5 Dec 2026: blank printing of the payslip).
-        from app.payslip import PayslipDoesNotAddUpError
+        from app.payslip import PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError
 
         try:
             pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
                                     blank=blank, settled_by_debt=_carried_amount_is_debt(db, item))
+        except PayslipAdvanceScheduleMismatch as refusal:
+            from app.i18n import translate_text
+            from app.print_amounts import fmt_pounds
+
+            template = translate_text(PAYSLIP_ADVANCE_SCHEDULE_MISMATCH, request.state.language)
+            raise HTTPException(status_code=409, detail=template.format(
+                scheduled=fmt_pounds(refusal.scheduled), deducted=fmt_pounds(refusal.deducted)
+            )) from refusal
         except PayslipDoesNotAddUpError as refusal:
             # A page whose lines do not sum to its own net is never handed to an employee (Main, 10 Dec 2026). The
             # message is an interface message, so it speaks the interface's language, not only the printed page's.
