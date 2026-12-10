@@ -48,7 +48,11 @@ def test_the_list_shows_every_pending_conflict_and_offers_only_the_decisions_tha
     with TestClient(app) as c:
         _login(c, screen.admin)
         text = c.get("/sync/conflicts").text
-    assert screen.emp_uid in text and "unique_collision" in text.replace(" ", "_") or "unique" in text.lower()
+    # The row is there and the reason reaches the owner as a sentence, not as the stored code: the template renders
+    # {{ c.reason|status_label }}, so looking for "unique_collision" in the page searched for something the screen is
+    # right not to print (Main, 10 Dec 2026 - the screen was rendering three rows while the test read it as empty).
+    assert screen.emp_uid in text
+    assert "unique_collision" not in text and "same_field_changed" not in text
     assert "DUP1" in text and "From the device" in text and "From main" in text
     assert text.count("ارفض قيمة الجهاز") == 2          # reject is always offered
     assert text.count("اقبل قيمة الجهاز") == 1          # accept only for the changed field, never for a collision
