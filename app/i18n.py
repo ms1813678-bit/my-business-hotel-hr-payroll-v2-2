@@ -3754,6 +3754,7 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    "أرصدة افتتاحية يدوية: {suffix}": "Manual HR opening: {suffix}",
     "تأكيد سجل الإجازة رقم {n}": "Confirmed leave record #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "Cancellation of leave record #{n}: {suffix}",
     "اعتماد الطلب رقم {n}: {suffix}": "Approved request #{n}: {suffix}",
@@ -3762,6 +3763,7 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    "أرصدة افتتاحية يدوية: {suffix}": "手工录入的期初余额：{suffix}",
     "تأكيد سجل الإجازة رقم {n}": "已确认请假记录 #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "已取消请假记录 #{n}：{suffix}",
     "اعتماد الطلب رقم {n}: {suffix}": "已批准请求 #{n}：{suffix}",

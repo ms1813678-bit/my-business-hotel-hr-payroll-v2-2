@@ -343,6 +343,10 @@ _SYSTEM_REASON_PATTERNS = [
      "إلغاء سجل الإجازة رقم {n}: {suffix}"),
     (_re.compile(r"^Approved request #(?P<n>\d+): (?P<suffix>.*)$"),
      "اعتماد الطلب رقم {n}: {suffix}"),
+    # Manual HR opening: the prefix is constant and the note the HR user typed follows it. The note is the user's own
+    # words and stays as typed; only the prefix localizes. Before this the Arabic page printed the English prefix.
+    (_re.compile(r"^Manual HR opening: (?P<suffix>.+)$"),
+     "أرصدة افتتاحية يدوية: {suffix}"),
 ]
 
 
