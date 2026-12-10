@@ -4,7 +4,7 @@
 {% block title %}مسير الرواتب | M.Y. Business Hotel{% endblock %}
 {% block content %}
   <header class="topbar">
-    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1><span>مسير رواتب</span> {{ run.period_start|fmt_m }}</h1>
+    <div><p class="eyebrow">M.Y. BUSINESS HOTEL</p><h1><span>مسير رواتب</span> {{ run.period_start|fmt_month }}</h1>
       <p class="muted"><span>موعد الصرف المخطط:</span> {{ run.pay_date|fmt_d }} · <span>الحالة:</span> {{ run.status|status_label }}</p></div>
     <nav><a href="/payroll">كل المسيرات</a> · <a href="/">الرئيسية</a></nav>
   </header>

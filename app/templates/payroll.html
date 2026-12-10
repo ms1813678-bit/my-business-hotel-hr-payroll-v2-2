@@ -55,7 +55,7 @@
     </tr></thead><tbody>
     {% for r in runs %}
     <tr>
-      <td>{{ r.period_start|fmt_m }}</td>
+      <td>{{ r.period_start|fmt_month }}</td>
       <td>{{ r.pay_date|fmt_d }}</td>
       <td>{{ r.status|status_label }}</td>
       <td>{{ r.created_at|fmt_dt }}</td>

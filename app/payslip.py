@@ -967,7 +967,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # stored amount that was paid. A carried-forward shortfall is never a rounding gap (review of 8 Dec 2026).
     rounding_gap = (Decimal("0") if Decimal(str(item.carried_out_amount or 0)) > 0
                     else printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions))
-    if rounding_gap and abs(rounding_gap) <= Decimal(len(earnings) + len(deductions)) / 2:
+    allowance = Decimal(len(earnings) + len(deductions)) / 2
+    if rounding_gap and abs(rounding_gap) > allowance:
+        # The workbook refused nothing here while the PDF refused the page (Main, 10 Dec 2026): the same gap is the
+        # same disagreement between the stored net and the lines, and one version of a payslip cannot be stricter
+        # than the other.
+        raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
+    if rounding_gap:
         if rounding_gap > 0:
             earnings.append((L("فرق التقريب"), rounding_gap))
             gross = printed_total([amount for _, amount in earnings])

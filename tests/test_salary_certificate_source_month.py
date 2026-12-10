@@ -26,7 +26,7 @@ import app.salary_certificate_routes as certificate_routes
 from app.csrf import csrf_protect
 from app.db import Base
 from app.models import AdminAccount, Department, Employee, PayrollItem, PayrollRun
-from app.salary_certificate_routes import _source_month_label
+from app.month_labels import month_label as _source_month_label
 
 MONTHS = {'ar': 'ديسمبر 2026', 'en': 'December 2026', 'zh': '2026年12月'}
 ARABIC = re.compile(r'[\u0600-\u06ff]')

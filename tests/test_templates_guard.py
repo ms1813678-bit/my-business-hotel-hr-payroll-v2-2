@@ -14,14 +14,11 @@ EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
 FILTER_USE = re.compile(r"\|\s*([a-zA-Z_][a-zA-Z0-9_]*)")
 # Sizes, not money: the only amounts allowed to format outside fmt_money.
 NOT_MONEY = {("backup.html", 158)}
-# The month filter fmt_m is a real filter; it is a strict prefix of fmt_money, so a truncation looks legal.
-# Only these positions may use it - every other fmt_m* must be spelled fmt_money.
-FMT_M_ALLOWED = {
-    ("payroll.html", 58),
-    ("payroll_run.html", 6),
-    ("staff_actions.html", 346),
-    ("staff_actions.html", 348),
-}
+# The two filters are told apart by name, not by a list of line numbers: `fmt_money` prints an amount and
+# `fmt_month` prints a stored month. Anything else spelled fmt_m* is a truncation of one of them - the old
+# allowlist named a line per position and had already drifted one line off `payroll_run.html`, so a real
+# truncation could have sat in the gap (full run of 10 Dec 2026).
+MONEY_AND_MONTH_FILTERS = {"fmt_money", "fmt_month"}
 
 
 def test_every_template_compiles():
@@ -60,10 +57,10 @@ def test_money_filter_is_never_truncated_to_the_month_filter():
     stray = []
     for path in TEMPLATES:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            for match in re.finditer(r"\|\s*(fmt_m(?!oney)[a-zA-Z0-9_]*)", line):
-                if (path.name, number) not in FMT_M_ALLOWED:
+            for match in re.finditer(r"\|\s*(fmt_m[a-zA-Z0-9_]*)", line):
+                if match.group(1) not in MONEY_AND_MONTH_FILTERS:
                     stray.append(f"{path.name}:{number} uses |{match.group(1)}")
-    assert stray == [], "fmt_m where the amount needs fmt_money: " + "; ".join(stray)
+    assert stray == [], "a truncated money or month filter: " + "; ".join(stray)
 
 
 def test_no_amount_formatted_outside_fmt_money():

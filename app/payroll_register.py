@@ -16,7 +16,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
-from app.print_layout import display_width
 from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
