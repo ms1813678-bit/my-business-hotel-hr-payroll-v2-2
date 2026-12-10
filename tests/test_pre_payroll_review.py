@@ -292,7 +292,9 @@ def test_empty_run_is_explicit_insufficient(monkeypatch):
                              ("zh", "没有可评估的数据")):
             text = review.format_pre_payroll_review(report, lang)
             assert marker in text
-            assert "مسودة" in text if lang == "ar" else True
+            # The line that stood here asserted the Arabic word only for ar and `True` for en and zh, so two of the
+            # three languages could print anything. The marker above is the per-language check; the draft wording is
+            # not part of this empty report.
     finally:
         engine.dispose()
 

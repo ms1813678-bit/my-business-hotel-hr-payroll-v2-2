@@ -168,13 +168,9 @@ def test_result_result_digest_invalid_raises(prior_year):
     with pytest.raises(ValueError, match='Carry allocation identity or evidence changed'):
         read(db, employee, kinds, identity)
 
-def test_monthly_receipts_digest_mismatch_actual_receipt_raises(prior_year):
-    """Monthly receipts source_digest/result_digest must match the actual receipt in DB."""
-    # This is already tested by the source verification which fetches the receipt and compares digests.
-    # The test test_live_ledger_or_monthly_receipt_tamper_after_grant_refuses in test_l8_carry_availability_extra.py
-    # covers tampering with monthly receipt digests. So we don't need to duplicate.
-    pass  # Static hypothesis: covered by existing test
-
+# The monthly-receipt digest tamper case has no test here on purpose: it used to be a function whose whole body was
+# `pass`, which reads as coverage and asserts nothing. The real check lives in
+# tests/test_l8_carry_availability_extra.py::test_live_ledger_or_monthly_receipt_tamper_after_grant_refuses.
 def test_year_attributions_digest_mismatch_actual_raises(source):
     """Year attributions digests must match the actual attribution in DB.
 

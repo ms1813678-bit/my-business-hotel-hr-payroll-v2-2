@@ -43,7 +43,9 @@ def test_three_invalid_json_replies_in_a_row_show_the_localized_message_and_crea
         assert r.status_code == 200
         body = page_text(r.text)
         assert BAD_JSON[lang] in body
-        assert "Traceback" not in body and "approve_advance" not in r.text.split("</form>")[0][:0]
+        # `r.text.split("</form>")[0][:0]` is an empty string, so the second half of this could never fail. The
+        # fallback page must not offer the approval action at all.
+        assert "Traceback" not in body and "approve_advance" not in body
     assert len([x for x in m.requests if x.get("format") == "json"]) == 3
     from app.db import SessionLocal
     with SessionLocal() as db:

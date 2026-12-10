@@ -23,11 +23,11 @@ def test_both_sheets_labeled_pending():
         assert 'قيد المراجعة' in t and 'ليست رصيدًا معتمدًا' in t and 'ليست' in t and 'إذنًا بالصرف' in t
         assert 'الرصيد المعتمد' not in t   # old approved-system-balance notice gone
         assert '2026-05-17' in t
-    # other approval-sounding text remaining on sheets?
-    for ws in wb:
-        for row in ws:
-            for c in row:
-                if isinstance(c.value,str) and 'المعتمد' in c.value: print('APPROVAL-WORD', ws.title, c.coordinate, c.value)
+    # other approval-sounding text remaining on sheets? This used to `print` the offenders, which reported the defect
+    # and failed nothing. It is an assertion now, and it names what it found.
+    offenders = [(ws.title, c.coordinate, c.value) for ws in wb for row in ws for c in row
+                 if isinstance(c.value, str) and 'المعتمد' in c.value]
+    assert offenders == []
 
 def test_default_unchanged_notice():
     p,_=build(False,None)

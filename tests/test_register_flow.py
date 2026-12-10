@@ -107,13 +107,17 @@ def test_employee_card_changelog_auto_filled(factory):
     from app.models import Employee, EmployeeChange
     with factory() as db:
         emp = db.scalar(select(Employee))
-        empty = build_employee_card_pdf(db, emp, datetime.now(timezone.utc), "en")
+        before = {lang: build_employee_card_pdf(db, emp, datetime.now(timezone.utc), lang)
+                  for lang in ("ar", "en", "zh")}
         db.add(EmployeeChange(employee_id=emp.id, field_name="basic_salary", old_value="5500", new_value="6000",
                               effective_date=date(2026, 9, 1), reason="test"))
         db.commit()
         for lang in ("ar", "en", "zh"):
             pdf = build_employee_card_pdf(db, emp, datetime.now(timezone.utc), lang)
-            assert pdf.startswith(b"%PDF") and pdf != empty or lang != "en"
+            # Every language has to be a PDF and has to show the new salary, so the comparison is per language: the
+            # old form (`pdf != empty or lang != "en"`) was true for ar and zh whatever the card held.
+            assert pdf.startswith(b"%PDF"), lang
+            assert pdf != before[lang], f"the {lang} card did not change with the salary"
 
 
 def test_localized_names_fallback_and_pdfs(factory):

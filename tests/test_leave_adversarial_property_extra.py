@@ -167,9 +167,11 @@ def test_cash_monotonicity_property():
         current = calculate_leave_cash(days=Fraction(n, 7), basic_salary=basic).cash_egp
         assert current >= previous
         previous = current
+    # The two figures this compared came from the same call, so `high >= low` said x >= x and could never fail. What
+    # the property needs is a higher basic giving a higher cash figure for the same days.
     low = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000)).cash_egp
-    high = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(1000)).cash_egp
-    assert high >= low
+    high = calculate_leave_cash(days=Fraction(3, 7), basic_salary=Decimal(2000)).cash_egp
+    assert high > low
 
 
 def test_cash_envelope_boundaries_and_spillover_rounding():
