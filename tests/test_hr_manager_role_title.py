@@ -38,10 +38,17 @@ SKIP_FILES = {"CHANGELOG.md", "docs/PROJECT_DECISIONS_NOTEBOOK_AR.md", "docs/CEN
               "tests/test_hr_manager_role_title.py"}
 
 
+# The launcher's startup-failure sentences keep the old title on purpose (see the module docstring): the reader is
+# told to call the technician who installed the program. Their catalog copies live in app/i18n.py, so the lines that
+# say the program did not start are dropped before the scan.
+BOOT_FAILURE_MARKER = "لم يبدأ التشغيل"
+
+
 def has_old(path, rel):
     text = path.read_text(encoding="utf-8")
     for snippet in ALLOWED_OLD_SNIPPETS.get(rel, []):
         text = text.replace(snippet, "")
+    text = "\n".join(line for line in text.splitlines() if BOOT_FAILURE_MARKER not in line)
     return OLD_AR in text
 
 

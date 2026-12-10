@@ -34,6 +34,9 @@ dev = ["pytest>=8,<9", "httpx>=0.27,<1", "ruff>=0.6,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "database_unavailable_by_design: the test breaks the database connection on purpose, so the session fixtures that talk to it cannot run afterwards",
+]
 
 [tool.ruff]
 line-length = 100

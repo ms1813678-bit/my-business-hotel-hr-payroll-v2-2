@@ -98,7 +98,8 @@ def test_release_pin_and_short_service_default_fixture(prior_year, monkeypatch):
         pick = lambda label: Decimal(re.search(label + r'[^<]*</td><td><bdi>([-0-9.]+)', held.text).group(1))
         assert pick('الرصيد حتى آخر يوم عمل') == Decimal('1.50') and pick('الحد الأعلى للأيام المقررة') == 0
         assert pick('الرصيد المكتسب قبل الإفراج') == Decimal('1.50') and pick('الرصيد الحالي في السجل') == Decimal('4.50')
-        assert '<bdi>2025-12-31</bdi>' in held.text and '<bdi>2026-01-01</bdi>' in later.text
+        # The page prints the date the owner reads (dd/mm/yyyy), not the ISO string it is stored as.
+        assert '<bdi>31/12/2025</bdi>' in held.text and '<bdi>01/01/2026</bdi>' in later.text
         monkeypatch.undo()
 
     monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)

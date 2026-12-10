@@ -192,9 +192,12 @@ def label_map_values(app_dir=None):
                 if not named and len(arabic) / len(values) < LABEL_SHARE:
                     continue
                 try:
-                    where = f"{path.relative_to(ROOT)}:{target.id}"
+                    # Forward slashes only: the exclusion list is written that way, and on Windows `str(Path)` renders
+                    # `app\ai_agent.py`, so every exclusion looked like a dead map and every value those maps hold
+                    # looked untranslated. The gate passed on Linux and failed on the Windows runners for this alone.
+                    where = f"{path.relative_to(ROOT).as_posix()}:{target.id}"
                 except ValueError:
-                    where = f"{path}:{target.id}"
+                    where = f"{path.as_posix()}:{target.id}"
                 seen.add(where)
                 for value in arabic:
                     found.setdefault(value, set()).add(where)

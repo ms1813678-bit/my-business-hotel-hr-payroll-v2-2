@@ -331,7 +331,7 @@ def test_screen_offers_every_active_department_pattern_and_user_picks_explicitly
     assert 'work_date' in routes and 'windows' in routes
     html = (ROOT / 'app/templates/shift_day_review.html').read_text(encoding='utf-8')
     assert 'for pattern in patterns' in html and 'type="checkbox" name="windows"' in html
-    assert re.search(r'pattern\.start_time\s*}}\s*→\s*{{\s*pattern\.end_time', html)
+    assert re.search(r'pattern\.start_time\|fmt_time\s*}}\s*→\s*{{\s*pattern\.end_time\|fmt_time', html)
     assert 'match_before_minutes' in html   # margins are shown, hours of the shift are shown, length is not computed
 
 

@@ -42,7 +42,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.attendance_reasons import reason_text
+from app.attendance_reasons import attendance_reason
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
@@ -300,8 +300,11 @@ def _code_text(value: Any, language: str) -> str:
     code = str(value).strip()
     if not CODE_TOKEN.fullmatch(code):
         return DASH
-    shown = reason_text(code, language)
-    return UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"]) if shown == code else shown
+    # This page answers for its own codes. The attendance module's generic sentence tells the reader to download the
+    # week again and upload it, which is not what this screen says to do, and `reason_text` now returns that sentence
+    # for any code it does not know - so its answer can no longer be compared with the code to detect the miss.
+    shown = attendance_reason(ValueError(code), language)
+    return shown or UNKNOWN_ISSUE.get(language, UNKNOWN_ISSUE["ar"])
 
 
 def _issues(parsed: Any, language: str) -> list[dict[str, str]]:

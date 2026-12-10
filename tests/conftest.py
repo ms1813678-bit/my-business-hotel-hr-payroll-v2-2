@@ -23,7 +23,7 @@ utf8_read_guard.install()
 
 
 @pytest.fixture(autouse=True)
-def no_restored_database_flag_left_armed():
+def no_restored_database_flag_left_armed(request):
     """Start every test with the post-restore passphrase requirement off.
 
     A restore arms ``post_restore_passphrase_required`` and the login route then answers 401 until the backup
@@ -57,8 +57,12 @@ def no_restored_database_flag_left_armed():
 
     clear()
     yield
-    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order.
-    clear()
+    # And after, so a file that arms the flag cannot leave it armed for whatever runs next in any order - except in a
+    # test that took the connection away on purpose. There the clear cannot run, and reporting that as an error would
+    # turn the test's own setup into a defect. The test says so with a marker; this fixture does not guess from the
+    # error, because guessing is what swallowing the error used to do.
+    if request.node.get_closest_marker("database_unavailable_by_design") is None:
+        clear()
 
 
 def _alembic_head() -> str:

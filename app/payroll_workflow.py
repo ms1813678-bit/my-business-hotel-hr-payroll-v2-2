@@ -160,7 +160,8 @@ def _coerce_employee_history_value(field_name: str, value):
         if field_name in {"basic_salary", "daily_hours"}:
             result = Decimal(str(value))
             if not result.is_finite():
-                raise ValueError("not finite")
+                # A control-flow signal, not a message: the except below turns it into the sentence the reader gets.
+                raise ArithmeticError
             return result
         if field_name in {"department_id", "branch_id"}:
             return int(value)
@@ -705,12 +706,17 @@ def _write_absence_day_rates(db, item, snapshot_basic, basic_changes, start, end
 
 
 def _stored_day_rates(item):
-    """The rates payroll already charged this item's days at, keyed by kind and date."""
+    """The rates payroll already charged this item's days at, keyed by kind and date.
+
+    An item that is not a mapped row - a plain object a test builds, or one never added to a session - has no stored
+    rates. Asking the session about it raises `UnmappedInstanceError` instead of answering, so the question is only put
+    when there is an instance to put it to; the single-rate figure is what such an item holds.
+    """
     from sqlalchemy.orm import object_session
 
     from app.models import PayrollItemDayRate
 
-    db = object_session(item)
+    db = object_session(item) if hasattr(item, "_sa_instance_state") else None
     if db is None or item.id is None:
         return {}
     rows = db.scalars(select(PayrollItemDayRate).where(PayrollItemDayRate.payroll_item_id == item.id)).all()
