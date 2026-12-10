@@ -14,6 +14,18 @@ import re
 import unicodedata
 
 
+# openpyxl parses with lxml when it is installed, and lxml's XMLSyntaxError is not a subclass of ElementTree's
+# ParseError. A corrupt xl/workbook.xml therefore escaped the decode boundary and became a 500 with a reference number,
+# while a corrupt sheet answered 400 with the supported-file message - the same defect in two places, separated only by
+# the exception class (Instinct, 10 Dec 2026). The tuple is built once here so every decode boundary in this module
+# catches the same errors.
+try:
+    from lxml.etree import XMLSyntaxError as _LxmlSyntaxError
+except ImportError:                 # lxml is optional: without it openpyxl falls back to ElementTree
+    XML_SYNTAX_ERRORS: tuple = ()
+else:
+    XML_SYNTAX_ERRORS = (_LxmlSyntaxError,)
+
 DATE_HEADERS = {"date", "work date", "日期", "التاريخ", "اليوم", "تاريخ"}
 CODE_HEADERS = {"ac-no", "ac-no.", "ac no", "ac no.", "employee id", "user id", "pin", "employee code", "id", "رقم الموظف", "كود الموظف", "رقم", "كود"}
 NAME_HEADERS = {"name", "employee name", "الاسم", "اسم الموظف", "اسم"}
@@ -251,7 +263,7 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
         from openpyxl.utils.exceptions import InvalidFileException
         try:
             workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
-        except (BadZipFile, ParseError, InvalidFileException, KeyError, zlib_error) as exc:
+        except (BadZipFile, ParseError, *XML_SYNTAX_ERRORS, InvalidFileException, KeyError, zlib_error) as exc:
             if bounded:
                 raise
             # A corrupt .xlsx used to escape as an uncaught zip or XML error and became a 500.
@@ -279,7 +291,7 @@ def _load_rows(file_bytes: bytes, filename: str, *, bounded=False):
                     rows.append(row)
                 result.append((sheet.title, rows, 0))
             return result
-        except (BadZipFile, ParseError, InvalidFileException, KeyError, zlib_error) as exc:
+        except (BadZipFile, ParseError, *XML_SYNTAX_ERRORS, InvalidFileException, KeyError, zlib_error) as exc:
             # read_only=True parses each worksheet lazily, so a corrupt sheet or a truncated
             # workbook.xml only fails while iterating. Cover the whole open-and-iterate block.
             if bounded:
@@ -629,13 +641,8 @@ def parse_attendance_workbook(file_bytes: bytes, filename: str, source_type: str
 
     if preserve_duplicate_punches:
         try:
-            from lxml.etree import XMLSyntaxError
-            xml_errors=(XMLSyntaxError,)
-        except ImportError:
-            xml_errors=()
-        try:
             sheets = _load_rows(bytes(file_bytes), filename, bounded=True)
-        except (OSError, AssertionError, *xml_errors) as exc:
+        except (OSError, AssertionError, *XML_SYNTAX_ERRORS) as exc:
             # Decoder boundary only. Never hide errors in identity/join/storage.
             raise ValueError('invalid_fingerprint_workbook_decode') from exc
     else:
