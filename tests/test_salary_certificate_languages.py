@@ -181,3 +181,11 @@ def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
     _ar, _zh, english_paragraphs = paragraphs(values)
     english = "\n".join(english_paragraphs)
     assert "Ahmed Mohamed Ali (أحمد محمد علي)" in english
+
+
+def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
+    """A female employee was certified to her bank as 先生 ("Mr.") because the sentence hardcoded the honorific.
+    The record holds no gender and a new field is a new question for Mo, so the name stands alone."""
+    chinese = " ".join(sheets(VALUES, "zh")[1][1])
+    assert "先生" not in chinese and "女士" not in chinese
+    assert "兹证明，موظف تجريبي（" in chinese

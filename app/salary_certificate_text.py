@@ -140,7 +140,10 @@ def paragraphs(values, blank=False):
     ]
     zh = [
         f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
-        f"兹证明，{v['employee_name']}先生（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
+        # No honorific before the name (Mo through Main, 10 Dec 2026): the sentence wrote 先生, which is "Mr.", so a
+        # female employee was certified to her bank as a man. The record holds no gender, and a new field is a new
+        # question for Mo, so the name stands alone - the usual shape in a Chinese certificate and never wrong.
+        f"兹证明，{v['employee_name']}（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
         f"该员工每月工资为 {amount}埃及镑（{words_zh}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',

@@ -86,13 +86,20 @@ def test_the_audit_sees_every_catalog_the_app_registers():
     """I18N-1 (9 Dec 2026): the audit imported only app.i18n, so the strings each feature module registers through
     app/threeway_plugins.py looked untranslated. The screen rendered English and Chinese the whole time; the tool was
     blind to its catalog. This pins the tool at zero missing, so the same false positive cannot come back silently."""
+    import os
     import subprocess
     import sys
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
+    # Bytes, decoded here as UTF-8, and an explicit environment: on the Windows runner the text-mode capture came
+    # back as None, so the assertion raised TypeError instead of reporting what the audit printed (Main, 10 Dec 2026).
+    # The child writes Arabic, so its own output must be UTF-8 there too rather than the console code page.
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
     done = subprocess.run([sys.executable, str(root / 'scripts' / 'i18n_audit.py')],
-                          capture_output=True, text=True, timeout=120)
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert 'ARABIC SOURCE MISSING EN (0)' in done.stdout, done.stdout[:2000]
-    assert 'ARABIC SOURCE MISSING ZH (0)' in done.stdout, done.stdout[:2000]
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, env=env)
+    out = (done.stdout or b'').decode('utf-8', 'replace')
+    err = (done.stderr or b'').decode('utf-8', 'replace')
+    assert done.returncode == 0, err[-2000:]
+    assert 'ARABIC SOURCE MISSING EN (0)' in out, out[:2000]
+    assert 'ARABIC SOURCE MISSING ZH (0)' in out, out[:2000]
