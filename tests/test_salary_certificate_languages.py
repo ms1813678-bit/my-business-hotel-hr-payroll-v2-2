@@ -1,5 +1,6 @@
 """Salary certificate: Arabic and Chinese UIs print the same one Arabic + Chinese sheet, English UI the English one.
-The Latin name is only in the English text. Synthetic values."""
+Each block carries the name in its own language: Arabic in the Arabic block, the Latin spelling in the English and
+Chinese blocks (Main, 10 Dec 2026). Synthetic values."""
 import pytest
 from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
                                          word_document)
@@ -16,9 +17,11 @@ def test_arabic_and_chinese_ui_share_one_sheet_and_english_is_separate():
     assert [k for k, _ in blank_sheets("zh")] == ["ar", "zh"] and [k for k, _ in blank_sheets("en")] == ["en"]
 
 
-def test_latin_name_only_in_the_english_text():
-    for lang, paras in sheets(VALUES, "zh"):
-        assert "Test Employee" not in " ".join(paras)
+def test_the_latin_name_is_in_the_english_and_chinese_blocks_and_not_the_arabic_one():
+    """Main, 10 Dec 2026: the Latin name was only in the English text, so the Chinese block carried the Arabic name."""
+    by_language = dict(sheets(VALUES, "zh"))
+    assert "Test Employee" in " ".join(by_language["zh"])
+    assert "موظف تجريبي" in " ".join(by_language["ar"])
     assert "Test Employee" in " ".join(sheets(VALUES, "en")[0][1])
 
 
@@ -167,11 +170,11 @@ def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
     assert MAX_BASIC_SALARY == Decimal('1000000')
 
 
-def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
+def test_the_english_sheet_names_the_employee_in_latin_alone():
     """The certificate hard-coded latin_name='' so it printed the Arabic name inside an English sentence.
 
-    With the Latin name supplied, the English sheet reads "Ahmed Mohamed Ali (أحمد محمد علي)" - the shape the text
-    module already had and nothing was feeding.
+    With the Latin name supplied the English sheet reads "Ahmed Mohamed Ali". The Arabic spelling used to follow it in
+    parentheses, and a bank will not accept an Arabic name in an English document (Main, 10 Dec 2026).
     """
     from app.salary_certificate_text import paragraphs
     values = dict(employee_name="أحمد محمد علي", national_id="29001011234567", id_kind="national",
@@ -180,7 +183,8 @@ def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
                   bank_ar="بنك", bank_zh="银行")
     _ar, _zh, english_paragraphs = paragraphs(values)
     english = "\n".join(english_paragraphs)
-    assert "Ahmed Mohamed Ali (أحمد محمد علي)" in english
+    assert "Ahmed Mohamed Ali" in english
+    assert "أحمد محمد علي" not in english
 
 
 def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
@@ -188,4 +192,8 @@ def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
     The record holds no gender and a new field is a new question for Mo, so the name stands alone."""
     chinese = " ".join(sheets(VALUES, "zh")[1][1])
     assert "先生" not in chinese and "女士" not in chinese
-    assert "兹证明，موظف تجريبي（" in chinese
+    assert "兹证明，موظف تجريبي（" not in chinese
+    # The Chinese block carries the Latin spelling, never the Arabic name (Main, 10 Dec 2026): the Arabic block keeps
+    # the Arabic name, and a bilingual sheet is not an exception to "each block in its own language".
+    assert "兹证明，" in chinese and "（" in chinese
+    assert not any("\u0600" <= c <= "\u06ff" for c in chinese.split("兹证明，")[1].split("（")[0])

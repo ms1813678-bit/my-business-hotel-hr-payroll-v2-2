@@ -71,6 +71,7 @@ def test_the_ledger_accepts_a_leave_row_with_a_year_and_no_source_identity(db):
     db.add(LeaveBalanceTransaction(employee_id=1, leave_type_id=1, transaction_type="adjustment",
                                    days_delta=D("1"), earning_year=2027, reason="imported without identity",
                                    created_by="hr"))
-    with pytest.raises(Exception) as refused:
+    from sqlalchemy.exc import IntegrityError
+
+    with pytest.raises(IntegrityError, match="ck_leave_ledger_source_identity"):
         db.flush()
-    assert "ck_leave_ledger_source_identity" in str(refused.value)

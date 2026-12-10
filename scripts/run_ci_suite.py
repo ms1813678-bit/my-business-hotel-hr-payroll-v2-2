@@ -226,6 +226,9 @@ LINUX_RESERVE=600
 # A planned session must also fit the cap with headroom, so a slower runner day cannot turn the plan into a
 # timeout: 0.7 of the cap is 1,260 s against the 1,000 s the measured plan needs.
 LINUX_PLAN_HEADROOM=0.7
+# How far above the smallest achievable largest session a split may sit while still counting as equally safe, when
+# choosing which of those splits to ship (see linux_chunks).
+LINUX_BALANCE_TOLERANCE=1.02
 
 
 def chunks(files,count=CHUNKS):
@@ -263,16 +266,51 @@ def chunks(files,count=CHUNKS):
     return out
 
 
+def _linux_frontier(prefix,count,size):
+    """Pareto frontier of (smallest session, largest session) over every contiguous split into `count` chunks.
+
+    A pair is kept only when no other split is at least as balanced on both sides, so the frontier holds exactly the
+    trade-offs a chooser can make between the longest session and the shortest one.
+    """
+    layers=[[None]*(size+1) for _ in range(count+1)]
+    layers[0][0]=[(float('inf'),0,None,None)]
+    for c in range(1,count+1):
+        for j in range(c,size+1):
+            candidates=[]
+            for i in range(c-1,j):
+                previous=layers[c-1][i]
+                if not previous:continue
+                segment=prefix[j]-prefix[i]
+                for k,(smallest,largest,_,_) in enumerate(previous):
+                    candidates.append((min(smallest,segment),max(largest,segment),i,k))
+            if not candidates:continue
+            candidates.sort(key=lambda item:(-item[0],item[1]))
+            kept=[];best_largest=float('inf')
+            for item in candidates:
+                if item[1]<best_largest:
+                    kept.append(item);best_largest=item[1]
+            layers[c][j]=kept
+    return layers
+
+
 def linux_chunks(files):
     """Minimax contiguous Linux-only planning weights, not a runtime guarantee.
 
     Current tracked inventory is the input, never the timing-map membership.
-    Unknown future files receive a conservative planning default, not omission.
+    A tracked file with no measured weight refuses the plan before distribution, rather than falling back to a
+    default that silently unbalances the sessions (review, 10 Dec 2026).
     The database/migration lifecycle remains outside process partitioning.
     """
     import json
     files=list(files)
     profile=json.loads(LINUX_TIMING_FILE.read_text())
+    root=Path(__file__).resolve().parents[1]
+    unweighted=[f for f in files if f not in profile['seconds'] and (root/f).is_file()]
+    if unweighted:
+        raise RuntimeError(
+            f'{LINUX_TIMING_FILE.name} has no measured weight for {len(unweighted)} tracked test file(s), so the '
+            f'plan cannot be balanced before distribution: {", ".join(unweighted)}. '
+            f'Measure each file and add its seconds to the map.')
     weights=[profile['seconds'].get(f,30) for f in files]
     if any(type(w) is not int or w<=0 for w in weights):
         raise RuntimeError('Positive integral Linux planning seconds required.')
@@ -283,15 +321,26 @@ def linux_chunks(files):
         raise RuntimeError('The per-session cap does not fit the Linux job ceiling.')
     prefix=[0]
     for w in weights:prefix.append(prefix[-1]+w)
-    best=[[float('inf')]*(len(files)+1) for _ in range(count+1)]
-    best[0][0]=0;previous={}
-    for c in range(1,count+1):
-        for j in range(c,len(files)+1):
-            value,i=min((max(best[c-1][i],prefix[j]-prefix[i]),i) for i in range(c-1,j))
-            best[c][j]=value;previous[c,j]=i
-    groups=[];j=len(files)
-    for c in range(count,0,-1):
-        i=previous[c,j];groups.append(files[i:j]);j=i
+    # Two steps, both read off the same frontier. First the smallest achievable largest session, because that is what
+    # the session cap and the wall time of the job are about. Then, among the splits whose largest session is within 2%
+    # of that, the one with the largest smallest session: balance is worth having where it costs nothing in risk, and
+    # the 2% is a rule about which split to pick, not a tolerance the check may be widened to (review, 10 Dec 2026).
+    layers=_linux_frontier(prefix,count,len(files))
+    final=layers[count][len(files)]
+    if not final:
+        raise RuntimeError('Every test file must run exactly once in a non-empty chunk.')
+    smallest_largest=min(item[1] for item in final)
+    allowed=int(SESSION_TIMEOUT*LINUX_PLAN_HEADROOM)
+    if smallest_largest>allowed:
+        raise RuntimeError(f'Linux plan does not fit the {SESSION_TIMEOUT}s session cap: largest session '
+                           f'{smallest_largest}s exceeds {allowed}s; update {LINUX_TIMING_FILE.name} with measured '
+                           f'seconds or the chunk count.')
+    within_risk=[(index,item) for index,item in enumerate(final) if item[1]<=smallest_largest*LINUX_BALANCE_TOLERANCE]
+    index,chosen=max(within_risk,key=lambda pair:(pair[1][0],-pair[1][1]))
+    groups=[];j=len(files);c=count
+    while c>0:
+        _smallest,_largest,i,previous_index=layers[c][j][index]
+        groups.append(files[i:j]);j=i;c-=1;index=previous_index
     groups.reverse()
     if any(not group for group in groups) or [f for group in groups for f in group]!=files:
         raise RuntimeError('Every test file must run exactly once in a non-empty chunk.')

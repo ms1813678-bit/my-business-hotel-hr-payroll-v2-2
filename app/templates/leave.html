@@ -105,7 +105,7 @@
         {% if r.id in negative_after %}
         <form method="post" action="/leave/records/{{ r.id }}/confirm" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <div class="warning-text" style="color:#b45309">الرصيد المتاح صفر. الخصم من السنة دي محتاج موافقة HR صريحة.</div>
+          <div class="warning-text" style="color:#b45309"><span>الرصيد المتاح</span> <bdi>{{ before_confirm[r.id] }}</bdi> <span>يوم</span>. <span>الخصم أكبر من الرصيد المتاح. لازم موافقة HR صريحة وسبب مكتوب.</span></div>
           <label>سبب الموافقة <input type="text" name="overdraft_reason" required></label>
           <button type="submit">أوافق على الخصم فوق الرصيد</button>
         </form>

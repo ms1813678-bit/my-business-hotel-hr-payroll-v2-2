@@ -69,16 +69,18 @@ def next_payroll_month(request_date: date) -> date:
 
 
 def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_id: int | None = None) -> Decimal:
-    """What the month already reserves, from both kinds of advance.
+    """What the month already reserves in regular advances, which is the only kind the 25% cap measures.
 
-    A delegated decision of 10 Dec 2026: an installment advance carries a cap like the regular one, so the two share
-    one month's room. The regular-only filter that used to sit here let an installment take the month past the
-    cap without ever being measured against it.
+    Item 4 of the payroll rules the owner approved (26-28 Nov 2026, «موافق» on all twelve items at 16:32) reads
+    "Installment advances (1-36 months, outside the 25% cap) stay": an installment advance is outside the cap, so it
+    neither counts against the month's room nor is refused by it. A change on 10 Dec 2026 that put both kinds under
+    the cap was withdrawn by Main the same day, after the decision log was checked (Main, 10 Dec 2026).
     """
     statement = select(func.coalesce(func.sum(AdvanceRequest.amount), 0)).where(
         AdvanceRequest.employee_id == employee_id,
         AdvanceRequest.payroll_month == payroll_month,
         AdvanceRequest.status.in_(RESERVING_STATUSES),
+        AdvanceRequest.advance_type == "regular",
     )
     if exclude_id is not None:
         statement = statement.where(AdvanceRequest.id != exclude_id)
@@ -232,23 +234,23 @@ def create_advance(
 
     payroll_month = payroll_month_for_advance(request_date)
     exception_over = None
-    # The cap covers both kinds of advance (a delegated decision of 10 Dec 2026: an installment advance has a cap like the
-    # regular one, and it is not open on the basic salary). The exception flag stays a regular-advance mechanism.
-    cap = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (ordinary_percent / 100))
-    already_reserved = reserved_amount(db, employee_id, payroll_month)
-    if already_reserved + amount > cap:
-        # An installment advance has no exception route: the cap is the cap (a delegated decision of 10 Dec 2026).
-        if advance_type == "installment" or not cap_exception:
-            raise ValueError(
-                f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
-            )
-        # Only this request's own share above the cap (an earlier exception already used up part of the room).
-        exception_over = money(min(amount, already_reserved + amount - cap))
-        limit = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (exceptional_percent / 100))
-        if already_reserved + amount > limit:
-            raise CapExceptionError(
-                f"A cap exception cannot take the month's advances above {limit}; already reserved: {already_reserved}."
-            )
+    # The 25% cap measures regular advances. An installment advance is outside it (item 4 of the payroll rules the
+    # owner approved on 16:32, 28 Nov 2026), so it is created without a cap check and without an exception flag.
+    if advance_type == "regular":
+        cap = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (ordinary_percent / 100))
+        already_reserved = reserved_amount(db, employee_id, payroll_month)
+        if already_reserved + amount > cap:
+            if not cap_exception:
+                raise ValueError(
+                    f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
+                )
+            # Only this request's own share above the cap (an earlier exception already used up part of the room).
+            exception_over = money(min(amount, already_reserved + amount - cap))
+            limit = money(advance_cap_basis(db, employee_id, payroll_month, salary) * (exceptional_percent / 100))
+            if already_reserved + amount > limit:
+                raise CapExceptionError(
+                    f"A cap exception cannot take the month's advances above {limit}; already reserved: {already_reserved}."
+                )
 
     request = AdvanceRequest(
         employee_id=employee_id,
@@ -373,8 +375,8 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
         raise AdvanceError("employee_inactive", "The employee is not active.")
     if request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, request.payroll_month, actor, "The monthly advance limit would be exceeded.")
-    elif request.advance_type in ("regular", "installment"):
-        # Both kinds are measured against the month's cap (a delegated decision of 10 Dec 2026).
+    elif request.advance_type == "regular":
+        # The cap measures regular advances only; an installment advance is outside it.
         cap = money(advance_cap_basis(db, request.employee_id, request.payroll_month, Decimal(request.salary_basis)) * request_rates(request)[0])
         already_reserved = reserved_amount(
             db, request.employee_id, request.payroll_month, exclude_id=request.id
@@ -394,6 +396,57 @@ def approve_advance(db: Session, request: AdvanceRequest, actor: str, installmen
         db, actor=actor, action="advance_approved", request=request,
         old="pending", new="approved", reason=request.reason,
     )
+
+
+def reverse_advance_payment(db: Session, request: AdvanceRequest, actor: str, *, reason: str) -> None:
+    """Undo "paid" on an advance that was never handed over, with a written reason in the audit trail.
+
+    A paid advance is what payroll deducts from, and nothing reversed it: HR confirming a payment that never happened
+    left the employee paying an installment every month for good, and the wrong payment date moved the first deduction
+    to the wrong month with no way to correct it (Main, 10 Dec 2026).
+
+    The request goes back to approved and its schedule is free again, so marking it paid a second time with the right
+    date is the correction. It is refused once an installment has been applied by payroll: the money is in a run, and
+    reversing the confirmation here would leave that run deducting an advance that says it was never paid.
+    """
+    request = _lock_request(db, request)
+    reason = (reason or "").strip()
+    if request.status != "paid":
+        raise AdvanceError("reverse_state", "Only a paid advance can be reversed.")
+    if not reason:
+        raise AdvanceError("reverse_reason", "A written reason is required to reverse the payment.")
+    if len(reason) > 300:
+        raise AdvanceError("reverse_reason", "The reason must be 300 characters or fewer.")
+    rows = db.scalars(
+        select(AdvanceInstallment)
+        .where(AdvanceInstallment.advance_request_id == request.id)
+        .order_by(AdvanceInstallment.installment_number)
+        .with_for_update()
+    ).all()
+    applied = [row for row in rows if row.status == "applied" or row.applied_payroll_run_id is not None]
+    if applied:
+        month = min(row.payroll_month for row in applied)
+        # No step is invented: the deduction is in a payroll run, and the page says so instead of pointing at a
+        # correction that does not exist for an applied installment.
+        raise AdvanceError(
+            "reverse_applied",
+            "An installment of this advance was already deducted by payroll (month %s), so the payment cannot be "
+            "reversed from here." % month.strftime("%Y-%m"))
+    previous_month = request.payroll_month
+    request.status = "approved"
+    request.paid_date = None
+    request.paid_by = None
+    request.paid_at = None
+    request.retroactive_for_month = None
+    request.late_payment_reason = None
+    _audit(
+        db, actor=actor, action="advance_payment_reversed", request=request,
+        old="paid", new="approved",
+        reason=(f"Payment confirmation reversed: {reason}. Deduction month was {previous_month:%d/%m/%Y}; "
+                f"the schedule is free again and no installment was applied by payroll."),
+    )
+    from app.payroll_workflow import refresh_draft_for_month
+    refresh_draft_for_month(db, previous_month, actor)   # a draft that had taken the installment drops it
 
 
 def reject_advance(db: Session, request: AdvanceRequest, actor: str, reason: str) -> None:
@@ -474,7 +527,7 @@ def mark_advance_paid(
     # refreshed below). Approved or closed months were already handled by place_month.
     if first_month != request.payroll_month and request.advance_type == "regular" and request.cap_exception:
         _recheck_cap_exception(db, request, first_month, actor, "The monthly advance limit would be exceeded in the deduction month.")
-    elif first_month != request.payroll_month and request.advance_type in ("regular", "installment"):
+    elif first_month != request.payroll_month and request.advance_type == "regular":
         cap = money(advance_cap_basis(db, request.employee_id, first_month, Decimal(request.salary_basis)) * request_rates(request)[0])
         if reserved_amount(db, request.employee_id, first_month, exclude_id=request.id) + Decimal(request.amount) > cap:
             raise AdvanceError("paid_cap", "The monthly advance limit would be exceeded in the deduction month.")

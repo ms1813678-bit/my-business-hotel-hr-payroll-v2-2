@@ -113,7 +113,11 @@ def test_zero_days_adds_zero_even_if_a_stale_amount_is_present():
 def test_line_is_immutable_and_valuation_label_is_recorded():
     line = clearance_leave_line(decision())
     assert line.valuation == 'basic_only_over_30'
-    with pytest.raises(Exception):
+    from dataclasses import FrozenInstanceError
+
+    # A frozen record refuses the write itself; `pytest.raises(Exception)` would have accepted any failure here
+    # (review, 10 Dec 2026).
+    with pytest.raises(FrozenInstanceError, match='signed_amount'):
         line.signed_amount = Decimal('1')
     assert consumption_payload(OP, line, None, EV)['valuation'] == line.valuation
 

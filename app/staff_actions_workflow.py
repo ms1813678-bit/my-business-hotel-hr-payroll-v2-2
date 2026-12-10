@@ -118,8 +118,11 @@ def create_staff_action(
                 StaffAction.payroll_month == payroll_month,
                 StaffAction.reason == reason.strip(),
                 StaffAction.status.in_(("draft", "approved")),
-            ).limit(50)
+            )
         ))
+        # No cap on the candidate read: a `.limit(50)` meant that once fifty rows matched, the duplicate could sit
+        # outside the window and the same financial action passed and came off the pay twice (review, 10 Dec 2026).
+        # The query is narrow (same employee, kind, category, title, amount, month and reason), so the list is short.
         # The refunded days are part of what makes two entries the same entry: refunding a different
         # day of the same month at the same per-day money is a new entry, not a duplicate (money
         # review, 4 Dec 2026). HR must never have to reword a reason to get a second day back.
@@ -153,6 +156,14 @@ def create_staff_action(
     )
     db.add(item)
     db.flush()
+    if refund_days:
+        # The refunded days are part of the entry, not a hint: the duplicate check compares them, so a caller that
+        # passes them to a function that drops them leaves the refund-day half of that rule inert (review,
+        # 10 Dec 2026). One row per day, because a day cannot be refunded twice.
+        from app.models import RefundedAbsenceDay
+        for day in dict.fromkeys(refund_days):
+            db.add(RefundedAbsenceDay(employee_id=employee_id, work_date=day, staff_action_id=item.id))
+        db.flush()
     db.add(AuditLog(
         actor=actor,
         action=f"{kind}_created",
@@ -219,12 +230,40 @@ def approve_staff_action(db: Session, item: StaffAction, actor: str, today: date
 
 
 def cancel_staff_action(db: Session, item: StaffAction, actor: str, reason: str) -> None:
+    """Cancel an action, and give it back out of a draft payroll run it was already carried into.
+
+    A run captures the entry before anyone approves the month, so an entry that was already carried into a DRAFT run
+    used to be impossible to cancel: the money stayed in a month nobody wanted it in, and the only way out was to
+    cancel the whole run. Cancelling now releases the entry from the draft and rebuilds the draft without it. Once the
+    run is approved or closed the money is committed, and the correction is an opposite entry in the next month, which
+    the refusal says out loud (Main, 10 Dec 2026).
+    """
     if item.status == "cancelled":
         raise ValueError("This action is already cancelled.")
-    if item.payroll_run_id is not None or item.payroll_applied_at is not None:
-        raise ValueError("An action reserved by or applied to payroll cannot be cancelled here.")
     if not reason.strip():
         raise ValueError("A cancellation reason is required.")
+    released_month = None
+    if item.payroll_run_id is not None or item.payroll_applied_at is not None:
+        from app.models import PayrollRun
+        run = db.get(PayrollRun, item.payroll_run_id) if item.payroll_run_id is not None else None
+        if run is None or run.status != "draft":
+            raise ValueError(
+                "The action is already carried into a payroll run that is approved or closed, so it cannot be "
+                "removed from here. Record an opposite entry for the same amount in next month's run instead."
+            )
+        released_month = item.payroll_month
+        db.add(AuditLog(
+            actor=actor,
+            action=f"{item.kind}_released_from_run",
+            entity_type="staff_action",
+            entity_id=str(item.id),
+            old_value=f"run {run.id}",
+            new_value="released",
+            reason=reason.strip(),
+        ))
+        item.payroll_run_id = None
+        item.payroll_applied_at = None
+        db.flush()
     old_status = item.status
     item.status = "cancelled"
     item.cancelled_by = actor
@@ -239,6 +278,10 @@ def cancel_staff_action(db: Session, item: StaffAction, actor: str, reason: str)
         new_value="cancelled",
         reason=reason.strip(),
     ))
+    if released_month is not None:
+        from app.payroll_workflow import refresh_draft_for_month
+        db.flush()
+        refresh_draft_for_month(db, released_month, actor)  # the draft rebuilds without this entry
 
 
 def record_employee_acknowledgement(
@@ -403,9 +446,4 @@ def create_attendance_adjustment(
         retroactive_for_override=attendance_month,
         refund_days=list(day_dates) if day_dates else None,
     )
-    if day_dates:
-        from app.models import RefundedAbsenceDay
-        for d in day_dates:
-            db.add(RefundedAbsenceDay(employee_id=employee_id, work_date=d, staff_action_id=action.id))
-        db.flush()
     return action

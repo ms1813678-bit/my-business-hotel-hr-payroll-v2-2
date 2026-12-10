@@ -182,6 +182,7 @@ from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_register import PayrollRegisterNotReadable
+from app.payroll_carry_in import release_carry_in
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -191,6 +192,8 @@ from app.payroll_workflow import (
     add_payroll_payment,
     correct_payroll_payment,
     approve_payroll_run,
+    cancel_payroll_run,
+    PayrollRunCancelRefused,
     AdvanceDeductionsChangedError,
     close_payroll_run,
     create_payroll_run,
@@ -756,6 +759,26 @@ from app.print_texts import t as _print_text
 templates.env.globals["print_text"] = _print_text
 templates.env.globals["direct_print_enabled"] = settings.direct_print_enabled
 templates.env.globals["page_intro"] = _page_intro
+
+
+def _msg_format(context, source: str, **values) -> str:
+    """A sentence with numbers inside it, translated as one sentence in each language.
+
+    A sentence whose number is welded into the Arabic text never matches a catalog entry, so an English or Chinese
+    screen showed the Arabic sentence (review, 10 Dec 2026). The catalog holds the sentence once with `%(name)s` where
+    each number goes, and every language puts it in its own place.
+    """
+    from app.i18n import translate_text
+
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    try:
+        return translate_text(source, language) % values
+    except (KeyError, TypeError, ValueError):
+        return source
+
+
+templates.env.globals["msg_format"] = jinja2.pass_context(_msg_format)
 templates.env.filters["fmt_d"] = _fmt_d
 templates.env.filters["fmt_month"] = _fmt_month
 templates.env.filters["status_label"] = _status_label
@@ -2669,6 +2692,22 @@ def translate_suggest_route(
                         headers={"Cache-Control": "no-store"})
 
 
+def _chinese_box(value: str, field_label: str) -> str | None:
+    """The Chinese box on a create/edit form: blank means none, and Arabic letters are refused there.
+
+    The Chinese value is what the Chinese sheet prints, so an Arabic name in that box would put Arabic letters in front
+    of a Chinese reader - the same rule the forms follow (review, 10 Dec 2026).
+    """
+    import re as _re
+
+    text = (value or "").strip()
+    if not text:
+        return None
+    if _re.search(r"[\u0600-\u06ff]", text):
+        raise HTTPException(status_code=400, detail=f"{field_label} بالصينية لازم يكون بحروف صينية، مش عربي.")
+    return text[:120]
+
+
 @app.post("/departments", dependencies=[Depends(csrf_protect)])
 def create_department(
     name: str = Form(...),
@@ -2684,7 +2723,11 @@ def create_department(
     with SessionLocal.begin() as db:
         if db.scalar(select(Department.id).where(Department.name == name)):
             raise HTTPException(status_code=409, detail="اسم القسم مستخدم بالفعل.")
-        department = Department(name=name, name_en=name, active=True)
+        # The Chinese box was on the screen and its value was dropped on the floor: the department printed the English
+        # name on the Chinese sheet with nothing to say why (review, 10 Dec 2026). What HR typed is stored; an Arabic
+        # value in the Chinese box is refused, because that box is what the Chinese sheet prints.
+        department = Department(name=name, name_en=name_en.strip() or name,
+                                name_zh=_chinese_box(name_zh, "اسم القسم"), active=True)
         db.add(department)
         db.flush()
         if name.casefold() == "security":
@@ -2694,7 +2737,8 @@ def create_department(
         db.add(AuditLog(
             actor=admin.username, action="department_created",
             entity_type="department", entity_id=str(department.id),
-            new_value=f"name={name}; name_en={name}", reason="Department created by HR",
+            new_value=f"name={name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}",
+            reason="Department created by HR",
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -2732,9 +2776,12 @@ def edit_department(
         old_value = f"name={department.name}; name_en={department.name_en or ''}; name_zh={department.name_zh or ''}; active={department.active}"
         if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
             department.name = name
-            department.name_en = name
+            department.name_en = name_en.strip() or name
             if name.casefold() == "security":
                 remember_security_department(db, department)
+        if name_zh.strip():
+            # A typed Chinese name replaces the stored one; an empty box leaves it alone rather than erasing it.
+            department.name_zh = _chinese_box(name_zh, "اسم القسم")
         department.active = active
         db.add(AuditLog(
             actor=admin.username, action="department_updated",
@@ -2959,10 +3006,12 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
         from app.leave_exact_amount import as_fraction
         exact_balances = grouped_ledger_balances(db)
         tracked = {t.id for t in db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True))).all()}
-        after_confirm, negative_after = {}, set()
+        after_confirm, before_confirm, negative_after = {}, {}, set()
         for r in records:
             if r.status == "draft" and r.leave_type_id in tracked:
-                after = as_fraction(exact_balances.get((r.employee_id, r.leave_type_id), Fraction(0))) - as_fraction(r.charged_days)
+                before = as_fraction(exact_balances.get((r.employee_id, r.leave_type_id), Fraction(0)))
+                after = before - as_fraction(r.charged_days)
+                before_confirm[r.id] = display_days(before)
                 after_confirm[r.id] = display_days(after)
                 if after < 0:
                     negative_after.add(r.id)
@@ -2996,7 +3045,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 "employee_codes": {employee.id: employee.code for employee in all_employees},
                 "type_names": {item.id: _leave_type_name(item, request.state.language) for item in db.scalars(select(LeaveType)).all()},
                 "balances": balances,
-                "after_confirm": after_confirm, "negative_after": negative_after,
+                "after_confirm": after_confirm, "before_confirm": before_confirm, "negative_after": negative_after,
                 "overdraft_reasons": overdraft_reasons,
                 "transactions": transactions,
                 "csrf_token": get_csrf_token(request),
@@ -3271,8 +3320,12 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "regular_outstanding": regular_outstanding,
                 "installment_outstanding": installment_outstanding,
                 "limit": cap,
-                # a delegated decision of 10 Dec 2026: both kinds of advance are charged against the same month cap.
-                "available": max(Decimal("0.00"), cap - regular_outstanding - installment_outstanding),
+                # The screen's «available» is what this employee can still borrow this month, so it follows the same
+                # rule as creation: the 25% cap measures regular advances only, and an installment advance is outside
+                # it (item 4 of the payroll rules the owner approved on 16:32, 28 Nov 2026). Charging both kinds here
+                # printed «available 0.00» beside a form that would accept an installment (Main, 10 Dec 2026). The
+                # installment is shown on its own line so the monthly instalment is still visible.
+                "available": max(Decimal("0.00"), cap - regular_outstanding),
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:
@@ -3432,6 +3485,29 @@ def mark_advance_request_paid(
         return RedirectResponse("/advances?error=paid", status_code=303)
     done = first_month.strftime("%Y-%m") + (("&retro=" + retro.strftime("%Y-%m")) if retro else "")
     return RedirectResponse("/advances?done=" + done, status_code=303)
+
+
+@app.post("/advances/{request_id}/reverse-payment", dependencies=[Depends(csrf_protect)])
+def reverse_advance_payment_route(
+    request_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Undo a payment confirmation that never happened. Nothing is deleted and the reason is audited."""
+    from app.advance_workflow import reverse_advance_payment
+    try:
+        with SessionLocal.begin() as db:
+            request = db.scalar(
+                select(AdvanceRequest).where(AdvanceRequest.id == request_id).with_for_update()
+            )
+            if request is None:
+                return RedirectResponse("/advances?error=record", status_code=303)
+            reverse_advance_payment(db, request, admin.username, reason=reason)
+    except ValueError as exc:
+        return RedirectResponse("/advances?error=" + getattr(exc, "code", "reverse"), status_code=303)
+    except SQLAlchemyError:
+        return RedirectResponse("/advances?error=reverse", status_code=303)
+    return RedirectResponse("/advances?done=reversed", status_code=303)
 
 
 @app.get("/staff-actions", response_class=HTMLResponse)
@@ -3702,7 +3778,9 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
             })
         codes = {r["id"]: r["code"] for r in rows}
         pays = db.scalars(select(EmployeeDebtPayment).order_by(EmployeeDebtPayment.id.desc())).all()
-        payments = [{"code": codes.get(x.debt_id, ""), "at": x.recorded_at, "amount": Decimal(x.amount), "method": x.method, "reference": x.reference} for x in pays]
+        payments = [{"id": x.id, "code": codes.get(x.debt_id, ""), "at": x.recorded_at, "amount": Decimal(x.amount),
+                     "method": x.method, "reference": x.reference, "reversed": x.reversed_at is not None,
+                     "reversal_reason": x.reversal_reason} for x in pays]
         return templates.TemplateResponse(
             request=request,
             name="employee_debts.html",
@@ -3734,6 +3812,22 @@ def employee_debt_payment_route(
     return RedirectResponse("/employee-debts?done=1", status_code=303)
 
 
+@app.post("/employee-debts/payments/{payment_id}/reverse", dependencies=[Depends(csrf_protect)])
+def employee_debt_payment_reverse_route(
+    payment_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Reverse a payment recorded by mistake. Nothing is deleted, and the reason is audited."""
+    from app.employee_debts import reverse_debt_payment
+    try:
+        with SessionLocal.begin() as db:
+            reverse_debt_payment(db, payment_id, admin.username, reason=reason)
+    except (ValueError, SQLAlchemyError, ArithmeticError):
+        return RedirectResponse("/employee-debts?error=reverse", status_code=303)
+    return RedirectResponse("/employee-debts?done=reversed", status_code=303)
+
+
 @app.post("/payroll", dependencies=[Depends(csrf_protect)])
 def create_payroll_run_route(
     request: Request,
@@ -3755,6 +3849,7 @@ def create_payroll_run_route(
     except ValueError as exc:
         text = str(exc)
         reason = ("create_exists" if "already exists" in text
+                  else "create_no_employees" if "No employee is in service" in text
                   else "create_unapproved" if "fully approved" in text
                   else "create_threeway" if "must be acknowledged" in text
                   else "create_earlier_open" if "earlier payroll run" in text else "create")
@@ -3969,6 +4064,20 @@ def payroll_run_page(
         from app.models import EmployeeDebt
         debt_item_ids = set(db.scalars(select(EmployeeDebt.payroll_item_id).where(
             EmployeeDebt.payroll_item_id.in_([it.id for it in items] or [-1]))))
+        # A carried-in deduction now has a source month and a state, so the card can name where it came from and offer
+        # the one action that takes it off this month (Main, 10 Dec 2026).
+        from app.models import PayrollCarryIn
+        carried_in_sources = {
+            row.target_item_id: row.source_item_id
+            for row in db.scalars(select(PayrollCarryIn).where(
+                PayrollCarryIn.target_item_id.in_([it.id for it in items] or [-1]),
+                PayrollCarryIn.state == "applied")).all()
+        }
+        source_months = {
+            item_id: db.scalar(select(PayrollRun.period_start).join(
+                PayrollItem, PayrollItem.payroll_run_id == PayrollRun.id).where(PayrollItem.id == item_id))
+            for item_id in set(carried_in_sources.values())
+        }
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
@@ -3976,6 +4085,8 @@ def payroll_run_page(
                 "run": run,
                 "items": items,
                 "debt_item_ids": debt_item_ids,
+                "carried_in_sources": carried_in_sources,
+                "source_months": source_months,
                 "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
@@ -4036,6 +4147,14 @@ PAYSLIP_DOES_NOT_ADD_UP = (
 )
 
 
+def _latin_name_refusal(language: str) -> HTTPException:
+    """The refusal for a document with no Latin name to print, in the page's own language (Main, 10 Dec 2026)."""
+    from app.ar_translit import LatinNameRequired
+    from app.i18n import translate_text
+
+    return HTTPException(status_code=409, detail=translate_text(str(LatinNameRequired()), language))
+
+
 def _payslip_refusal(refusal, language: str) -> HTTPException:
     """The 409 both payslip files answer with, in the page's own language.
 
@@ -4067,6 +4186,7 @@ def payroll_item_payslip(
 ):
     from app.payroll_register_flow import payslip_allowed
     from app.payslip import build_payslip_pdf
+    from app.ar_translit import LatinNameRequired
 
     with SessionLocal() as db:
         run, item = _payslip_item(db, run_id, item_id)
@@ -4084,6 +4204,9 @@ def payroll_item_payslip(
             # A page whose lines do not sum to its own net is never handed to an employee (Main, 10 Dec 2026). The
             # message is an interface message, so it speaks the interface's language, not only the printed page's.
             raise _payslip_refusal(refusal, request.state.language) from refusal
+        except LatinNameRequired as refusal:
+            # An English or Chinese payslip never carries the Arabic name; it stops and asks for the Latin one.
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -4101,6 +4224,7 @@ def payroll_item_payslip_xlsx(
 ):
     from app.payroll_register_flow import payslip_allowed
     from app.payslip import build_payslip_xlsx
+    from app.ar_translit import LatinNameRequired
 
     with SessionLocal() as db:
         run, item = _payslip_item(db, run_id, item_id)
@@ -4116,6 +4240,8 @@ def payroll_item_payslip_xlsx(
         except (PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError) as refusal:
             # The workbook answers what the PDF answers: the same two refusals, the same sentences, the same 409.
             raise _payslip_refusal(refusal, request.state.language) from refusal
+        except LatinNameRequired as refusal:
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
@@ -4197,6 +4323,7 @@ def payroll_register_pdf(
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     from app.payroll_register import build_payroll_register_pdf
+    from app.ar_translit import LatinNameRequired
     from app.payroll_register_flow import register_ready
 
     with SessionLocal() as db:
@@ -4211,6 +4338,9 @@ def payroll_register_pdf(
             # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
             return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
                                         details="، ".join(broken.employees))
+        except LatinNameRequired as refusal:
+            # An English or Chinese register never carries an Arabic name; it stops and asks for the Latin one.
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -4226,6 +4356,7 @@ def payroll_register_xlsx(
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     from app.payroll_register import build_payroll_register_xlsx
+    from app.ar_translit import LatinNameRequired
     from app.payroll_register_flow import register_ready
 
     with SessionLocal() as db:
@@ -4239,6 +4370,8 @@ def payroll_register_xlsx(
         except PayrollRegisterNotReadable as broken:
             return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
                                         details="، ".join(broken.employees))
+        except LatinNameRequired as refusal:
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
@@ -4415,6 +4548,64 @@ def absence_leave_review_route(
             review_absence_leave_conflict(db, db.get(PayrollItem, item_id), admin.username)
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
+
+
+@app.post("/payroll/runs/{run_id}/cancel", dependencies=[Depends(csrf_protect)])
+def cancel_payroll_run_route(
+    run_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Cancel a draft run so its month is free again. Nothing is deleted and the reason is audited."""
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            run = db.scalar(
+                select(PayrollRun).where(PayrollRun.id == run_id).with_for_update()
+            )
+            if run is None:
+                return RedirectResponse("/payroll?error=run", status_code=303)
+            cancel_payroll_run(db, run, admin.username, reason=reason)
+    except PayrollRunCancelRefused:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=cancel_refused", status_code=303)
+    except (ValueError, SQLAlchemyError):
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=cancel", status_code=303)
+    return RedirectResponse("/payroll", status_code=303)
+
+
+@app.post("/payroll/items/{item_id}/carry-in/release", dependencies=[Depends(csrf_protect)])
+def release_carry_in_route(
+    item_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Release a carried-in deduction: the month it came from no longer owes it, so the later month stops taking it.
+
+    The automatic path is cancelling the source run. This is the other door, for the case the source month still stands
+    but the excess is no longer owed, and it needs the same written reason and writes the same audit row.
+    """
+    with SessionLocal() as db:
+        item = db.get(PayrollItem, item_id)
+        if item is None:
+            return RedirectResponse("/payroll?error=run", status_code=303)
+        run_id = item.payroll_run_id
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            from app.models import PayrollCarryIn
+            carry = db.scalar(select(PayrollCarryIn).where(
+                PayrollCarryIn.target_item_id == item_id, PayrollCarryIn.state == "applied"))
+            if carry is None:
+                return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
+            release_carry_in(db, source_item_id=carry.source_item_id, reason=reason, actor=admin.username)
+    except ValueError:
+        # The service refuses a blank reason; the page says so in words instead of a database error.
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release_reason", status_code=303)
+    except SQLAlchemyError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
@@ -7241,6 +7432,8 @@ app.include_router(department_workflow_router(templates))
 app.include_router(policy_editor_router(templates))
 app.include_router(policy_impact_router(templates))
 app.include_router(balance_explanation_router(templates))
+from app.deduction_detail import deduction_router
+app.include_router(deduction_router(templates))
 app.include_router(pay_basis_router(templates))
 
 from app.shift_day_routes import shift_day_router

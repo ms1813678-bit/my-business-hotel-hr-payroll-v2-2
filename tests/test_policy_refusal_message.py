@@ -187,3 +187,23 @@ def test_an_unmapped_refusal_leaves_the_sentence_to_the_screen_and_the_generic_l
     # And the owner reads it in the language of the page: the catalog carries both other languages.
     assert i18n.EN[GENERIC_SENTENCE].strip() and i18n.ZH[GENERIC_SENTENCE].strip()
     assert i18n.EN[GENERIC_SENTENCE] != GENERIC_SENTENCE and i18n.ZH[GENERIC_SENTENCE] != GENERIC_SENTENCE
+
+
+def test_the_draft_review_shows_the_sick_thresholds_not_the_cash_tier():
+    """Review, 10 Dec 2026: the before/after line fell through to "الفئة الكاملة" for every key it did not name, so the
+    sick-alert thresholds were printed as the cash tier on both sides and the numbers the owner was changing were
+    nowhere on the screen."""
+    import types
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/leave/policies'), session={}, query_params={})
+    values = {'tier30_by_insurance_years': True, 'tier30_by_age_50': False,
+              'annual_deduct_unpaid_absence': False, 'annual_deduct_sick': False,
+              'annual_year_basis': 'calendar', 'cash_basis': 'prorated',
+              'holiday_credit_during_sick': True, 'sick_alert_thresholds': (3, 7, 15)}
+    before = {**values, 'sick_alert_thresholds': (5, 10)}
+    draft = types.SimpleNamespace(reason='سبب تجريبي', effective_from_year=None, id=1,
+                                  matching_policy_id=None, saved_policy_id=None)
+    html = main.templates.env.get_template('leave_policies.html').render(request=request, error=False,
+        error_text='', versions=[], values=values, before=before, draft=draft, base_id='', admin='a', csrf_token='t')
+    assert 'الفئة الكاملة' not in html, "the cash tier is not what the sick thresholds say"
+    assert '5,10' in html and '3,7,15' in html, "the thresholds are printed as they were and as they will be"

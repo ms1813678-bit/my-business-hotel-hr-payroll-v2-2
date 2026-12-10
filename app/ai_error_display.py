@@ -96,6 +96,7 @@ _REASONS: dict[str, tuple] = {
     # ---- staff actions ----
     "This action is already cancelled.": ("هذا الإجراء ملغى بالفعل.", None, "该操作已取消。"),
     "An action reserved by or applied to payroll cannot be cancelled here.": ("لا يمكن إلغاء إجراء محجوز أو مطبّق على الرواتب من هنا.", None, "已被工资单预留或应用的操作不能在此取消。"),
+    "The action is already carried into a payroll run that is approved or closed, so it cannot be removed from here. Record an opposite entry for the same amount in next month's run instead.": ("الإجراء اترحّل على مسير معتمد أو مقفول، ومش بيتشال من هنا. اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.", "The action is already carried into an approved or closed payroll run, so it cannot be removed from here. Record an opposite entry for the same amount in next month's run.", "该操作已进入已批准或已关闭的工资单，无法在此撤销。请在下一个月的工资单中录入同金额的反向操作。"),
     "A cancellation reason is required.": ("يلزم ذكر سبب الإلغاء.", None, "需要填写取消原因。"),
     "Only draft actions can be approved.": ("لا يمكن اعتماد إلا الإجراءات في حالة مسودة.", None, "只有草稿状态的操作才能批准。"),
     "An identical active financial action already exists.": ("يوجد بالفعل إجراء مالي نشط مطابق.", None, "已存在相同的有效财务操作。"),

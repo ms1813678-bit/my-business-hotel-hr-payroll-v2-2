@@ -9,6 +9,22 @@ from app.sync_refused_pushes import mark_reviewed, open_refused_pushes, record_r
 from tests.test_sync_stage4_push import Dev, env, push  # noqa: F401
 
 SECRET = "SECRETNAME-Zq9"
+
+
+@pytest.fixture(autouse=True)
+def _clean_refusal_records():
+    """Each case starts from an empty refusal log.
+
+    The cases in this file read the record table as a whole (`count(SyncRefusedPush.id)`), so a row left by another
+    case makes the next one pass or fail for the wrong reason. Cleaning before every case is what keeps a failure here
+    a statement about the code (Main, 10 Dec 2026).
+    """
+    from app.db import engine
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM sync_refused_push_rows"))
+        conn.execute(text("DELETE FROM sync_refused_pushes"))
+        conn.execute(text("DELETE FROM audit_logs WHERE action = 'sync_push_refused_after_restore'"))
+    yield
 MAIN_EPOCH = "1764331200-ab12cd"
 
 
@@ -87,13 +103,22 @@ def test_a_retry_of_the_same_push_adds_no_second_record_and_a_new_epoch_adds_one
 
 
 def test_other_refusals_write_no_record(env):
+    """A row-level refusal (422) names the row and the counter back to the device, so the device can fix it: those are
+    not the stopped-device case and still write no record. The session refusals that leave a device stuck are the ones
+    recorded, whatever their reason (see test_a_refused_session_for_any_reason_is_recorded)."""
     d = Dev(env.asst)
     bad = [d.row("set", "employees", env.emp_uid, "basic_salary", Decimal("1"), Decimal("2"))]
     r = push(env, env.asst, bad)
     assert r.status_code == 422                               # role refusal, not a restore
-    r = push(env, env.fin, _rows(env), protocol_version=99)
     with env.factory() as db:
         assert db.scalar(select(func.count(SyncRefusedPush.id))) == 0
+    # A session the protocol refuses is the stopped-device case: it is recorded now, with the reason it named.
+    r = push(env, env.fin, _rows(env), protocol_version=99)
+    assert r.status_code in (409, 422)
+    with env.factory() as db:
+        recorded = db.scalars(select(SyncRefusedPush.reason)).all()
+        assert len(recorded) == 1 and recorded[0] not in (
+            "device_epoch_newer", "device_counter_ahead", "device_epoch_older_decision_needed", "epoch_mismatch")
 
 
 def test_a_failing_insert_still_returns_the_refusal(env, monkeypatch):
@@ -126,13 +151,18 @@ def test_admin_list_and_mark_reviewed_change_only_status_reviewer_and_time(env):
         db.rollback()
 
 
-def test_record_function_ignores_other_reasons_and_malformed_rows(env):
+def test_record_function_takes_any_reason_and_ignores_a_row_without_a_counter(env):
+    """Main, 10 Dec 2026: the reason is no longer filtered. A row the record cannot name (no origin_counter) still
+    writes nothing, and neither does a blank reason."""
     with env.factory() as db:
         assert record_refused_push(db, device_id=env.fin, role="finance", reason="body_not_acceptable",
-                                   device_epoch=None, main_epoch=None, rows=[]) is None
+                                   device_epoch=None, main_epoch=None, rows=[]) is not None
         assert record_refused_push(db, device_id=env.fin, role="finance", reason="device_epoch_newer",
                                    device_epoch="1", main_epoch=None, rows=[{"origin_counter": 1}]) is None
-        assert db.scalar(select(func.count(SyncRefusedPush.id)).where(SyncRefusedPush.device_id == env.fin)) == 0
+        assert record_refused_push(db, device_id=env.fin, role="finance", reason="   ", device_epoch="",
+                                   main_epoch="", rows=[]) is None
+        reasons = db.scalars(select(SyncRefusedPush.reason).where(SyncRefusedPush.device_id == env.fin)).all()
+        assert reasons == ["body_not_acceptable"]
 
 
 def test_migration_0098_tables_constraints_and_no_value_column():
@@ -158,7 +188,10 @@ def test_retry_returns_the_same_record_and_the_role_is_the_devices_role(env):
         again = record_refused_push(db, **kw)
         assert first is not None and again == first
         assert db.get(SyncRefusedPush, first).role == "assistant_manager"
-        assert record_refused_push(db, **{**kw, "reason": "not_a_restore_reason"}) is None
+        # Any reason is recorded now, and a retry of the same reason returns the same record rather than a second one.
+        other = record_refused_push(db, **{**kw, "reason": "not_a_restore_reason"})
+        assert other is not None and other != first
+        assert record_refused_push(db, **{**kw, "reason": "not_a_restore_reason"}) == other
         db.rollback()
 
 
@@ -223,3 +256,36 @@ def test_any_exception_in_the_record_function_still_returns_the_refusal(env, mon
     _set_epoch(env)
     r = push(env, env.fin, _rows(env), device_epoch="1700000000-aaaaaa")
     assert r.status_code == 409 and r.json()["reason"] == "device_epoch_older_decision_needed"
+
+
+def test_a_refused_session_for_any_reason_is_recorded(env):
+    """Main, 10 Dec 2026: a session the device cannot push is recorded whatever the reason names, so the administrator
+    sees the stopped device instead of an empty screen."""
+    from app.sync_refused_pushes import record_refused_push
+    d = Dev(env.fin)
+    rows = [d.row("set", "employees", env.emp_uid, "full_name", "Ann", SECRET)]
+    with env.factory() as db:
+        push_id = record_refused_push(db, device_id=env.fin, role="finance", reason="incomplete_record",
+                                      device_epoch="", main_epoch="", rows=rows)
+    assert push_id is not None
+    with env.factory() as db:
+        heads = db.scalars(select(SyncRefusedPush).where(SyncRefusedPush.device_id == env.fin)).all()
+        assert [h.reason for h in heads] == ["incomplete_record"]
+        assert [(h.row_count, h.status) for h in heads] == [(1, "open")]
+        assert [head.reason for head, _ in open_refused_pushes(db)] == ["incomplete_record"]
+
+
+def test_a_record_the_database_refuses_is_named_in_the_log(env, monkeypatch, caplog):
+    """The reason is written whatever it says, so the failure that used to be swallowed silently now names the device
+    and the reason in the log: the refusal still comes back as the refusal, but it is not invisible."""
+    import logging
+    import app.sync_refused_pushes as m
+    monkeypatch.setattr(m, "SyncRefusedPushRow", None)     # calling None raises inside the record function
+    d = Dev(env.fin)
+    rows = [d.row("set", "employees", env.emp_uid, "full_name", "Ann", SECRET)]
+    with caplog.at_level(logging.ERROR, logger="app.sync_refused_pushes"):
+        with env.factory() as db:
+            assert record_refused_push(db, device_id=env.fin, role="finance", reason="repair_required",
+                                       device_epoch="", main_epoch="", rows=rows) is None
+    lines = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any(env.fin in line and "repair_required" in line for line in lines), lines

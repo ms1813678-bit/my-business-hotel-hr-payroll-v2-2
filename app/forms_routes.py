@@ -8,6 +8,7 @@ or when debt cannot be confirmed (Mo, 30 Nov 10:36 and 10:50 as relayed by the l
 The typed screen without employee_id stays open but does not print: without a linked employee nothing can be checked against the dues or the debt, so print and Word are refused there too (F-O2). Nothing posts to payroll, leave or any ledger.
 The print page has the Arabic sheet on the front and the Chinese sheet on the back.
 """
+import logging
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
 
@@ -31,6 +32,19 @@ from app.models import AdminAccount, AuditLog, Employee
 # 9 Dec 2026). It used to print with a warning in the toolbar; a signed clearance sheet carries figures nobody
 # checked, and the paper does not show that it was unchecked. This replaces the warn-only branch of Decision 3 for
 # this case only: a typed amount that differs from the computed dues is still a warning, never a refusal.
+logger = logging.getLogger(__name__)
+
+# Every refused document leaves one line naming the employee, the reason and the route. A refusal that only reaches the
+# page reads in the server log as a plain 200, so a sheet that never printed cannot be told from one that did
+# (Main, 10 Dec 2026).
+REFUSAL_REASON_DEBT_OPEN = "debt_open_no_plan"
+REFUSAL_REASON_NEGATIVE_DUES = "negative_dues"
+
+
+def refusal_line(where, employee_id, reason, message):
+    logger.warning("form refused route=%s employee=%s reason=%s message=%s",
+                   where, employee_id, reason, message)
+
 NO_EMPLOYEE_REFUSED = ("لا يمكن طباعة ورقة إخلاء الطرف بدون موظف مرتبط: لا يمكن التحقق من المستحقات والدين. "
                        "اختر الموظف أولا ثم أعد الطباعة.")
 
@@ -235,34 +249,47 @@ def forms_router(templates):
         return page(request, admin, "forms_clearance.html", values=values, error=error, warning=warning,
                     connected=connected)
 
-    def gate(db, form, ident, language="ar"):
+    def gate(db, form, ident, language="ar", where=""):
         """For the connected screen: refuse while a debt is open or the debt cannot be confirmed.
 
         Returns (error, warning). A form with no employee is refused, not printed (F-O2): nothing can be checked
         against the dues or the debt, and a printed clearance sheet carries figures nobody verified. A typed amount
         that differs from the computed dues stays warn-only.
+
+        A refusal the prefill can name is shown with its own sentence, the same one the connected screen shows: the
+        clerk was told "the dues could not be confirmed" and went looking at the amounts while the actual cause was a
+        leave decision that was never saved (Main, 10 Dec 2026). Each refusal also leaves a log line.
         """
         raw = form.get("employee_id")
         if raw is None or str(raw) == "":
+            refusal_line(where, None, "no_employee", NO_EMPLOYEE_REFUSED)
             return NO_EMPLOYEE_REFUSED, None
         employee_id = employee_id_of(form)
         if employee_id is None:
+            refusal_line(where, None, "employee_invalid", "الموظف غير صالح.")
             return "الموظف غير صالح.", None
         employee = db.get(Employee, employee_id)
         end = clearance_prefill.last_service_end(db, employee_id) if employee else None
         if employee is None or end is None:
-            return clearance_prefill.reason_ar("last_work_day_not_recorded"), None
+            message = clearance_prefill.reason_ar("last_work_day_not_recorded")
+            refusal_line(where, employee_id, "last_work_day_not_recorded", message)
+            return message, None
         result = clearance_prefill.prefill(db, employee_id,
                                            leave_fresh=clearance_prefill.check_leave_fresh(db, employee_id, ident))
         if debt_open(result) and not plan_ok(db, employee_id, result):
-            return "المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.", None
+            message = ("المخالصة مفتوحة: على الموظف دين. لا تُطبع ورقة إخلاء الطرف النهائية حتى تحديد طريقة السداد.")
+            refusal_line(where, employee_id, REFUSAL_REASON_DEBT_OPEN, message)
+            return message, None
         if result.status != "complete":
-            return "تعذر التأكد من المستحقات والدين. أكمل بيانات المصدر قبل الطباعة.", None
+            message = clearance_prefill.reason_ar(result.reason)
+            refusal_line(where, employee_id, result.reason, message)
+            return message, None
         computed = None if result.net is None else Decimal(str(result.net.net))
         if computed is not None and computed < 0:
             # Mo's decision through Main, 7 Dec 2026: when the computed dues are negative the sheet cannot be printed
             # at all. The clerk cannot type a negative received amount, so any printed sheet here carries an invented
             # figure, and a warning is not enough for that.
+            refusal_line(where, employee_id, REFUSAL_REASON_NEGATIVE_DUES, NEGATIVE_DUES_REFUSED)
             return NEGATIVE_DUES_REFUSED, None
         return None, amount_warning(form, result, language)
 
@@ -297,9 +324,9 @@ def forms_router(templates):
             return None
         return {"written": written, "computed": computed_printed, "difference": written - computed_printed}
 
-    def connected_form(db, form, ident, language="ar"):
+    def connected_form(db, form, ident, language="ar", where=""):
         """(blocked message, warning, difference detail, form dict). The paper prints what was posted."""
-        error, warning = gate(db, form, ident, language)
+        error, warning = gate(db, form, ident, language, where)
         return error, warning, dict(form)
 
     @router.get("/forms/clearance")
@@ -376,7 +403,7 @@ def forms_router(templates):
     def receipt_form(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         return page(request, admin, "forms_receipt.html")
 
-    def clearance_confirmed(db, form, admin, language, ident):
+    def clearance_confirmed(db, form, admin, language, ident, where=""):
         """(blocked, warning, form, detail) with the difference detail, and the confirmation rule applied.
 
         Mo's decision through Main, 7 Dec 2026: a sheet whose written amount differs from the computed dues prints
@@ -386,7 +413,7 @@ def forms_router(templates):
         record_clearance_difference once the sheet rendered, so a render that fails leaves no row claiming a print
         (reviewer, 9 Dec 2026).
         """
-        blocked, warning, form = connected_form(db, form, ident, language)
+        blocked, warning, form = connected_form(db, form, ident, language, where)
         detail = None if blocked else difference_detail_of(db, form, ident)
         if warning and detail is not None:
             if str(form.get("confirm_amount", "")).strip() != "1":
@@ -428,8 +455,10 @@ def forms_router(templates):
         try:
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
+            refusal_line("/forms/clearance/print", employee_id_of(form), "form_input", str(exc))
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
-        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
+        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin),
+                                                            where="/forms/clearance/print")
         if blocked:
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS), error=blocked)
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
@@ -451,8 +480,10 @@ def forms_router(templates):
         try:
             data = forms_print.parse_clearance(form)
         except forms_print.FormInputError as exc:
+            refusal_line("/forms/clearance/docx", employee_id_of(form), "form_input", str(exc))
             return page(request, admin, "forms_clearance.html", values=keep(form, CLEARANCE_FIELDS), error=str(exc))
-        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin))
+        blocked, warning, form, detail = clearance_confirmed(db, form, admin, language, identity_of(request, admin),
+                                                            where="/forms/clearance/docx")
         if warning and str(form.get("confirm_amount", "")).strip() != "1":
             return clearance_view(request, admin, db, employee_id_of(form), values=keep(form, CLEARANCE_FIELDS),
                                   warning=warning)

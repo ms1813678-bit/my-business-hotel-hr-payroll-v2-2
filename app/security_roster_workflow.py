@@ -139,30 +139,34 @@ def confirm_security_roster_day(db, work_date: date, roster: dict, admin: AdminA
     if existing:
         raise ValueError("security_roster_date_already_has_assignments_review_before_replacing")
 
-    for item in proposal["assignments"]:
-        db.add(SecurityShiftAssignment(
-            employee_id=item["employee_id"],
-            work_date=work_date,
-            shift_pattern_id=item["shift_pattern_id"],
-            notes=f"Approved from security roster by {admin.username}; {item['duration_hours']}h",
-        ))
-    db.add(AuditLog(
-        actor=admin.username,
-        action="security_roster_day_approved",
-        entity_type="security_roster",
-        entity_id=work_date.isoformat(),
-        new_value="; ".join(
-            f"{employee_id}:{value if isinstance(value, str) else value.strftime('%H:%M')}"
-            for employee_id, value in sorted(roster.items())
-        ),
-        reason="Administrator confirmed reviewed security roster day",
-    ))
+    # The caller owns the surrounding transaction, so a failure here is undone inside a savepoint: `db.rollback()`
+    # also threw away everything the caller had already done in the same transaction, including days it approved
+    # before this one (review, 10 Dec 2026).
+    savepoint = db.begin_nested()
     try:
-        # Force all inserts now so a partial assignment set cannot be mistaken
-        # for a successful approval. The caller owns the surrounding transaction.
+        for item in proposal["assignments"]:
+            db.add(SecurityShiftAssignment(
+                employee_id=item["employee_id"],
+                work_date=work_date,
+                shift_pattern_id=item["shift_pattern_id"],
+                notes=f"Approved from security roster by {admin.username}; {item['duration_hours']}h",
+            ))
+        db.add(AuditLog(
+            actor=admin.username,
+            action="security_roster_day_approved",
+            entity_type="security_roster",
+            entity_id=work_date.isoformat(),
+            new_value="; ".join(
+                f"{employee_id}:{value if isinstance(value, str) else value.strftime('%H:%M')}"
+                for employee_id, value in sorted(roster.items())
+            ),
+            reason="Administrator confirmed reviewed security roster day",
+        ))
+        # Force all inserts now so a partial assignment set cannot be mistaken for a successful approval.
         db.flush()
+        savepoint.commit()
     except IntegrityError as exc:
-        db.rollback()
+        savepoint.rollback()
         raise ValueError(
             "security_roster_approval_conflict_or_persistence_failure"
         ) from exc

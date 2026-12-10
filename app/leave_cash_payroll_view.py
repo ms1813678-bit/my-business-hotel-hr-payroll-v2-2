@@ -20,7 +20,10 @@ def verified_cash_liabilities(db, *, payroll_item_id):
     item = db.get(PayrollItem, payroll_item_id)
     if item is None:
         raise ValueError('Payroll item not found.')
-    receipts = db.scalars(select(LeaveCashOut).where(LeaveCashOut.payroll_item_id == payroll_item_id)
+    # A reversed cash-out is not a liability: its days went back through the counter credit, and the receipt says so
+    # in its own cancellation record (Main, 10 Dec 2026). It stays in the table as history, not as money owed.
+    receipts = db.scalars(select(LeaveCashOut).where(LeaveCashOut.payroll_item_id == payroll_item_id,
+                                                     LeaveCashOut.cancelled_at.is_(None))
                           .order_by(LeaveCashOut.id)).all()
     rows, seen_ledgers = [], set()
     for r in receipts:

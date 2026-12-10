@@ -37,6 +37,9 @@ class DepartmentFingerprintReview:
     establishes_attendance_or_balance: bool = False
 
 
+UNREADABLE_ROW_LIMIT = 200000
+
+
 def preview_department_fingerprint_review(*, department: WorkbookReturnPreview,
                                           fingerprint: FingerprintEvidence):
     if not isinstance(department, WorkbookReturnPreview) or not isinstance(fingerprint, FingerprintEvidence):
@@ -63,9 +66,14 @@ def preview_department_fingerprint_review(*, department: WorkbookReturnPreview,
                 'invalid_row_column_count','missing_employee_data_row','invalid_employee_identity'}:
             key = (issue.get('employee_id'), issue.get('work_date'))
             unreadable_index.setdefault(key, []).append(issue)
+    # One unreadable row is one row of the file, whatever the calendar does with it. Counting it once per day it
+    # touches made a single bad header row look like thousands, and a month with a few unreadable rows could be
+    # refused for a bound it never crossed (review, 10 Dec 2026).
+    unreadable_rows = [issue for group in unreadable_index.values() for issue in group]
+    if len(unreadable_rows) > UNREADABLE_ROW_LIMIT:
+        raise ValueError('Bounded unreadable evidence review required.')
     key_set = set(keys)
     by_day = {}; unmatched=[]
-    unreadable_references = 0
     for event in fingerprint.occurrences:
         employee_id, timestamp = event.get('employee_id'), event.get('punch_at')
         if type(timestamp) is not datetime:
@@ -84,9 +92,6 @@ def preview_department_fingerprint_review(*, department: WorkbookReturnPreview,
         issue_keys = ((item.employee_id,item.work_date), (item.employee_id,None),
                       (None,item.work_date), (None,None))
         unreadable=tuple(issue for key in issue_keys for issue in unreadable_index.get(key, ()))
-        unreadable_references += len(unreadable)
-        if unreadable_references > 200000:
-            raise ValueError('Bounded unreadable evidence review required.')
         if item.code is None:
             state='unknown_department_day'
         elif item.code=='P':

@@ -845,24 +845,11 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
 def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
     """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero).
 
-    An excess that a recorded debt already covers is not a carry (review D10). The debt is the one instrument for
-    that money: carrying it as well takes it off the pay a second time while the debt stays open, and an employee
-    whose last work day moves later ends up with a second debt on top of the first.
+    The rule lives in app.payroll_carry_in: an excess a recorded debt already covers is not a carry (review D10), and a
+    carry that was released never applies again (Main, 10 Dec 2026).
     """
-    from app.models import EmployeeDebt
-    previous = db.execute(
-        select(PayrollItem.id, PayrollItem.carried_out_amount)
-        .join(PayrollRun, PayrollRun.id == PayrollItem.payroll_run_id)
-        .where(PayrollItem.employee_id == employee_id, PayrollRun.period_start < start)
-        .order_by(PayrollRun.period_start.desc())
-        .limit(1)
-    ).first()
-    if previous is None:
-        return money(Decimal("0.00"))
-    item_id, carried = previous
-    if db.scalar(select(EmployeeDebt.id).where(EmployeeDebt.payroll_item_id == item_id)) is not None:
-        return money(Decimal("0.00"))
-    return money(Decimal(str(carried or 0)))
+    from app.payroll_carry_in import source_of
+    return source_of(db, employee_id, start)[1]
 
 
 def _later_item(db: Session, item: PayrollItem, run: PayrollRun):
@@ -928,14 +915,16 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     if open_review_items > 0 and not threeway_acknowledged:
         raise ValueError("Open three-way review items for this month must be acknowledged before payroll.")
     existing = db.scalar(
-        select(PayrollRun.id).where(PayrollRun.period_start == start)
+        select(PayrollRun.id).where(PayrollRun.period_start == start, PayrollRun.status != "cancelled")
     )
     if existing is not None:
         raise ValueError("A payroll run already exists for this month.")
     # A later month cannot be
     # created while an earlier month's run is still open (draft, approved or reopened).
     earlier_open = db.scalar(
-        select(PayrollRun.id).where(PayrollRun.period_start < start, PayrollRun.status != "closed").limit(1)
+        select(PayrollRun.id).where(
+            PayrollRun.period_start < start, PayrollRun.status.notin_(("closed", "cancelled"))
+        ).limit(1)
     )
     if earlier_open is not None:
         raise ValueError("An earlier payroll run is still open; close it before creating a later month.")
@@ -949,6 +938,12 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
     periods_by_employee: dict[int, list[EmployeeServicePeriod]] = {}
     for period in service_periods:
         periods_by_employee.setdefault(period.employee_id, []).append(period)
+
+    if not periods_by_employee:
+        # Refused before the run row is created, so nothing is written at all (Main, 10 Dec 2026).
+        raise NoEmployeeInServiceError(
+            'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
+        )
 
     run = PayrollRun(
         overtime_daily_required=True,
@@ -1159,6 +1154,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         )
         db.add(payroll_item)
         db.flush()
+        from app.payroll_carry_in import record_carry_in
+        record_carry_in(db, payroll_item, created_by=actor)
         _write_absence_day_rates(db, payroll_item, salary_basis, mid_period_basic_changes, start, end,
                                  absence_weights_by_employee.get(employee_id))
         if charged_days:
@@ -1167,6 +1164,16 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             )
         included_employee_ids.add(employee_id)
         recompute_payroll_item(payroll_item, run)
+
+    if not included_employee_ids:
+        # A run with no items is a trap. It can be created, but approval refuses it ("a payroll run without employee
+        # items cannot be approved"), close needs an approved run, nothing deletes a run, and the later-month guard
+        # then refuses every month after it: the hotel would need a database to get out, which its laptop forbids.
+        # Refusing at the door is the fix; cancel_payroll_run below is the way out of a run already created (Main,
+        # 10 Dec 2026).
+        raise NoEmployeeInServiceError(
+            'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
+        )
 
     # Reserve only the source records actually included in this run snapshot.
     # A later-paid advance or later-approved staff action must not be consumed
@@ -2198,6 +2205,100 @@ def _daily_overtime_evidence(db: Session, items) -> bool:
     return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
 
 
+def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> list[str]:
+    """Bring each item's position and department snapshots up to the employee's current values.
+
+    Money already follows a change made mid-month (a basic salary change is split by date), but the sheet described the
+    employee as they were when the draft was created: an employee promoted on the 15th, in a run drafted on the 5th and
+    approved on the 30th, was handed a payslip carrying the old title. Main's decision of 10 Dec 2026 (a technical
+    decision, no owner decision covers it): the position and the department follow the employee up to the approval and
+    are frozen by it, because the approval is the moment of payment and the sheet is the record of it.
+
+    Called from `approve_payroll_run` only. An approved run is never touched again.
+    """
+    from app.models import Department
+
+    # Read the items back: the approval refreshes entries before this runs, and a row handed in earlier may no longer be
+    # the row the run holds.
+    db.flush()
+    changed = []
+    for item in db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all():
+        employee = db.get(Employee, item.employee_id)
+        if employee is None:
+            continue
+        department = db.get(Department, employee.department_id) if employee.department_id else None
+        wanted = {
+            "position_snapshot": employee.position or "",
+            "position_en_snapshot": employee.position_en,
+            "position_zh_snapshot": employee.position_zh,
+            "department_name_snapshot": getattr(department, "name", None) or "",
+            "department_name_en_snapshot": getattr(department, "name_en", None),
+            "department_name_zh_snapshot": getattr(department, "name_zh", None),
+        }
+        moved = {field: (getattr(item, field, None), value) for field, value in wanted.items()
+                 if getattr(item, field, None) != value}
+        if not moved:
+            continue
+        for field, (_old, value) in moved.items():
+            setattr(item, field, value)
+        db.add(AuditLog(
+            actor=actor, action="payroll_item_identity_refreshed", entity_type="payroll_item",
+            entity_id=str(item.id),
+            old_value="; ".join(f"{field}={old}" for field, (old, _new) in moved.items()),
+            new_value="; ".join(f"{field}={new}" for field, (_old, new) in moved.items()),
+            reason="Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026).",
+        ))
+        changed.append(item.employee_code_snapshot)
+    return changed
+
+
+class NoEmployeeInServiceError(ValueError):
+    """A payroll run for a month with nobody in service: refused before anything is written."""
+
+
+class PayrollRunCancelRefused(ValueError):
+    """A draft run that carries payments cannot be cancelled; the refusal names the step that exists."""
+
+
+def cancel_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str) -> None:
+    """Cancel a draft run so the month is free again, with a written reason in the audit trail.
+
+    Nothing is deleted: the run keeps its rows and its status says what happened. A run that carries payments cannot be
+    cancelled, because the money would then belong to a month that no longer exists - that refusal names the payment
+    correction the app already has. Only a draft can be cancelled: a reopened run's payments sit in the closed run it
+    came from, and cancelling it would strand them.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise PayrollRunCancelRefused("A written reason is required to cancel a payroll run.")
+    if run.status != "draft":
+        raise PayrollRunCancelRefused(
+            "Only a draft payroll run can be cancelled; this run is %s." % run.status
+        )
+    payments = db.scalar(
+        select(func.count()).select_from(PayrollPayment).join(
+            PayrollItem, PayrollItem.id == PayrollPayment.payroll_item_id
+        ).where(PayrollItem.payroll_run_id == run.id)
+    )
+    if payments:
+        # The real exit, named: the payment is corrected on the item's payments panel, and once no payment is left the
+        # run can be cancelled. Saying "cancel it later" without that step is what left HR with no way out.
+        raise PayrollRunCancelRefused(
+            "This run carries %d recorded payment(s). Correct or remove each payment on the employee's payments "
+            "panel first, then cancel the run." % payments
+        )
+    old = run.status
+    run.status = "cancelled"
+    _audit(
+        db, actor=actor, action="payroll_run_cancelled", entity_type="payroll_run",
+        entity_id=str(run.id), old_value=old, new_value="cancelled", reason=reason,
+    )
+    # The month is gone, so the excess it carried is no longer owed: release it here, not by hand, or the later month
+    # keeps deducting money for a month that no longer exists (Main, 10 Dec 2026).
+    from app.payroll_carry_in import release_for_cancelled_run
+    release_for_cancelled_run(db, run, actor, reason)
+
+
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,
                         reason: str | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
@@ -2284,6 +2385,10 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # Every change came from entries the reviewer's screen already had, so the figures the approval brings in are
         # the figures it records.
         capture_reviewed_figures(db, run, actor)
+    # The sheet is frozen at the approval, so it must describe the employee as they are at that moment (Main,
+    # 10 Dec 2026). Runs after the reviewed-figures comparison, which measures money only, so a title change neither
+    # trips it nor hides a figure change.
+    refresh_identity_snapshots(db, run, actor=actor)
     old = run.status
     run.status = "approved"
     run.approved_by = actor

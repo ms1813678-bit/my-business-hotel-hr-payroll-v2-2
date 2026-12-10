@@ -30,7 +30,7 @@ from app.db import get_db
 from app.models import SyncChangeLog, SyncDeviceState, SyncReturnedSession
 from app.restore_lock import read_restore_epoch
 from app.sync_journal_hook import SUPPRESS_KEY
-from app.sync_refused_pushes import RESTORE_REASONS, record_refused_push
+from app.sync_refused_pushes import record_refused_push
 from app.sync_apply_writer import (MAIN_ONLY_EDIT_FIELDS, MAIN_ONLY_EDIT_MESSAGE, OpRefused, apply_op,
                                    build_context, may_edit, pending_incomplete, precheck, take_corrections,
                                    validate_touched)
@@ -175,9 +175,10 @@ def sync_push_router(main_device_id="main"):
                             payload["message"] = MAIN_ONLY_EDIT_MESSAGE
                 return _json(payload)
             db.rollback()
-            if result.reason in RESTORE_REASONS:
-                record_refused_push(db, device_id=device.device_id, role=state.role, reason=result.reason,
-                                    device_epoch=body.device_epoch, main_epoch=main_text, rows=rows)
+            # Every refused session is recorded, whatever its reason: a refusal the administrator cannot see is a device
+            # that stops with no way forward (Main, 10 Dec 2026).
+            record_refused_push(db, device_id=device.device_id, role=state.role, reason=result.reason,
+                                device_epoch=body.device_epoch, main_epoch=main_text, rows=rows)
             return _json({"outcome": result.outcome, "reason": result.reason}, 409)
         except OpRefused as exc:
             db.rollback()

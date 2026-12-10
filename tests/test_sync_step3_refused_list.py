@@ -190,7 +190,10 @@ def test_english_and_chinese_pages_have_no_arabic_left_and_every_string_has_an_e
     assert "手动录入" in zh and "员工" in zh and "国籍" in zh
     source = Path("app/templates/sync_refused.html").read_text(encoding="utf-8")
     texts = {t.strip() for t in re.findall(r"[^<>{}%]*[\u0600-\u06FF][^<>{}%]*", source) if t.strip() not in ("(", ")")}
-    texts |= set(KIND_LABELS.values()) | set(FIELD_LABELS.values())
+    from app.sync_refused_routes import GENERIC_TEXT, REASON_TEXT
+    # The next-step sentences are built in Python, so the template sweep above never sees them: a Chinese entry that was
+    # still Arabic passed this test until the list below was added (10 Dec 2026).
+    texts |= set(KIND_LABELS.values()) | set(FIELD_LABELS.values()) | set(REASON_TEXT.values()) | {GENERIC_TEXT}
     for ar in texts:
         assert EN.get(ar) and ZH.get(ar), ar
         assert not re.search(r"[\u0600-\u06FF]", EN[ar] + ZH[ar]), ar
@@ -226,3 +229,40 @@ def test_the_cap_is_200_lines_per_refusal_and_the_rest_is_counted(lst):
         text = c.get("/sync/refused").text
     assert text.count("لم يُدخل") == 200 and re.search(r'تعديلات أخرى غير معروضة</span>: <strong dir="ltr">62<', text)
     assert 'dir="ltr">200</td>' in text and 'dir="ltr">201</td>' not in text
+
+
+def _record_refusal(env, reason):
+    from app.sync_refused_pushes import record_refused_push
+    from tests.test_sync_stage4_push import Dev
+    d = Dev(env.fin)
+    rows = [d.row("set", "employees", env.emp_uid, "full_name", "Ann", SECRET)]
+    with env.factory() as db:
+        return record_refused_push(db, device_id=env.fin, role="finance", reason=reason,
+                                   device_epoch="", main_epoch="", rows=rows)
+
+
+def test_a_refusal_for_another_reason_says_what_to_do_next(lst):
+    """Main, 10 Dec 2026: the screen used to call every refusal a restore refusal and give the restore advice. A push
+    refused for another reason now names its own step, in the page's own language."""
+    from app.sync_refused_routes import REASON_TEXT
+    assert _record_refusal(lst, "incomplete_record") is not None
+    with TestClient(app) as c:
+        _login(c, lst.admin)
+        ar = c.get("/sync/refused").text
+        assert REASON_TEXT["incomplete_record"] in ar
+        assert "incomplete_record" in ar                       # the code, for support
+        assert "الجهاز نفسه لا يعمل بعد الآن بهذا الرقم" not in ar   # the restore advice does not apply
+        c.cookies.set("my_hr_language", "en")
+        en = c.get("/sync/refused").text
+    from app.i18n import EN
+    assert EN[REASON_TEXT["incomplete_record"]] in en
+    assert REASON_TEXT["incomplete_record"] not in en
+
+
+def test_a_restore_refusal_keeps_its_own_sentence(lst):
+    _refuse(lst)
+    with TestClient(app) as c:
+        _login(c, lst.admin)
+        text = c.get("/sync/refused").text
+    assert "رُفض بعد استرجاع نسخة احتياطية" in text
+    assert "الجهاز نفسه لا يعمل بعد الآن بهذا الرقم" in text

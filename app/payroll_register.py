@@ -669,7 +669,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
                    f"{L('استُخرج في:')} {generated_at.strftime('%d/%m/%Y %H:%M')}")
     document.build(
         story, onFirstPage=cream_page, onLaterPages=cream_page,
-        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None),
+        # 11 mm from the paper edge, not 7: the footer sat 6.4 mm from it, inside the 6.35 mm no laser printer can
+        # reach, so it was cut or the whole sheet was scaled down to fit (Main, 10 Dec 2026). The bottom margin is
+        # 14 mm, so the footer still sits below the last table row.
+        canvasmaker=_NumberedCanvas.build(font_name, footer_text, language, cell_ if language == "zh" else None,
+                                          footer_y_mm=11),
     )
     return output.getvalue()
 

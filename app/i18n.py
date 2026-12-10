@@ -3754,6 +3754,56 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "The action could not be cancelled. Write a clear reason. An action already carried into an approved or closed run is not removed from here: record an opposite entry for the same amount in next month's run.",
+    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    "إلغاء تأكيد الصرف": "Reverse the payment confirmation",
+    "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "Only a paid advance can have its payment confirmation reversed.",
+    "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "Write the reason for reversing the payment confirmation (300 characters or fewer).",
+    "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "The payment confirmation could not be reversed. Nothing was changed.",
+    "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "The payment confirmation cannot be reversed: an installment of this advance has already been deducted by payroll. That deduction stands, and reversing here would not remove it.",
+    "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "Use this when the payment was recorded by mistake or the money was never handed over. The advance goes back to approved, its installment schedule is free again, and you can record the payment with the right date. It is refused once an installment has been deducted by payroll.",
+    # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
+    "أيام هذا الموظف أكثر من %(limit)s: المعروض أحدث %(limit)s يومًا فقط، وما قبلها مش داخل القائمة.": "This employee has more days than the limit shown: only the latest days are listed, and anything before them is not in the list.",
+    "إلغاء الدفعة": "Reverse the payment",
+    "الإلغاء": "Reversal",
+    "السطور بتقرّب كل يوم لوحده والمحرك بيقرّب الشهر كله، فالفرق بيظهر هنا بدل ما يتخفي.": "The lines round each day on its own and the engine rounds the whole month, so the difference is shown here instead of hidden.",
+    "قائمة الموظفين أطول من %(limit)s: المعروض أول %(limit)s موظف بالكود فقط. لو الموظف المطلوب مش ظاهر هنا، فمش هيظهر في القائمة دي ولو كان موجود.": "The employee list is longer than the limit shown: only the first employees by code are listed. If the employee you need is not here, this list cannot show them even when they exist.",
+    "لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود.": "The allowances cannot be edited: this month carries an amount into a later month that already exists.",
+    "مسير أُعيد فتحه بعد النسخة:": "Payroll run reopened after the restore:",
+    "نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل. ولو كانت النافذتان متلاصقتين (نهاية واحدة هي بداية التالية) فهما تتشاركان لحظة واحدة، والبصمة الواقعة على هذه اللحظة لا تُنسب إلى واحدة منهما؛ افصل بين النافذتين بدقيقة على الأقل.": "The selected configured windows overlap, even if there is no punch in the overlap. If the two windows touch (one ends where the next begins) they share one instant, and a punch on that instant belongs to neither of them; leave at least one minute between the two windows.",
+    "يعرض أحدث %(limit)s سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.": "Shows the selected employee's latest attendance records. A missing record does not mean zero hours.",
+    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "This month carries an amount into a later month that is still a draft. Cancel that later run from its page (a written reason, no payments), then edit the allowances, then create the later run again.",
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "This month carries an amount into a later month that is already approved or closed. That figure is committed and cannot be changed from here; approve this month as it stands.",
+    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "No employee is in service in the requested month, so there is no payroll run to create. Check the service periods and hire dates, then try again.",
+    "إلغاء المسير": "Cancel the run",
+    "مرحَّل من الشهر السابق": "Carried from the previous month",
+    "من مسير": "from the payroll run of",
+    "إفراج عن الخصم المرحَّل": "Release the carried deduction",
+    "الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.": "Releasing takes the carried deduction off this month because the month it came from no longer owes it. The reason is recorded in the audit trail.",
+    "سبب الإفراج": "Release reason",
+    "إفراج": "Release",
+    "تعذر الإفراج عن الخصم المرحَّل: مطلوب سبب مكتوب. مفيش حاجة اتغيّرت.": "The carried deduction could not be released: a written reason is required. Nothing was changed.",
+    "تعذر الإفراج عن الخصم المرحَّل. مفيش حاجة اتغيّرت.": "The carried deduction could not be released. Nothing was changed.",
+    "الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.": "Cancelling frees the month again without deleting any record, and the reason is written to the audit trail. If payments are recorded, correct them first on the employee's payments panel.",
+    "تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.": "The run could not be cancelled: a written reason is required and only a draft can be cancelled. If payments are recorded, correct them first on the employee's payments panel, then cancel the run.",
+    "تعذر إلغاء المسير. مفيش حاجة اتغيّرت.": "The run could not be cancelled. Nothing was changed.",
+    # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
+    "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "Employee %s: an attendance code on %s falls after the end of service, or on a day outside the service period. Remove the code from that day or correct the service period, then show the evidence again.",
+    "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "There is no saved monthly earning for employee %s on the selected source, so the termination evidence cannot be shown. Calculate the monthly earning for this employee on that source, then show the evidence again.",
+    "تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.": "The termination evidence for employee %s could not be shown: the evidence data is missing or unreadable. Check the end-of-service date, the service period and the register, then show it again.",
+    "المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.": "The review is busy with another save at this moment. Wait two seconds and try again.",
+    "تعذرت مراجعة الاستحقاق: %s": "The earning review could not be completed: %s",
+    "تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.": "The earning review failed because of a database error. Nothing was recorded. Try again.",
+    "المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.": "The selected source is not valid. Choose the month and the employees again on the source selection screen, then open the review.",
+    "المصدر المحفوظ مش متاح أو اتغيّر بعد ما اتعمل عليه الشهر. اختار المصدر من جديد وافتح المراجعة تاني.": "The saved source is unavailable, or it changed after the month was built on it. Choose the source again and reopen the review.",
+    "الموظف ده مش موجود في المصدر المختار، أو متسجل فيه أكتر من مرة. راجع اختيار الموظفين في المصدر.": "This employee is not in the selected source, or appears in it more than once. Check the employee selection in the source.",
+    "الطلب ناقص: لازم تاريخ التقييم وسبب مكتوب ونوع المراجعة، من غير أي حقل زيادة.": "The request is incomplete: it needs the evaluation date, a written reason and the review type, with no extra field.",
+    "اكتب سبب المراجعة (أقل من ١٠٠٠ حرف) واختار نوع المراجعة، وبعدها ابعت تاني.": "Write the review reason (under 1,000 characters) and choose the review type, then send it again.",
+    "التأكيد ناقص. راجع النتيجة المعروضة، واضغط زر التأكيد بعد ما تعلّم إنك راجعتها.": "The confirmation is missing. Review the result shown, tick that you reviewed it, then press the confirm button.",
+    "المراجعة دي اتغيّرت أو انتهت صلاحيتها. اعمل المراجعة من الأول.": "This review changed or expired. Start the review again.",
+    "أرصدة افتتاحية يدوية: {suffix}": "Manual HR opening: {suffix}",
     "تأكيد سجل الإجازة رقم {n}": "Confirmed leave record #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "Cancellation of leave record #{n}: {suffix}",
     "اعتماد الطلب رقم {n}: {suffix}": "Approved request #{n}: {suffix}",
@@ -3762,6 +3812,56 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "无法取消该操作。请填写明确原因。已进入已批准或已关闭工资单的操作不能在此撤销：请在下一个月的工资单中录入同金额的反向操作。",
+    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    "إلغاء تأكيد الصرف": "撤销付款确认",
+    "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "只有已支付的预支款才能撤销付款确认。",
+    "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "请填写撤销付款确认的原因（不超过 300 个字符）。",
+    "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "无法撤销付款确认。未作任何更改。",
+    "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "无法撤销付款确认：该预支款的一期已由工资单扣除。该扣款继续有效，在此撤销不会删除它。",
+    "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "用于付款记录有误或款项未交付的情况。预支款将回到「已批准」，分期计划重新可用，可按正确日期重新记录付款。若某期已由工资单扣除，则不允许撤销。",
+    # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
+    "أيام هذا الموظف أكثر من %(limit)s: المعروض أحدث %(limit)s يومًا فقط، وما قبلها مش داخل القائمة.": "该员工的记录超过显示上限：仅列出最近的记录，之前的记录不在列表中。",
+    "إلغاء الدفعة": "撤销付款",
+    "الإلغاء": "撤销",
+    "السطور بتقرّب كل يوم لوحده والمحرك بيقرّب الشهر كله، فالفرق بيظهر هنا بدل ما يتخفي.": "各行按日单独取整，引擎按整月取整，因此差额在此显示而不是被隐藏。",
+    "قائمة الموظفين أطول من %(limit)s: المعروض أول %(limit)s موظف بالكود فقط. لو الموظف المطلوب مش ظاهر هنا، فمش هيظهر في القائمة دي ولو كان موجود.": "员工列表超过显示上限：仅按编号列出前几位员工。若需要的员工未出现，即使存在也不会显示在此列表中。",
+    "لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود.": "无法修改津贴：本月将金额结转至已存在的后续月份。",
+    "مسير أُعيد فتحه بعد النسخة:": "恢复后重新打开的工资单：",
+    "نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل. ولو كانت النافذتان متلاصقتين (نهاية واحدة هي بداية التالية) فهما تتشاركان لحظة واحدة، والبصمة الواقعة على هذه اللحظة لا تُنسب إلى واحدة منهما؛ افصل بين النافذتين بدقيقة على الأقل.": "所选配置时间窗口重叠，即使重叠区没有打卡。若两个窗口相接（一个结束即另一个开始），它们共享同一瞬间，该瞬间的打卡不归属任一窗口；请在两窗口之间至少留出一分钟。",
+    "يعرض أحدث %(limit)s سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.": "显示所选员工最近的考勤记录。缺少记录并不代表零工时。",
+    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "本月将金额结转至仍为草稿的后续月份。请在该页面取消后续工资单（需填写书面原因且无付款记录），然后修改津贴，再重新生成后续月份的工资单。",
+    "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "本月将金额结转至已批准或已关闭的后续月份。该金额已结转，无法在此修改；请按现状批准本月。",
+    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "所请求的月份没有在职员工，因此无法生成工资单。请检查服务期和入职日期后重试。",
+    "إلغاء المسير": "取消工资单",
+    "مرحَّل من الشهر السابق": "مرحّل من الشهر السابق",
+    "من مسير": "من كشف رواتب",
+    "إفراج عن الخصم المرحَّل": "الإفراج عن الخصم المرحّل",
+    "الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.": "الإفراج يزيل الخصم المرحّل من هذا الشهر لأن الشهر الذي جاء منه لم يعد مستحقًا، ويُسجَّل السبب في سجل المراجعة.",
+    "سبب الإفراج": "سبب الإفراج",
+    "إفراج": "إفراج",
+    "تعذر الإفراج عن الخصم المرحَّل: مطلوب سبب مكتوب. مفيش حاجة اتغيّرت.": "تعذّر الإفراج عن الخصم المرحّل: يجب كتابة سبب. لم يتغيّر شيء.",
+    "تعذر الإفراج عن الخصم المرحَّل. مفيش حاجة اتغيّرت.": "تعذّر الإفراج عن الخصم المرحّل. لم يتغيّر شيء.",
+    "الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.": "取消后该月份重新为空，且不删除任何记录，原因会写入审计记录。若已有付款记录，请先在员工付款面板中更正。",
+    "تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.": "无法取消工资单：必须填写书面原因，且只有草稿可以取消。若已有付款记录，请先在员工付款面板中更正，然后取消工资单。",
+    "تعذر إلغاء المسير. مفيش حاجة اتغيّرت.": "无法取消工资单。未作任何更改。",
+    # Refusals raised by the termination and monthly-earning pages: authored in Arabic, localized when shown.
+    "الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.": "员工 %s：%s 的考勤代码在服务结束之后，或落在服务期之外的一天。请删除该日的代码或更正服务期，然后重新显示证明。",
+    "مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. احسب الاستحقاق الشهري للموظف على المصدر ده، وبعدها اعرض الإثبات تاني.": "所选来源中没有员工 %s 的已保存月度应计，因此无法显示离职证明。请先按该来源计算该员工的月度应计，然后重新显示证明。",
+    "تعذر عرض أدلة الإنهاء للموظف %s: بيانات الإثبات ناقصة أو غير مقروءة. راجع تاريخ نهاية العمل وفترة الخدمة والسجل، وبعدها اعرض تاني.": "无法显示员工 %s 的离职证明：证明材料缺失或无法读取。请检查服务结束日期、服务期和登记簿，然后重新显示。",
+    "المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.": "复核正在处理另一次保存。请等两秒后重试。",
+    "تعذرت مراجعة الاستحقاق: %s": "无法复核应计：%s",
+    "تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.": "由于数据库错误，应计复核失败。未记录任何内容。请重试。",
+    "المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.": "所选来源无效。请在来源选择页面重新选择月份和员工，然后重新打开复核。",
+    "المصدر المحفوظ مش متاح أو اتغيّر بعد ما اتعمل عليه الشهر. اختار المصدر من جديد وافتح المراجعة تاني.": "已保存的来源不可用，或在据此生成月份后发生了变化。请重新选择来源并重新打开复核。",
+    "الموظف ده مش موجود في المصدر المختار، أو متسجل فيه أكتر من مرة. راجع اختيار الموظفين في المصدر.": "该员工不在所选来源中，或在其中重复出现。请检查来源中的员工选择。",
+    "الطلب ناقص: لازم تاريخ التقييم وسبب مكتوب ونوع المراجعة، من غير أي حقل زيادة.": "请求不完整：需要评估日期、书面原因和复核类型，且不得有多余字段。",
+    "اكتب سبب المراجعة (أقل من ١٠٠٠ حرف) واختار نوع المراجعة، وبعدها ابعت تاني.": "请填写复核原因（少于 1000 个字符）并选择复核类型，然后重新提交。",
+    "التأكيد ناقص. راجع النتيجة المعروضة، واضغط زر التأكيد بعد ما تعلّم إنك راجعتها.": "缺少确认。请查看显示的结果，勾选已复核，然后按确认按钮。",
+    "المراجعة دي اتغيّرت أو انتهت صلاحيتها. اعمل المراجعة من الأول.": "本次复核已变更或已过期。请重新开始复核。",
+    "أرصدة افتتاحية يدوية: {suffix}": "手工录入的期初余额：{suffix}",
     "تأكيد سجل الإجازة رقم {n}": "已确认请假记录 #{n}",
     "إلغاء سجل الإجازة رقم {n}: {suffix}": "已取消请假记录 #{n}：{suffix}",
     "اعتماد الطلب رقم {n}: {suffix}": "已批准请求 #{n}：{suffix}",
@@ -4468,7 +4568,7 @@ EN.update({
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': 'Day list, then day details and separate confirmation',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': 'Preparation only. This screen does not save hours, approve or pay amounts, or change existing payroll calculations.',
 'اختار الموظف': 'Choose an employee', 'عرض الأيام': 'View days',
-'يعرض أحدث 62 سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': 'Shows the selected employee\'s latest 62 attendance records. A missing record does not mean zero hours.',
+
 'دقائق العمل المسجلة': 'Recorded worked minutes', 'تفاصيل اليوم': 'Day details',
 'لا توجد أيام مسجلة لهذا الموظف.': 'No recorded days for this employee.',
 'بداية الفترة المجدولة': 'Scheduled start', 'نهاية الفترة المجدولة': 'Scheduled end',
@@ -4486,7 +4586,7 @@ ZH.update({
 'قائمة الأيام ثم تفاصيل اليوم والتأكيد المستقل': '日期列表，然后查看当日详情并单独确认',
 'هذه شاشة تجهيز فقط. لا تحفظ ساعات أو تعتمد أو تصرف مبالغ، ولا تغير حسابات الرواتب الحالية.': '此页面仅用于准备。不保存工时、不批准或支付金额，也不更改现有工资计算。',
 'اختار الموظف': '选择员工', 'عرض الأيام': '查看天数',
-'يعرض أحدث 62 سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.': '显示所选员工最近的62条考勤记录。缺少记录并不代表零工时。',
+
 'دقائق العمل المسجلة': '已记录的工作分钟数', 'تفاصيل اليوم': '当日详情',
 'لا توجد أيام مسجلة لهذا الموظف.': '该员工暂无日期记录。',
 'بداية الفترة المجدولة': '计划开始时间', 'نهاية الفترة المجدولة': '计划结束时间',
@@ -4503,6 +4603,16 @@ EN.update({'اليوم': 'Day', 'المراجعة': 'Review'})
 ZH.update({'اليوم': '日期', 'المراجعة': '审核', 'غير متاح': '不可用'})
 EN.update({'تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.': 'Could not confirm leave. Check the draft status and data. A negative balance is allowed and does not block confirmation.'})
 ZH.update({'تعذر اعتماد الإجازة. راجع حالة المسودة والبيانات. الرصيد السالب مسموح ولا يمنع الاعتماد.': '无法确认休假。请检查草稿状态和数据。允许负余额，不会因此阻止确认。'})
+EN.update({'تنبيه قبل التشغيل:': 'Before you switch this on:'})
+ZH.update({'تنبيه قبل التشغيل:': '启用前请注意：'})
+EN.update({'تشغيل تنبيهات تيليجرام يبعت أحداث الدخول (اسم المستخدم ووقت الدخول، وإيقاف الدخول المؤقت، وأحداث النسخ الاحتياطي) إلى خدمة تيليجرام على الإنترنت على العنوان api.telegram.org. البرنامج نفسه لا يخرج إلى الإنترنت في أي وظيفة أخرى، والذكاء الاصطناعي محلي بالكامل. التنبيهات مقفولة افتراضيًا؛ لا تشغّلها إلا إذا كان صاحب الفندق موافقًا على خروج هذه الأحداث لجهة خارجية.': ' Switching Telegram alerts on sends sign-in events (the user name and the time, a temporary lockout, and backup events) to Telegram over the internet at api.telegram.org. Nothing else in the program reaches the internet, and the AI runs entirely on this computer. The alerts are off by default; switch them on only if the hotel owner agrees that these events leave the hotel.'})
+ZH.update({'تشغيل تنبيهات تيليجرام يبعت أحداث الدخول (اسم المستخدم ووقت الدخول، وإيقاف الدخول المؤقت، وأحداث النسخ الاحتياطي) إلى خدمة تيليجرام على الإنترنت على العنوان api.telegram.org. البرنامج نفسه لا يخرج إلى الإنترنت في أي وظيفة أخرى، والذكاء الاصطناعي محلي بالكامل. التنبيهات مقفولة افتراضيًا؛ لا تشغّلها إلا إذا كان صاحب الفندق موافقًا على خروج هذه الأحداث لجهة خارجية.': '启用 Telegram 提醒会把登录事件（用户名与登录时间、临时锁定、备份事件）通过互联网发送到 api.telegram.org。程序的其他功能不会访问互联网，人工智能完全在本机运行。提醒默认关闭；只有在酒店业主同意这些事件发送到外部时才启用。'})
+EN.update({'من أين جاء الخصم': 'Where the deduction came from', 'صفحة قراءة فقط. لا تعدّل رقمًا ولا تعتمد ولا تصرف. الأرقام من بند الراتب المحفوظ في المسير، ومن سعر كل يوم محفوظ معه.': 'Read-only. Nothing here changes a figure, approves or pays. The figures come from the saved payroll item and the price stored with each of its days.', 'سعر الدقيقة': 'Price of a minute', 'الدقائق المحتسبة': 'Charged minutes', 'مجموع السطور': 'Sum of the lines', 'المحفوظ في البند': 'Stored on the item', 'سعر اليوم': 'Price of the day', 'لا يوجد تفصيل محفوظ لهذا النوع في هذا البند.': 'No stored detail for this kind on this item.', 'إجمالي الخصومات على الكارت': 'Total deductions on the card', 'تعذر عرض تفصيل الخصم.': 'Could not show the deduction detail.'})
+ZH.update({'من أين جاء الخصم': '扣减从哪里来', 'صفحة قراءة فقط. لا تعدّل رقمًا ولا تعتمد ولا تصرف. الأرقام من بند الراتب المحفوظ في المسير، ومن سعر كل يوم محفوظ معه.': '只读页面，不修改数字、不批准、不支付。数字来自已保存的工资条目及与其一同保存的每日价格。', 'سعر الدقيقة': '每分钟价格', 'الدقائق المحتسبة': '计入分钟', 'مجموع السطور': '各行合计', 'المحفوظ في البند': '条目中保存的金额', 'سعر اليوم': '当日价格', 'لا يوجد تفصيل محفوظ لهذا النوع في هذا البند.': '此条目没有保存该类型的明细。', 'إجمالي الخصومات على الكارت': '卡片上的扣减合计', 'تعذر عرض تفصيل الخصم.': '无法显示扣减明细。'})
+EN.update({'أساس الأجر المحفوظ': 'Saved pay basis', 'أيام الشهر': 'Days in the month', 'الكمية': 'Quantity', 'دقيقة': 'minute', 'ساعات اليوم': 'Hours in a day'})
+ZH.update({'أساس الأجر المحفوظ': '已保存的工资基数', 'أيام الشهر': '当月天数', 'الكمية': '数量', 'دقيقة': '分钟', 'ساعات اليوم': '每日工时'})
+EN.update({'الرصيد المتاح': 'Available balance'})
+ZH.update({'الرصيد المتاح': '可用余额'})
 EN.update({'الرصيد بعد التأكيد': 'Balance after confirming', 'تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.': 'Warning: the balance will become negative. You can still confirm.'})
 ZH.update({'الرصيد بعد التأكيد': '确认后的余额', 'تنبيه: سيصبح الرصيد سالبًا. يمكنك الاعتماد رغم ذلك.': '提醒：余额将变为负数。仍可继续确认。'})
 
@@ -4732,8 +4842,8 @@ EN.update({'العرض مقرب إلى منزلتين؛ القيمة غير ال
 ZH.update({'العرض مقرب إلى منزلتين؛ القيمة غير المقربة في التفاصيل.':'显示值四舍五入至两位小数。未舍入值见详情。','قيمة الكاش الافتراضية، عرض مقرب':'假设兑现数额，已舍入显示','الوقت الإضافي الافتراضي، عرض مقرب':'假设加班金额，已舍入显示'})
 EN.update({'مقارنة الوقت الإضافي اليوم دون اعتماد':'Same-Day Overtime Comparison (no approval)','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'Review preview only. No hours or reason are saved. No overtime is approved, awarded or paid.','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'Performance is a saved amount that may default to zero, not an approved evaluation. 8, 9 and 12 are rate divisors only, not shift schedules.','اليوم داخل شهر المسير':'Day within the saved payroll month','سبب الساعات الزائدة، لا يعد اعتمادًا':'Reason for excess hours, not approval','عرض المقارنة دون حفظ':'Show comparison without saving','تفاصيل نفس اليوم قبل المراجعة المستقلة':'Same-day details before separate review','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'The diagnostic compares approved worked minutes minus the saved schedule duration, with a zero floor. It is not overtime eligibility or a break policy, and does not approve manual hours.','ساعات يدوية مطلوبة':'Requested manual hours','ساعات زيادة مدة العمل، ليست استحقاقًا':'Duration-surplus hours, not entitlement','فرق الساعات اليدوية عن المقارنة':'Manual hours minus comparison hours','غير معروف، ليس صفرًا':'Unknown, not zero','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'Same-day evidence is incomplete or inconsistent. Do not use the comparison as approval.','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'Manual hours exceed the comparison. A reason and then authorized review are required.','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'The reason is preview-only. Excess hours still need authorized review.','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'The comparison does not approve hours even when there is no excess.','السبب المدخل، غير محفوظ':'Entered reason, not saved','تفاصيل مصدر الحضور المحفوظ':'Saved attendance source details','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'There is no confirmation or award button in this preview.'})
 ZH.update({'مقارنة الوقت الإضافي اليوم دون اعتماد':'同日加班比较（未批准）','هذه معاينة للمراجعة فقط. لا تحفظ ساعات أو سببًا، ولا تعتمد أو تمنح أو تدفع إضافيًا.':'仅供审查预览。不保存小时数或原因。不批准、发放或支付加班费。','مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. المقسوم 8 أو9 أو12 للسعر فقط، وليس جدول ورديات.':'绩效为已保存金额，可能默认为零，并非已批准评估。8、9、12仅为费率除数，不是排班。','اليوم داخل شهر المسير':'已保存工资月份内的日期','سبب الساعات الزائدة، لا يعد اعتمادًا':'超出小时数的原因，不代表批准','عرض المقارنة دون حفظ':'显示比较，不保存','تفاصيل نفس اليوم قبل المراجعة المستقلة':'单独审查前的同日详情','المقارنة التشخيصية هي دقائق العمل المعتمدة ناقص مدة الجدول المحفوظ، بحد أدنى صفر. ليست أهلية إضافي أو سياسة استراحات، ولا تعني اعتماد الساعات اليدوية.':'诊断比较为已批准工作分钟数减去已保存排班时长，最小为零。不是加班资格或休息政策，也不批准手动小时数。','ساعات يدوية مطلوبة':'申请的手动小时数','ساعات زيادة مدة العمل، ليست استحقاقًا':'工作时长超出小时数，并非权益','فرق الساعات اليدوية عن المقارنة':'手动小时数减去比较小时数','غير معروف، ليس صفرًا':'未知，不是零','دليل نفس اليوم غير مكتمل أو غير متسق؛ لا تستخدم المقارنة كاعتماد.':'同日证据不完整或不一致。不得将比较作为批准。','الساعات اليدوية أعلى من المقارنة؛ يلزم السبب ثم مراجعة المسؤول المخول.':'手动小时数超过比较值。需要原因及授权人员审查。','السبب موجود للمعاينة فقط؛ ما زالت الزيادة تحتاج مراجعة المسؤول المخول.':'原因仅供预览。超出小时数仍需授权人员审查。','المقارنة لا تعتمد الساعات حتى عندما لا توجد زيادة.':'即使没有超出，比较也不批准小时数。','السبب المدخل، غير محفوظ':'已输入原因，未保存','تفاصيل مصدر الحضور المحفوظ':'已保存考勤来源详情','لا يوجد زر تأكيد أو منح في هذه المعاينة.':'此预览没有确认或发放按钮。'})
-EN.update({'قائمة الأيام وتفاصيل الوردية':'Day list and shift details','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'Review only. No attendance registration, IN/OUT direction or overtime approval. Current configuration does not prove a historical assignment or source completeness.','العودة إلى المصدر المحفوظ':'Back to saved source','أيام الموظف من ملف القسم':'Employee days from department file','رمز القسم المحفوظ':'Saved department code','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'Select current configured windows for comparison only. These are not employee assignments. Include adjacent windows to show overlaps. No automatic selection.','هوامش المطابقة':'Matching margins','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'No current shift configuration is available for this department.','عرض البصمات الخام دون حفظ':'Show raw punches without saving','البصمات داخل النوافذ المختارة':'Punches within selected windows','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'Source order, not movement direction or an IN/OUT pair. Every duplicate remains separate. A missing punch does not mean absence.','بصمة':'Punch','النوافذ المحتملة':'Candidate windows','اتجاه البصمة غير معروف':'Punch direction unknown','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'No employee-linked punch within selected windows. This does not prove absence.','نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل.':'Selected configured windows overlap, even if there is no punch in the overlap.','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'Unresolved-identity punches, not automatically this employee','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'Unreadable source issues need review','تفاصيل النوافذ والمصدر':'Window and source details','نطاق تواريخ الملف كله، ليس تغطية الموظف':'Whole-file date span, not employee coverage','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'This comparison grants no registration or approval authority.'})
-ZH.update({'قائمة الأيام وتفاصيل الوردية':'日期列表与班次详情','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'仅供审查。不登记考勤，不确定进出方向，不批准加班。当前配置不证明历史排班或来源完整性。','العودة إلى المصدر المحفوظ':'返回已保存来源','أيام الموظف من ملف القسم':'部门文件中的员工日期','رمز القسم المحفوظ':'已保存部门代码','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'选择当前配置时间窗口，仅供比较。这些不是员工排班。可加入相邻窗口以显示重叠，不自动选择。','هوامش المطابقة':'匹配余量','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'此部门没有可用的当前班次配置。','عرض البصمات الخام دون حفظ':'显示原始打卡，不保存','البصمات داخل النوافذ المختارة':'所选窗口内的打卡','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'按来源顺序，不代表进出方向或上下班配对。每次重复均单独保留。缺少打卡不代表缺勤。','بصمة':'打卡','النوافذ المحتملة':'候选窗口','اتجاه البصمة غير معروف':'打卡方向未知','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'所选窗口内没有关联此员工的打卡。这不证明缺勤。','نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل.':'所选配置窗口重叠，即使重叠区没有打卡。','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'身份未确定的打卡，不自动归属此员工','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'无法读取的来源问题需要审查','تفاصيل النوافذ والمصدر':'窗口与来源详情','نطاق تواريخ الملف كله، ليس تغطية الموظف':'整个文件的日期范围，并非员工覆盖范围','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'此比较不授予登记或批准权限。'})
+EN.update({'قائمة الأيام وتفاصيل الوردية':'Day list and shift details','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'Review only. No attendance registration, IN/OUT direction or overtime approval. Current configuration does not prove a historical assignment or source completeness.','العودة إلى المصدر المحفوظ':'Back to saved source','أيام الموظف من ملف القسم':'Employee days from department file','رمز القسم المحفوظ':'Saved department code','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'Select current configured windows for comparison only. These are not employee assignments. Include adjacent windows to show overlaps. No automatic selection.','هوامش المطابقة':'Matching margins','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'No current shift configuration is available for this department.','عرض البصمات الخام دون حفظ':'Show raw punches without saving','البصمات داخل النوافذ المختارة':'Punches within selected windows','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'Source order, not movement direction or an IN/OUT pair. Every duplicate remains separate. A missing punch does not mean absence.','بصمة':'Punch','النوافذ المحتملة':'Candidate windows','اتجاه البصمة غير معروف':'Punch direction unknown','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'No employee-linked punch within selected windows. This does not prove absence.','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'Unresolved-identity punches, not automatically this employee','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'Unreadable source issues need review','تفاصيل النوافذ والمصدر':'Window and source details','نطاق تواريخ الملف كله، ليس تغطية الموظف':'Whole-file date span, not employee coverage','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'This comparison grants no registration or approval authority.'})
+ZH.update({'قائمة الأيام وتفاصيل الوردية':'日期列表与班次详情','مراجعة فقط. لا تسجيل حضور ولا تحديد دخول وخروج ولا اعتماد إضافي. الإعداد الحالي ليس إثبات تكليف قديم أو اكتمال المصدر.':'仅供审查。不登记考勤，不确定进出方向，不批准加班。当前配置不证明历史排班或来源完整性。','العودة إلى المصدر المحفوظ':'返回已保存来源','أيام الموظف من ملف القسم':'部门文件中的员工日期','رمز القسم المحفوظ':'已保存部门代码','اختر نوافذ إعداد حالية للمقارنة فقط. ليست ورديات مكلفًا بها الموظف. أضف النافذة المجاورة لكشف التداخل، دون اختيار تلقائي.':'选择当前配置时间窗口，仅供比较。这些不是员工排班。可加入相邻窗口以显示重叠，不自动选择。','هوامش المطابقة':'匹配余量','لا يوجد إعداد وردية حالي متاح لهذا القسم.':'此部门没有可用的当前班次配置。','عرض البصمات الخام دون حفظ':'显示原始打卡，不保存','البصمات داخل النوافذ المختارة':'所选窗口内的打卡','الترتيب ترتيب المصدر، وليس اتجاه حركة أو زوج دخول وخروج. كل تكرار محفوظ منفصلًا. نقص البصمة لا يعني غيابًا.':'按来源顺序，不代表进出方向或上下班配对。每次重复均单独保留。缺少打卡不代表缺勤。','بصمة':'打卡','النوافذ المحتملة':'候选窗口','اتجاه البصمة غير معروف':'打卡方向未知','لا توجد بصمة مرتبطة بالموظف داخل النوافذ المختارة، وهذا لا يثبت الغياب.':'所选窗口内没有关联此员工的打卡。这不证明缺勤。','بصمات بهوية غير محسومة، ليست للموظف تلقائيًا':'身份未确定的打卡，不自动归属此员工','ملاحظات مصدر غير مقروءة تحتاج مراجعة':'无法读取的来源问题需要审查','تفاصيل النوافذ والمصدر':'窗口与来源详情','نطاق تواريخ الملف كله، ليس تغطية الموظف':'整个文件的日期范围，并非员工覆盖范围','هذه المقارنة لا تمنح صلاحية تسجيل أو اعتماد.':'此比较不授予登记或批准权限。'})
 
 # Local synthetic source-bound operational attendance labels.
 EN.update({'مراجعة الدخول والخروج': 'Review IN and OUT', 'بصمة الدخول': 'IN occurrence', 'بصمة الخروج': 'OUT occurrence', 'سبب المراجعة': 'Review reason', 'اختر بصمة': 'Choose an occurrence', 'نافذة اليوم المختارة': 'Selected workday window', 'عرض ملخص المراجعة دون تسجيل': 'Review summary without registration', 'راجع قبل التسجيل': 'Review before registration', 'تسجيل اليوم يحتاج مراجعة': 'Register day as needs review', 'تم تسجيل اليوم ويحتاج مراجعة': 'Day registered and needs review', 'لم يتم اعتماد الحضور نهائيًا أو منح إضافي أو ترحيل محاسبي.': 'No final attendance approval, overtime award or financial posting.', 'أؤكد اتجاه البصمتين والسبب المعروض': 'I confirm the occurrence directions and displayed reason', 'اختيارك الصريح، وليس تحديدًا تلقائيًا للدخول والخروج.': 'Your explicit choice, not automatic IN/OUT inference.', 'كل البصمات الأصلية والتكرارات محفوظة. إعداد المقارنة ليس تكليف وردية.': 'All original occurrences and duplicates are retained. Comparison configuration is not a roster assignment.', 'لا اختيار تلقائي. اختر بصمتين مختلفتين وحدد اتجاههما صراحة. التسجيل يحتاج شهر حضور قيد المراجعة وفترة خدمة مسجلة.': 'No automatic choice. Select two distinct occurrences and explicitly set their directions. Registration requires an under-review attendance month and a recorded service period.', 'التسجيل محلي تجريبي فقط. يعاد فحص الجلسة والمصدر والفترة قبل الحفظ.': 'Local synthetic registration only. Session, source and period are checked again before saving.', 'إذا استُخدمت البصمة في مراجعة أخرى يتوقف هذا الطلب وتبقى المراجعة المعلقة محفوظة. لا يوجد إلغاء حاليًا. الملف المعدل مصدر مختلف، ولا يوجد منع تلقائي للتكرار بين الملفات المختلفة.': 'If an occurrence was used by another review, this request stops and its pending review remains saved. Cancellation is not available. An edited file is a different source; duplicates across different files are not automatically prevented.'})
@@ -5385,6 +5495,15 @@ for _ar,_en,_zh in [
 ('الإفراج عن السنوي المحتجز فقط','Release held annual earning only','仅释放留存年度应计额'),
 ('عرض ملخص الاستحقاق','Review earning summary','审核应计摘要'),
 ('تعذرت مراجعة الاستحقاق. راجع المصدر والفترة والجلسة.','Earning review failed. Check the source, period and session.','应计审核失败。请检查来源、期间和会话。'),
+('املأ الاسم اللاتيني للموظف الأول، وبعدها اطبع المستند.','Fill in the employee\'s Latin name first, then print the document.','请先填写员工的拉丁字母姓名，然后再打印文件。'),
+('تحديث المسمى والقسم في بند الراتب عند الاعتماد','Employee position and department refreshed at payroll approval','审批时刷新工资条目中的职位和部门'),
+('الجزاءات المالية','Financial deductions','财务扣款'),
+('المكافآت المالية','Financial rewards','财务奖励'),
+('تاريخ إدخال سنوات التأمين','Insurance years entry date','保险年限录入日期'),
+('سنوات التأمين','Insurance years','保险年限'),
+('سنوات التأمين السابقة','Previous insurance years','以往保险年限'),
+('قيمة بدل الإجازات','Leave allowance value','假期津贴金额'),
+('المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.','The position and department follow the employee until approval, and are frozen then.','职位和部门在审批前跟随员工信息，审批时冻结。'),
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
@@ -8167,3 +8286,26 @@ EN['من سجل الرواتب']='From the salary history'
 ZH['من سجل الرواتب']='来自工资历史'
 EN['من آخر شهر مقفول']='From the last closed month'
 ZH['من آخر شهر مقفول']='来自最近关闭的月份'
+
+
+# Sync refused list: the next step for a push refused for a reason other than a restore (Main, 10 Dec 2026).
+EN.update({
+"رُفض الإرسال": "The push was refused",
+"الخطوة التالية:": "Next step:",
+"الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.": "The device sent changes whose record is incomplete on the main device. Complete the missing record on the main device, then send again from the device.",
+"الرئيسي في وضع إصلاح ولا يقبل تعديلات الأجهزة حتى ينتهي. أنهِ الإصلاح ثم أعد الإرسال من الجهاز.": "The main device is in repair mode and accepts no device changes until it finishes. Finish the repair, then send again from the device.",
+"حزمة تعديلات الجهاز غير مقبولة (سلسلة الأرقام أو تعريف الجلسة غير مطابق). أعد المزامنة من الجهاز، وإن تكرر اربط الجهاز من جديد.": "The device's change set was not accepted (its counter chain or session identity does not match). Sync again from the device, and if it repeats, pair the device again.",
+"الحقل الذي عدّله الجهاز يُعدَّل من الرئيسي فقط. أدخل التعديل على الرئيسي ثم أعد المزامنة.": "The field the device changed is edited on the main device only. Enter the change on the main device, then sync again.",
+"الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.": "The device sent a change set in a format that is not accepted. Update the device's program, then send again.",
+"رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب وأعد الإرسال من الجهاز.": "The main device refused this device's changes and they were not applied. Enter them by hand on this screen, or fix the cause and send again from the device."
+})
+ZH.update({
+"رُفض الإرسال": "推送被拒绝",
+"الخطوة التالية:": "下一步：",
+"الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.": "设备发送的修改在主设备上缺少对应记录。请先在主设备补全该记录，再从设备重新发送。",
+"الرئيسي في وضع إصلاح ولا يقبل تعديلات الأجهزة حتى ينتهي. أنهِ الإصلاح ثم أعد الإرسال من الجهاز.": "主设备处于修复模式，修复完成前不接受设备修改。请完成修复，再从设备重新发送。",
+"حزمة تعديلات الجهاز غير مقبولة (سلسلة الأرقام أو تعريف الجلسة غير مطابق). أعد المزامنة من الجهاز، وإن تكرر اربط الجهاز من جديد.": "设备修改包未被接受（编号序列或会话标识不匹配）。请从设备重新同步，若反复出现请重新配对设备。",
+"الحقل الذي عدّله الجهاز يُعدَّل من الرئيسي فقط. أدخل التعديل على الرئيسي ثم أعد المزامنة.": "设备修改的字段只能在主设备上修改。请在主设备录入修改后重新同步。",
+"الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.": "设备发送的数据包格式不被接受。请更新设备程序后重新发送。",
+"رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب وأعد الإرسال من الجهاز.": "主设备拒绝了该设备的修改，修改未生效。请在此屏幕手动录入，或修复原因后从设备重新发送。"
+})

@@ -44,19 +44,21 @@ from app.salary_words import currency_words
     ('1000001', 'مليون وواحد جنيهًا لا غير'),
 ])
 def test_the_words_agree_with_the_figure(amount, expected):
-    assert currency_words(D(amount))[0] == expected
+    # unit=True is asked for by name here: this file is about the noun the number takes, which only the unit form
+    # prints. Printed documents leave the currency name out (Main, 10 Dec 2026).
+    assert currency_words(D(amount), unit=True)[0] == expected
 
 
 def test_no_amount_splits_into_a_head_and_a_one_pound_tail():
     """The shape Main rejected: «... جنيه وجنيه واحد». 6,391 must keep the joined accusative it already had."""
     rejected = 'جنيه وجنيه واحد'
-    assert rejected not in currency_words(D('6391'))[0]
+    assert rejected not in currency_words(D('6391'), unit=True)[0]
     for pounds in list(range(1, 2001)) + [4001, 5001, 7401, 9001, 12345, 100001, 1000001]:
-        words = currency_words(D(pounds))[0]
+        words = currency_words(D(pounds), unit=True)[0]
         assert rejected not in words, (pounds, words)
 
 
 def test_a_sentence_that_names_the_currency_keeps_the_words_whole():
-    """unit=False is the certificate parenthesis: it drops the currency name, not the number's shape."""
+    """unit=False (the default now) is the certificate parenthesis: it drops the currency name, not the number's shape."""
     assert currency_words(D('5001'), unit=False)[0] == 'خمسة آلاف وواحد لا غير'
     assert currency_words(D('7401'), unit=False)[0] == 'سبعة آلاف وأربعمائة وواحد لا غير'

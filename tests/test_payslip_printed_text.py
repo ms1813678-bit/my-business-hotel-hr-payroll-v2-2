@@ -53,7 +53,10 @@ def _arabic_payslip(factory) -> str:
 def test_printed_payslip_carries_the_chinese_amount_in_words(factory):
     text = _arabic_payslip(factory)
     _run, item = load_run_item(factory)
-    words_zh = currency_words(item.net_pay)[1]
+    # unit=False: the payslip line names no currency inside the words, the same rule the salary certificate follows
+    # (Main, 10 Dec 2026). Before this the receipt printed «... وجنيهان لا غير» while the certificate printed
+    # «... واثنان لا غير» for the same amount - two styles from one system on two sheets that both go to a bank.
+    words_zh = currency_words(item.net_pay, unit=False)[1]
     # pdftotext may separate CJK glyphs with spaces; compare without whitespace.
     assert words_zh in text.replace(" ", "").replace("\n", "")
 

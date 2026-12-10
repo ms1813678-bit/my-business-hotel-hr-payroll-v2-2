@@ -233,7 +233,10 @@ def test_unverified_manual_opening_rows_are_unresolved_not_skipped(applied, monk
 def test_draft_without_full_identity_fails_closed(applied):
     db, e, args, before, after = applied
     ledger, openings = decisions(after, 'included_in_scenario')
-    with pytest.raises(Exception):
+    # The identity the draft needs is the credential-write guard's session version, and it is a required
+    # keyword-only argument, so a draft without it cannot be built at all. `pytest.raises(Exception)` said none of
+    # that and would have accepted a typo in the test (review, 10 Dec 2026).
+    with pytest.raises(TypeError, match='session_version'):
         draft_transition(db, reviewed_reconciliation_digest=after.reconciliation_digest,
                          ledger_decisions=ledger, opening_decisions=openings,
                          **{k: v for k, v in args.items() if k != 'session_version'})

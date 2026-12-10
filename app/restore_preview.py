@@ -6,9 +6,10 @@ moment the confirmation screen opens; nothing here writes.
 """
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.models import LeaveMonthClose, PayrollItem, PayrollPayment, PayrollRun
+from app.payroll_math import money_text
 
 
 def restore_loss_preview(db, *, copy_created_at) -> dict:
@@ -23,14 +24,22 @@ def restore_loss_preview(db, *, copy_created_at) -> dict:
         .order_by(LeaveMonthClose.closed_at.desc(), LeaveMonthClose.id.desc())
         .limit(1)
     ).first()
-    run = db.execute(
-        select(PayrollRun.id, PayrollRun.period_start, PayrollRun.approved_at)
-        .where(
-            PayrollRun.status.in_(("approved", "closed")),
-            PayrollRun.approved_at.is_not(None),
-            PayrollRun.approved_at > copy_created_at,
-        )
-        .order_by(PayrollRun.approved_at.desc(), PayrollRun.id.desc())
+    # A run counts when the copy would take back a step it recorded: the approval, the close, or the reopen. The
+    # status filter that used to guard this row hid a reopened run entirely, because a reopen leaves the status at
+    # "reopened" with an older approved_at, so the newest change to that run disappeared from the preview
+    # (review, 10 Dec 2026).
+    run_rows = db.execute(
+        select(PayrollRun.id, PayrollRun.period_start, PayrollRun.approved_at, PayrollRun.closed_at)
+        .where(or_(PayrollRun.approved_at > copy_created_at, PayrollRun.closed_at > copy_created_at))
+        .order_by(PayrollRun.id.desc())
+        .limit(50)
+    ).all()
+    run = (max(run_rows, key=lambda row: max(item for item in (row.approved_at, row.closed_at) if item is not None))
+           if run_rows else None)
+    reopened = db.execute(
+        select(PayrollRun.id, PayrollRun.period_start, PayrollRun.reopened_at)
+        .where(PayrollRun.reopened_at > copy_created_at)
+        .order_by(PayrollRun.reopened_at.desc(), PayrollRun.id.desc())
         .limit(1)
     ).first()
     payment = db.execute(
@@ -49,7 +58,9 @@ def restore_loss_preview(db, *, copy_created_at) -> dict:
         "closed_month": f"{closed.year:04d}-{closed.month:02d}" if closed is not None else None,
         "approved_run": ({"month": run.period_start.strftime("%Y-%m"), "employees": employees}
                          if run is not None else None),
-        "payment": ({"paid_on": payment.paid_at.date().isoformat(), "amount": f"{payment.amount:.2f}"}
+        "reopened_run": ({"month": reopened.period_start.strftime("%Y-%m")}
+                         if reopened is not None else None),
+        "payment": ({"paid_on": payment.paid_at.date().isoformat(), "amount": money_text(payment.amount)}
                     if payment is not None else None),
-        "anything_lost": bool(closed is not None or run is not None or payment is not None),
+        "anything_lost": bool(closed is not None or run is not None or reopened is not None or payment is not None),
     }

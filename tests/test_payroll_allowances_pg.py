@@ -386,8 +386,11 @@ def test_database_constraints_downgrade_and_delete_audit(pgapp):
     # legal clause while 6,391 printed «وواحد وتسعون جنيهًا», so 101, 201 and 1,001 join like every other number.
     ('101', 'مائة وواحد جنيهًا لا غير'),
     ('201', 'مائتان وواحد جنيهًا لا غير'),
-    ('202', 'مائتا جنيه وجنيهان لا غير'),
-    ('102', 'مائة جنيه وجنيهان لا غير'),
+    # a two-pound tail is its own counted amount: the head has no noun annexed to it, so it keeps its -ان ending
+    # (Main, 10 Dec 2026: «مائتا وجنيهان» printed a numeral in a form that needs a noun after it, and the words
+    # beside a correct figure named a different amount)
+    ('202', 'مائتان وجنيهان لا غير'),
+    ('102', 'مائة وجنيهان لا غير'),
     ('1001', 'ألف وواحد جنيهًا لا غير'),
 ])
 def test_arabic_currency_words_follow_the_counted_noun(amount, expected):

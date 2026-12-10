@@ -312,3 +312,23 @@ def test_an_unknown_code_prints_a_sentence_not_the_code():
         shown = _code_text("some_future_code", language)
         assert shown == UNKNOWN_ISSUE[language]
         assert "some_future_code" not in shown
+
+
+def test_an_approved_week_stays_in_the_schedule_evidence(db):
+    """Review, 10 Dec 2026: week_cells() read returned weeks only, so approving a week silently removed it from the
+    schedule evidence while the month view still showed its cells."""
+    session, seed = db
+    approved_week, _ = _week(session, seed, status="approved")
+    returned_week, _ = _week(session, seed, week_start=date(2026, 12, 12), status="returned")
+    draft_week, _ = _week(session, seed, week_start=date(2026, 12, 19), status="draft")
+    employee = seed["employees"]["H1"]
+    for week_id, work_date in ((approved_week, date(2026, 12, 6)), (returned_week, date(2026, 12, 13)),
+                               (draft_week, date(2026, 12, 20))):
+        session.add(ScheduleCell(week_id=week_id, employee_id=employee, work_date=work_date, kind="shift",
+                                 shift_start=time(8, 0)))
+    session.commit()
+    rows = sr.week_cells(session, date(2026, 12, 5), date(2026, 12, 25))
+    dates = {row[1] for row in rows}
+    assert date(2026, 12, 6) in dates, "an approved week is the manager's answer and belongs in the evidence"
+    assert date(2026, 12, 13) in dates
+    assert date(2026, 12, 20) not in dates, "a draft is not the manager's answer"

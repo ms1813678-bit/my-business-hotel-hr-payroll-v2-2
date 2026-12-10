@@ -14,47 +14,6 @@ from app.form_layout import (ApprovalsSection, BoxSection, Choice, Field, FormDo
 
 BLANK_LINE = "______"
 
-_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-         "seventeen eighteen nineteen").split()
-_TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
-_SCALES = ((10 ** 9, "billion"), (10 ** 6, "million"), (10 ** 3, "thousand"))
-
-
-def _below_thousand(n: int) -> str:
-    parts = []
-    if n >= 100:
-        parts.append(_ONES[n // 100] + " hundred")
-        n %= 100
-        if n:
-            parts.append("and")   # one hundred and one, the construction the hotel writes (Main, 10 Dec 2026)
-    if n >= 20:
-        parts.append(_TENS[n // 10] + (("-" + _ONES[n % 10]) if n % 10 else ""))
-    elif n or not parts:
-        parts.append(_ONES[n])
-    return " ".join(parts)
-
-
-def amount_words_en(amount) -> str:
-    """Exact amount in English words, e.g. 1,250.50 -> 'One thousand two hundred fifty Egyptian pounds and 50 piastres only'."""
-    amount = Decimal(amount)
-    if not amount.is_finite() or amount < 0 or amount > Decimal("9999999999.99") or amount != amount.quantize(Decimal(".01")):
-        raise ValueError("Exact nonnegative currency amount required.")
-    pounds, cents = divmod(int(amount * 100), 100)
-    parts = []
-    rest = pounds
-    for size, name in _SCALES:
-        if rest >= size:
-            parts.append(_below_thousand(rest // size) + " " + name)
-            rest %= size
-    if rest or not parts:
-        parts.append(_below_thousand(rest))
-    text = " ".join(parts)
-    text = text[0].upper() + text[1:] + (" Egyptian pound" if pounds == 1 else " Egyptian pounds")
-    if cents:
-        text += f" and {cents:02d} piastres"
-    return text + " only"
-
-
 @dataclass(frozen=True)
 class AdvanceFormData:
     request_id: int
@@ -133,15 +92,18 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         if not filled:
             return ()
         from app.print_amounts import printed_pounds
-        from app.salary_words import currency_words
+        from app.salary_words import currency_words, currency_words_en
         # The words follow the figure printed beside them. The sheet prints whole pounds (Mo, WhatsApp 6 Dec 2026 22:17–22:19), so the
         # words are read off that same whole amount: they used to come from the stored amount, and 1,000.50 printed
         # 1,001 beside "and 50 piastres" (batch 50 item 1).
         printed = printed_pounds(data.amount)
         if kind_ar:
-            ar, zh = currency_words(printed)
+            ar, zh = currency_words(printed, unit=False)
             return (ar, zh)
-        return (amount_words_en(printed),)
+        # One English spelling of an amount in the product: the form's own copy wrote lower case, dropped the "and"
+        # and printed piastres as digits ("and 50 piastres"), so two documents from the same system reached the same
+        # employee in two styles (Main, 10 Dec 2026). The payslip's spelling wins.
+        return (currency_words_en(printed, unit=True) + ' only',)   # the words are the sentence here
 
     def v(value):
         return (value,) if filled and value not in (None, "") else ()

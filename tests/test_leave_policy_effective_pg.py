@@ -106,7 +106,11 @@ def test_stored_check_constraint_refuses_2025_even_if_code_is_bypassed(context):
     db, _a, _s, auth, _r, _p = context
     row = persist_policy_version(db, policy=OWNER_DEFAULT_POLICY, reason='Synthetic base', **auth)
     row.effective_from_year = 2025
-    with pytest.raises(Exception):
+    from sqlalchemy.exc import IntegrityError
+
+    # The stored check constraint is what refuses this, and it says so by name; a bare `pytest.raises(Exception)`
+    # would also have accepted a typo in the test (review, 10 Dec 2026).
+    with pytest.raises(IntegrityError, match='ck_leave_policy_versions_effective_year'):
         db.flush()
     db.rollback()
 

@@ -110,7 +110,11 @@ def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
                        .where(PayrollItem.payroll_run_id == run_id).with_for_update()).all()
     for debt in debts:
         if paid_total(db, debt.id) > 0:
-            raise ValueError("A debt of this month already has a payment recorded; the month cannot be reopened.")
+            # The exit exists now: the payment is reversed on the employee-debts page with a reason, and the reopen
+            # works once no live payment is left (Main, 10 Dec 2026).
+            raise ValueError(
+                "A debt of this month already has a payment recorded, so the month cannot be reopened. Reverse that "
+                "payment on the employee debts page with a written reason, then reopen the month.")
     for debt in debts:
         db.add(AuditLog(actor=actor, action="employee_debt_removed_on_reopen", entity_type="employee_debt", entity_id=str(debt.id),
                         old_value=str(debt.amount), new_value=None, reason="Payroll run reopened; the debt is rebuilt when it closes again."))
@@ -118,7 +122,42 @@ def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
 
 
 def paid_total(db: Session, debt_id: int) -> Decimal:
-    return _money(db.scalar(select(func.coalesce(func.sum(EmployeeDebtPayment.amount), 0)).where(EmployeeDebtPayment.debt_id == debt_id)) or 0)
+    # A reversed payment no longer counts: the debt it closed reads open again, which is what lets the month reopen
+    # (Main, 10 Dec 2026).
+    return _money(db.scalar(select(func.coalesce(func.sum(EmployeeDebtPayment.amount), 0)).where(
+        EmployeeDebtPayment.debt_id == debt_id, EmployeeDebtPayment.reversed_at.is_(None))) or 0)
+
+
+def reverse_debt_payment(db: Session, payment_id: int, actor: str, *, reason: str) -> EmployeeDebtPayment:
+    """Reverse a recorded debt payment with a written reason, and reopen the debt it had closed.
+
+    Nothing is deleted: the row keeps its amount, method and date, and says who reversed it and why. The payment stops
+    counting towards what the debt has taken, so the debt goes back to open when the money no longer covers it, and the
+    month it belongs to can be reopened.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("A written reason is required to reverse a debt payment.")
+    payment = db.scalar(select(EmployeeDebtPayment).where(EmployeeDebtPayment.id == payment_id).with_for_update())
+    if payment is None:
+        raise ValueError("Debt payment not found.")
+    if payment.reversed_at is not None:
+        raise ValueError("This debt payment is already reversed.")
+    debt = db.scalar(select(EmployeeDebt).where(EmployeeDebt.id == payment.debt_id).with_for_update())
+    if debt is None:
+        raise ValueError("Debt not found.")
+    payment.reversed_at = utcnow()
+    payment.reversed_by = actor
+    payment.reversal_reason = reason[:300]
+    db.flush()
+    left = remaining(db, debt)
+    if left > 0 and debt.status == "paid":
+        debt.status = "open"
+        debt.paid_at = None
+    db.add(AuditLog(actor=actor, action="employee_debt_payment_reversed", entity_type="employee_debt",
+                    entity_id=str(debt.id), old_value=str(_money(payment.amount)),
+                    new_value=str(left), reason=reason))
+    return payment
 
 
 def remaining(db: Session, debt: EmployeeDebt) -> Decimal:

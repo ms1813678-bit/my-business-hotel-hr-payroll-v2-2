@@ -76,7 +76,8 @@ class SourceReconciliation:
 
 @bounded_workbook_operation
 def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
-        current_insurance_years, age_evaluation_dates, release_evaluated_on, evidence_end=None, **identity):
+        current_insurance_years, age_evaluation_dates, release_evaluated_on, evidence_end=None, writing=False,
+        **identity):
     """Locked current facts, confirmed selections, explicit dates, no persistence.
 
     Complete register evidence is required. Release date does not extend earned
@@ -96,16 +97,23 @@ def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
     if type(release_evaluated_on) is not date or release_evaluated_on<end:
         raise ValueError('Release evaluation cannot precede complete evidence month.')
     # Projection source-reader also materializes ledger facts. Count before it.
-    from app.write_guards import leave_write_guard
+    # The gate follows the caller: a reconciliation READ takes the shared restore gate, only a caller that goes on
+    # to write passes writing=True and takes the exclusive one. Taking the exclusive gate inside a read that a
+    # request already holds the shared gate for made the request wait on itself (clearance 500, Main 10 Dec 2026).
     from app.models import LeaveOpeningSelection
-    leave_write_guard(db,**identity)
+    if writing:
+        from app.write_guards import leave_write_guard
+        leave_write_guard(db,**identity)
+    else:
+        from app.leave_policy_store import policy_read_guard
+        policy_read_guard(db,**identity)
     db.execute(text('LOCK TABLE leave_balance_transactions, employee_service_periods, leave_register_entries, leave_records, leave_types IN SHARE MODE'))
     selected_ids=db.scalars(select(LeaveOpeningSelection.employee_id).where(LeaveOpeningSelection.id.in_(selection_ids))).all()
     if db.scalar(select(func.count()).select_from(LeaveBalanceTransaction).where(LeaveBalanceTransaction.employee_id.in_(selected_ids)))>MAX_LEDGER_ROWS:
         raise ValueError('Selected ledger evidence exceeds bounded reconciliation scope.')
     if db.scalar(select(func.count()).select_from(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id.in_(selected_ids)))>MAX_SERVICE_ROWS:
         raise ValueError('Selected service evidence exceeds bounded reconciliation scope.')
-    projection,_department=_confirmed_department_projection(db,selection_ids=selection_ids,
+    projection,_department=_confirmed_department_projection(db,writing=writing,selection_ids=selection_ids,
         department_id=department_id,month_start=month_start,current_insurance_years=current_insurance_years,
         age_evaluation_dates=age_evaluation_dates,**identity)
     if any(count for _employee,count in projection.unresolved_target_days):

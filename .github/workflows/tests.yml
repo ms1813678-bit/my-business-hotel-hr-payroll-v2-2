@@ -23,17 +23,22 @@ permissions:
 concurrency:
   # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
   # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
-  # own siblings.
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # own siblings. The event name is in the group so a manual run is not in the same group as a push: a push
+  # still cancels the push it supersedes, and a second manual run still cancels the first, but a push no
+  # longer cancels a manual run that is collecting evidence (Main, 10 Dec 2026).
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   test:
     name: Run pytest (Python 3.11)
     # Python jobs queue behind each other instead of cancelling: a run takes 60 to 80 minutes, and a
-    # cancelled run reports nothing about the commit it was testing.
+    # cancelled run reports nothing about the commit it was testing. The event name is in the group for the
+    # same reason as the workflow level: a push and a manual dispatch on the same sha are not one group, so a
+    # dispatch cannot cancel the push's shards (measured on cf5f1670: the three push shards were cancelled
+    # 11:51:02-07 and the dispatch started 11:51:04; Main, 10 Dec 2026).
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-pytest-${{ github.sha }}
+      group: ${{ github.workflow }}-${{ github.ref }}-pytest-${{ github.sha }}-${{ github.event_name }}
       cancel-in-progress: false
     # PostgreSQL 16 is available on this supported image and in its Noble apt repository.
     # ubuntu-latest moved to 26.04, whose default repository has no client-16.
@@ -119,7 +124,7 @@ jobs:
     # The group carries the shard: one group for all three shards meant the newest shard cancelled the other
     # two, so a run could finish "green" with two thirds of the suite never executed.
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-windows-${{ matrix.shard }}-${{ github.sha }}
+      group: ${{ github.workflow }}-${{ github.ref }}-windows-${{ matrix.shard }}-${{ github.sha }}-${{ github.event_name }}
       cancel-in-progress: true
     runs-on: windows-latest
     # Three shards of whole sessions, balanced by the measured Linux map. A session owns one freshly migrated database,

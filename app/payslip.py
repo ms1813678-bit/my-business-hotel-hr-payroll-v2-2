@@ -810,13 +810,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         # 438ce82). Net never prints below zero: a shortfall is carried on its own line, and currency_words refuses a
         # negative amount.
         words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
-        words_ar, words_zh = currency_words(words_amount)
+        words_ar, words_zh = currency_words(words_amount, unit=False)
         if language == "ar":
             words_text = f"فقط {words_ar}"
         elif language == "zh":
             words_text = words_zh
         else:
-            words_text = "Only " + currency_words_en(words_amount)
+            words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
     if words_text:
         story.append(Spacer(1, 1.5 * mm))
         story.append(Paragraph(cell_(words_text), meta_style))
@@ -874,9 +874,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # a payslip that spilled had no footer and no page number at all.
     from app.report_builder import _NumberedCanvas
     footer_text = f"{HOTEL_NAME}{_TITLE_SEP}{L('قسيمة راتب')}{_TITLE_SEP}{period}"
+    # The footer and the page number take the page's own font, not the Arabic/Latin one: a Chinese payslip printed
+    # «□□□» where its footer named the document and the page («工资条», «至», «第 1 页，共 1 页») while the Chinese
+    # body and the Chinese register footer printed correctly, so the font was there and this one call was not
+    # passing it (Main, 10 Dec 2026).
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
-                   canvasmaker=_NumberedCanvas.build(_pdf_font_name(), footer_text, language,
-                                                     cell_ if language == "zh" else None))
+                   canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
+                                                     cell_ if language == "zh" else None, footer_y_mm=11))
     return output.getvalue()
 
 
@@ -1019,13 +1023,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # to be built from gross minus the printed lines, which is a different number whenever the lines cannot absorb the
     # rounding difference (reviewer3 H1 on 438ce82).
     words_amount = net
-    words_ar, words_zh = currency_words(words_amount)
+    words_ar, words_zh = currency_words(words_amount, unit=False)
     if language == "ar":
         words_text = f"فقط {words_ar}"
     elif language == "zh":
         words_text = words_zh
     else:
-        words_text = "Only " + currency_words_en(words_amount)
+        words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
     sheet.append([words_text])
     if item.note:
         sheet.append([f"{L('ملاحظات:')} {item.note}"])

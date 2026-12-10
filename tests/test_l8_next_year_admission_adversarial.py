@@ -69,8 +69,11 @@ def test_tampered_checkpoint_or_audit_refuses(prior_year, mode):
         # which verifies the checkpoint's own evidence (require_transition_before_money).
         assert review_month_earning(db, **call)['plan']
         return
-    with pytest.raises(Exception):
+    # The refusal has to be a ValueError that says why; `pytest.raises(Exception)` accepted any failure at all
+    # (review, 10 Dec 2026).
+    with pytest.raises(ValueError) as caught:
         review_month_earning(db, **call)
+    assert str(caught.value).strip()
 
 
 @pytest.mark.parametrize('prior_year', P, indirect=True)
@@ -104,8 +107,11 @@ def test_old_evidence_changes_refuse(prior_year, mode):
         row = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == prior_year[1].id,
             LeaveRegisterEntry.work_date == date(2025, 12, 31)))
         row.code = 'U'; db.flush()
-    with pytest.raises(Exception):
+    # The refusal has to be a ValueError that says why; `pytest.raises(Exception)` accepted any failure at all
+    # (review, 10 Dec 2026).
+    with pytest.raises(ValueError) as caught:
         review_month_earning(db, **call)
+    assert str(caught.value).strip()
 
 
 @pytest.mark.parametrize('prior_year', P, indirect=True)
@@ -124,5 +130,8 @@ def test_current_authority_and_closed_payroll_refuse(prior_year, mode):
         assert run is not None
         db.execute(text("UPDATE payroll_runs SET period_start='2026-01-01', period_end='2026-01-31', status='approved' WHERE id=:i"), {'i': run.id})
         db.expire_all()
-    with pytest.raises(Exception):
+    # The refusal has to be a ValueError that says why; `pytest.raises(Exception)` accepted any failure at all
+    # (review, 10 Dec 2026).
+    with pytest.raises(ValueError) as caught:
         review_month_earning(db, **call)
+    assert str(caught.value).strip()

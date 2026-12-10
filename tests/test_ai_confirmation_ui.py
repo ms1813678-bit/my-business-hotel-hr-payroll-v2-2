@@ -86,3 +86,24 @@ def test_confirmation_interface_has_no_arabic_labels_in_other_locales(language):
     section=html[html.index('id="ai-exact-review"'):]
     section=section[:section.index('</section>')]
     assert re.search(r'[\u0600-\u06ff]',section) is None
+
+
+def test_the_review_money_grid_prints_amounts_as_money():
+    """Review, 10 Dec 2026: the review grid printed every payroll figure raw (`{{ row[key] }}`), so an amount came out
+    without thousands separators or the two decimals every other money screen shows, and a missing figure printed as
+    nothing rather than as a dash."""
+    from decimal import Decimal
+    request=SimpleNamespace(state=SimpleNamespace(language='ar',admin_role='system_admin'),
+                            url=SimpleNamespace(path='/ai'))
+    plan=pending(True)
+    plan['old_values']['payroll_items']=[{
+        'employee_code_snapshot':'MY-0001','employee_name_snapshot':'حارس',
+        'salary_basis':Decimal('5000'),'net_pay':Decimal('5123.456'),'overtime_hours':Decimal('3'),'taxes':None}]
+    html=main.templates.env.get_template('ai.html').render(request=request,pending=plan,
+        admin='Synthetic',csrf_token='synthetic',status={'available':False,'model':'Local','message':''},
+        scan=[],question='',answer=None,memory=[],ui_language='ar')
+    assert '5,000.00' in html, "an amount keeps its thousands separators and two decimals"
+    assert '5,123.46' in html, "an amount is rounded the way the ledger rounds"
+    assert '>3<' in html, "a count is not printed as money"
+    assert '>—<' in html, "a missing figure is a dash, not an empty cell"
+    assert 'None' not in html

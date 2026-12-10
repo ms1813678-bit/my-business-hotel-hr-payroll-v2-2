@@ -30,6 +30,10 @@
     {% elif error in ("paid_date_future", "paid_date_before_request", "paid_start_delay", "paid_installment_only") %}تاريخ الصرف غير صحيح: لا يمكن أن يكون في المستقبل أو قبل تاريخ الطلب.
     {% elif error == "paid_reason" %}شهر تاريخ الصرف انتهت مهلته، لذلك يلزم كتابة سبب التسجيل المتأخر.
     {% elif error == "paid" %}لا يمكن تسجيل الصرف إلا بعد اعتماد السلفة.
+    {% elif error == "reverse_reason" %}اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).
+    {% elif error == "reverse_applied" %}مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.
+    {% elif error == "reverse_state" %}إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.
+    {% elif error == "reverse" %}تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.
     {% else %}السجل المطلوب غير موجود.{% endif %}
   </section>
   {% endif %}
@@ -44,7 +48,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary }})</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary|fmt_money }})</option>{% endfor %}</select>
         </label>
         <label>تاريخ الطلب<span class="field-hint">{{ field_hint('advances','request_date') }}</span><input type="date" name="request_date" max="{{ today }}" required></label>
         <label>نوع السلفة
@@ -146,6 +150,18 @@
           <p class="muted">يُحدد شهر الخصم بتاريخ الصرف الفعلي. يمكن تسجيل تاريخ شهر ما حتى اليوم الخامس من الشهر التالي (اليوم الخامس نفسه مشمول). بعد ذلك يُسجَّل القسط في الشهر الحالي مع السبب وعبارة بأثر رجعي.</p>
           <button type="submit">تأكيد الصرف</button>
         </form>
+      </div>
+      {% elif a.status == "paid" %}
+      <div class="adv-card-actions">
+        <details>
+          <summary>إلغاء تأكيد الصرف</summary>
+          <p class="muted">يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.</p>
+          <form method="post" action="/advances/{{ a.id }}/reverse-payment" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>سبب الإلغاء<input name="reason" maxlength="300" required></label>
+            <button type="submit">إلغاء تأكيد الصرف</button>
+          </form>
+        </details>
       </div>
       {% endif %}
     </article>

@@ -14,7 +14,8 @@
     <ul>
       <li>{% if preview.closed_month %}<span>آخر شهر مقفول:</span> <bdi dir="ltr">{{ preview.closed_month|fmt_dt }}</bdi>{% else %}<span>آخر شهر مقفول:</span> —{% endif %}</li>
       <li>{% if preview.approved_run %}<span>آخر مسير معتمد:</span> <bdi dir="ltr">{{ preview.approved_run.month }}</bdi> — <span>عدد الموظفين:</span> <bdi dir="ltr">{{ preview.approved_run.employees }}</bdi>{% else %}<span>آخر مسير معتمد:</span> —{% endif %}</li>
-      <li>{% if preview.payment %}<span>آخر دفعة مسجلة:</span> <bdi dir="ltr">{{ preview.payment.paid_on|fmt_dt }}</bdi> <span>بمبلغ</span> <bdi dir="ltr">{{ preview.payment.amount }}</bdi>{% else %}<span>آخر دفعة مسجلة:</span> —{% endif %}</li>
+      {% if preview.reopened_run %}<li><span>مسير أُعيد فتحه بعد النسخة:</span> <bdi dir="ltr">{{ preview.reopened_run.month }}</bdi></li>{% endif %}
+      <li>{% if preview.payment %}<span>آخر دفعة مسجلة:</span> <bdi dir="ltr">{{ preview.payment.paid_on|fmt_dt }}</bdi> <span>بمبلغ</span> <bdi dir="ltr">{{ preview.payment.amount|fmt_money }}</bdi>{% else %}<span>آخر دفعة مسجلة:</span> —{% endif %}</li>
     </ul>
     {% if not preview.anything_lost %}<p>لا يوجد شهر مقفول أو مسير معتمد أحدث من هذه النسخة.</p>{% endif %}
   </section>

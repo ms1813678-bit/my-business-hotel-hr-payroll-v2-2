@@ -110,7 +110,11 @@ def compare_one_assignment(
         "actual_punches": [item.isoformat(sep=" ", timespec="minutes") for item in unique_relevant],
     }
 
-    if len(relevant) != len(set(relevant)):
+    # The duplicate check uses the same unit as the rest of the comparison. Punches are compared at minute precision,
+    # so two punches inside one minute are one clock-in recorded twice, not two punches; comparing the raw timestamps
+    # let that pair through unreported (review, 10 Dec 2026).
+    relevant_minutes = [_to_minute(punch) for punch in relevant]
+    if len(relevant_minutes) != len(set(relevant_minutes)):
         mismatches.append({
             **base,
             "mismatch_type": "duplicate_punches",
@@ -300,6 +304,39 @@ def build_security_fingerprint_comparison_report(
     }
 
 
+def neighbour_shift_windows(
+    db,
+    work_date: date,
+    employee_ids: list[int],
+    patterns: dict,
+) -> dict[int, list[tuple[datetime, datetime]]]:
+    """Approved shifts on the days either side of `work_date`, widened by the two-hour matching margin.
+
+    Both sides matter. A night shift that started the previous day runs into `work_date`'s morning, so its window has
+    to be here or the guard's morning exit is reported as a punch on an off day (review, 10 Dec 2026).
+    """
+    windows: dict[int, list[tuple[datetime, datetime]]] = {}
+    rows = db.scalars(
+        select(SecurityShiftAssignment).where(
+            SecurityShiftAssignment.work_date.in_(
+                [work_date - timedelta(days=1), work_date + timedelta(days=1)]),
+            SecurityShiftAssignment.employee_id.in_(list(employee_ids) or [-1]),
+        )
+    ).all()
+    for row in rows:
+        pattern = patterns.get(row.shift_pattern_id)
+        if pattern is None:
+            continue
+        # shift_window() reads a mapping, and `patterns` holds ORM rows: passing the row raised AttributeError for
+        # every guard that had an approved shift on either neighbouring day (found 10 Dec 2026 with the night-shift
+        # test below).
+        start, end = shift_window(
+            row.work_date, {"start_time": pattern.start_time, "end_time": pattern.end_time})
+        windows.setdefault(row.employee_id, []).append(
+            (start - timedelta(minutes=120), end + timedelta(minutes=120)))
+    return windows
+
+
 def load_security_fingerprint_comparison(work_date: date) -> dict[str, Any]:
     """Load approved security assignments and fingerprint punches for one work date."""
     with SessionLocal() as db:
@@ -390,20 +427,8 @@ def load_security_fingerprint_comparison(work_date: date) -> dict[str, Any]:
                 ),
             }
 
-        next_rows = db.scalars(
-            select(SecurityShiftAssignment).where(
-                SecurityShiftAssignment.work_date == work_date + timedelta(days=1),
-                SecurityShiftAssignment.employee_id.in_([item.id for item in employees] or [-1]),
-            )
-        ).all()
-        other_windows: dict[int, list[tuple[datetime, datetime]]] = {}
-        for row in next_rows:
-            pattern = patterns.get(row.shift_pattern_id)
-            if pattern is None:
-                continue
-            start, end = shift_window(work_date + timedelta(days=1), pattern)
-            other_windows.setdefault(row.employee_id, []).append(
-                (start - timedelta(minutes=120), end + timedelta(minutes=120)))
+        other_windows = neighbour_shift_windows(
+            db, work_date, [item.id for item in employees], patterns)
 
         return build_security_fingerprint_comparison_report(
             work_date=work_date,

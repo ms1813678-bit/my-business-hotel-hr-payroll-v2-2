@@ -427,3 +427,15 @@ def test_a_non_numeric_payroll_entry_is_a_refusal_not_a_crash(db):
     for field in ("taxes", "absence_days", "performance_bonus"):
         with pytest.raises(ValueError, match="must be numbers"):
             pw.update_payroll_item(db, it, {field: "abc"}, "hr")
+
+
+def test_a_refund_day_list_is_stored_not_dropped(db):
+    """Review, 10 Dec 2026: create_staff_action() accepted refund_days and stored nothing, so the refund-day half of
+    the duplicate rule compared an empty set for every entry created this way and could never match."""
+    from app.models import RefundedAbsenceDay
+
+    action = mk_action(db, refund_days=[date(2026, 11, 3), date(2026, 11, 3)])
+    stored = db.scalars(select(RefundedAbsenceDay.work_date)
+                        .where(RefundedAbsenceDay.staff_action_id == action.id)).all()
+    assert list(stored) == [date(2026, 11, 3)], "the days are stored once each, on the entry that asked for them"
+

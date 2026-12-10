@@ -192,11 +192,9 @@ def _derive(db,*,selection_id,month_start,evaluated_on,current_insurance_years,a
                 known_ledger.add(item['id'])
     # A verified manual/annual cash-out debit is a known, receipt-proven reduction of a released balance,
     # not an unrelated legacy debit that could represent the same register days.
-    from app.leave_cash_out import _verify_cash_receipt
-    from app.models import LeaveCashOut
-    for cash_receipt in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id)).all():
-        _verify_cash_receipt(db,cash_receipt)
-        known_ledger.add(cash_receipt.ledger_id)
+    # One definition of what a cash-out receipt owns: its debit, and the credit that returns it when it was cancelled.
+    from app.leave_cash_out import cash_receipt_ledger_ids
+    known_ledger.update(cash_receipt_ledger_ids(db,employee_id=employee_id))
     from app.leave_zero_decision import verified_zero_ledger_ids
     known_ledger.update(verified_zero_ledger_ids(db,employee_id))
     from app.leave_month_correction import verified_correction_ledger_ids

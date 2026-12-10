@@ -39,8 +39,12 @@ def test_manual_cash_out_of_same_entitlement_then_annual_settlement_cannot_pay_m
         result = apply_annual_settlement(db, operation_id='f' * 64, reviewed_digest=reviewed['reviewed_digest'],
                                          human_confirmed=True, **sel)
     except ValueError as exc:
-        print('DOUBLE_CASH_REFUSED', exc)
-        return  # refusing is acceptable
+        # Refusing the second cash-out is the correct outcome, and it has to be a real one: a refusal says why and
+        # records nothing. Printing and returning passed whether or not anything was checked (review, 10 Dec 2026).
+        assert str(exc).strip(), "a refusal has to say why"
+        assert db.scalar(select(__import__('sqlalchemy').func.count()).select_from(LeaveCashOut)) == paid_before, \
+            "a refused cash-out records no second payment"
+        return
     cash_total = sum(Fraction(json.loads(r.days_canonical)) if False else Fraction(r.days_canonical)
                      for r in db.scalars(select(LeaveCashOut)))
     carry_claim = Fraction(result['carry_days'])

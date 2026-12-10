@@ -26,6 +26,27 @@ NAMES = {
     "ليلي": "Layla", "نجلاء": "Naglaa", "وفاء": "Wafaa", "سهير": "Soheir", "علاء": "Alaa", "ضياء": "Diaa",
     "رباب": "Rabab", "رحمن": "Rahman", "رحيم": "Rahim", "عزيز": "Aziz", "زهراء": "Zahraa", "وليد": "Waleed", "فؤاد": "Fouad", "نجيب": "Naguib", "عزة": "Ezzat", "عزه": "Ezza", "عبد": "Abd", "الله": "Allah",
 }
+# Common Egyptian names the letter rules spelled wrong. Each one was measured on the generator before it was added
+# (Main, 10 Dec 2026, from the Muse review): «سعاد» came out "Sad" on a bank document, «عبدالله» "Abadalalah",
+# «اسلام» "Asalam", «عمرو» "Amaru", «اشرف» "Asharaf", «مروه» "Marua". A name that prints wrong on a salary certificate
+# or a receipt is not a cosmetic defect, and the stored Latin name is what an admin uses to override this list.
+NAMES.update({
+    "سعاد": "Souad", "عبدالله": "Abdullah", "عبدالرحمن": "Abdelrahman", "عبدالعزيز": "Abdelaziz",
+    "عبدالحميد": "Abdelhamid", "عبدالفتاح": "Abdelfattah", "عبدالمنعم": "Abdelmoneim", "عبدالستار": "Abdel Sattar",
+    "عبدالناصر": "Abdel Nasser", "عبدالرازق": "Abdelrazek", "اسلام": "Islam", "عمرو": "Amr", "اشرف": "Ashraf",
+    "مروه": "Marwa", "نهى": "Noha", "نهي": "Noha", "شادي": "Shady", "ماجد": "Maged", "هالة": "Hala",
+    "هاله": "Hala", "نادية": "Nadia", "ناديه": "Nadia", "سامية": "Samia", "ساميه": "Samia", "فايزة": "Fayza",
+    "فايزه": "Fayza", "سوزان": "Suzan", "ميرفت": "Mervat", "عبير": "Abeer", "صفاء": "Safaa", "غادة": "Ghada",
+    "غاده": "Ghada", "نيفين": "Nevin", "انجي": "Engy", "بسمة": "Basma", "بسمه": "Basma", "رشا": "Rasha",
+    # Measured on the generator again (Main, 10 Dec 2026): the same name written with its proper spelling still fell
+    # through to the letter rules, so a certificate printed Marua, Ihia, Tah, Amana and Ataf. These are word
+    # corrections in the right direction, not a wider dictionary: a name that is not here still goes through the rules.
+    "مروة": "Marwa", "يحيى": "Yehia", "طه": "Taha", "امنة": "Amna", "امنه": "Amna", "آمنة": "Amna", "عاطف": "Atef",
+    "سهام": "Seham", "منار": "Manar", "شيرين": "Sherine", "نرمين": "Nermin", "تامر": "Tamer", "مينا": "Mina",
+    "بيشوي": "Bishoy", "جرجس": "Girgis", "مايكل": "Michael", "رامي": "Ramy", "باسم": "Bassem", "شعبان": "Shaban",
+    "صابر": "Saber", "ايه": "Aya", "آية": "Aya", "اية": "Aya", "اسراء": "Esraa", "الاء": "Alaa", "هند": "Hend",
+    "سلمى": "Salma", "مادونا": "Madonna", "مارينا": "Marina", "كيرلس": "Kirollos", "امجد": "Amgad", "اياد": "Iyad",
+})
 _CONS = {
     "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z",
     "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",
@@ -70,7 +91,9 @@ def _word(word: str) -> str:
             i += 1
             continue
         if c in "اأإآٱ":
-            out.append("a" if out else "a")
+            # An alef is "a" wherever it stands, at the start of the word too: the two branches here were identical,
+            # which read as if the start of a word were special (review, 10 Dec 2026).
+            out.append("a")
             prev_vowel = True
         elif c == "و":
             out.append("w" if (prev_vowel or not out) and not last else "u")
@@ -122,6 +145,35 @@ def latin_name(employee) -> str:
     return transliterate(arabic) or arabic
 
 
+class LatinNameRequired(ValueError):
+    """An English or Chinese document has no Latin spelling to print.
+
+    Main, 10 Dec 2026: a bank will not accept a sheet in English that carries an Arabic name, so the document stops
+    instead of printing one. The generator spells every Arabic name, so this fires only when there is nothing to
+    spell (an empty or symbol-only name).
+    """
+
+    def __init__(self):
+        super().__init__('املأ الاسم اللاتيني للموظف الأول، وبعدها اطبع المستند.')
+
+
+def latin_spelling(full_name, typed=None) -> str:
+    """The Latin name a printed English or Chinese document carries; '' when there is nothing printable.
+
+    Main, 10 Dec 2026: the Latin name HR typed wins over the generator, the generator spells the Arabic name, and a
+    name that carries no Arabic letters to spell is already Latin and prints as it stands. The Arabic spelling is
+    never returned for an English or Chinese document, which is what the old fallback did.
+    """
+    typed = (typed or '').strip()
+    if typed:
+        return typed
+    name = (full_name or '').strip()
+    spelled = transliterate(name)
+    if spelled:
+        return spelled
+    return name if re.search(r'[A-Za-z]', name) else ''
+
+
 def document_person_name(item, language: str) -> str:
     """The name a document carries: the Latin spelling on an English or Chinese sheet, the Arabic on an Arabic one.
 
@@ -132,8 +184,12 @@ def document_person_name(item, language: str) -> str:
     arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
     if language not in ("en", "zh"):
         return arabic
-    latin = (getattr(item, "employee_name_latin_snapshot", None) or "").strip()
-    return latin or transliterate(arabic) or arabic
+    latin = latin_spelling(arabic, getattr(item, "employee_name_latin_snapshot", None))
+    if not latin:
+        # An English or Chinese sheet never prints the Arabic name (Main, 10 Dec 2026): it stops and asks for the
+        # Latin one instead. Nothing was printed and nothing was changed when this raises.
+        raise LatinNameRequired()
+    return latin
 
 
 def transliterate(name: str) -> str:

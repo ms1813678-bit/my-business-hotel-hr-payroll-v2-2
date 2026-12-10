@@ -37,6 +37,10 @@ from app.models import (
     LeaveType,
 )
 
+# The stored prefix is a constant because the screen localizes it at render time (audit_display.system_reason).
+# Changing it without changing that pattern puts the raw English prefix back on the Arabic page.
+OPENING_REASON_PREFIX = 'Manual HR opening: '
+
 CODES = ('A', 'W', 'H')
 CANONICAL_TYPES = {'A': 'annual', 'W': 'weekly_rest', 'H': 'official_holiday'}
 RECEIPT_ACTION = 'leave_opening_applied'
@@ -238,7 +242,7 @@ def apply_confirmed_opening(db, *, selection_id, type_map, reviewed_apply_sha256
                 continue
             entry = LeaveBalanceTransaction(employee_id=payload['employee_id'], leave_type_id=type_map[code],
                 transaction_type='opening', days_delta=amount,
-                reason='Manual HR opening: ' + payload['reason'], created_by=account.username,
+                reason=OPENING_REASON_PREFIX + payload['reason'], created_by=account.username,
                 source_operation_key=f'manual_opening:{selection_id}:{code}', source_digest=digest,
                 earning_year=None, released_on=None)
             db.add(entry)

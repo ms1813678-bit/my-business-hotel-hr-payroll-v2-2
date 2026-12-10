@@ -30,7 +30,7 @@ from app.threeway_types import DayFacts
 
 MAX_PAYLOAD_BYTES = 10_000_000
 WEEK_DAYS = 7
-STATUS_DRAFT, STATUS_RETURNED = "draft", "returned"
+STATUS_DRAFT, STATUS_RETURNED, STATUS_APPROVED = "draft", "returned", "approved"
 KIND_SHIFT, KIND_OFF, KIND_LEAVE = "shift", "off", "leave"
 OFF_TOKEN = "OFF"
 DEFAULT_FIRST_EMPLOYEE_ROW = 7
@@ -428,12 +428,16 @@ def store_returned_week(db, parsed: ParsedWeek, actor):
 # --- facts -------------------------------------------------------------------------------------------------------
 
 def week_cells(db, period_start: date, period_end: date):
-    """The stored schedule cells that speak for the period: returned weeks only, never a draft."""
+    """The stored schedule cells that speak for the period: returned or approved weeks, never a draft.
+
+    Approval is a later state of the same answer, so leaving it out dropped every approved week out of the schedule
+    evidence while the month view kept showing it (review, 10 Dec 2026).
+    """
     statement = (
         select(ScheduleCell.employee_id, ScheduleCell.work_date, ScheduleCell.kind,
                ScheduleCell.shift_start, ScheduleCell.leave_name, ScheduleWeek.id)
         .join(ScheduleWeek, ScheduleCell.week_id == ScheduleWeek.id)
-        .where(ScheduleWeek.status == STATUS_RETURNED)
+        .where(ScheduleWeek.status.in_((STATUS_RETURNED, STATUS_APPROVED)))
         .where(ScheduleCell.work_date >= period_start, ScheduleCell.work_date <= period_end)
         .order_by(ScheduleCell.employee_id, ScheduleCell.work_date)
     )

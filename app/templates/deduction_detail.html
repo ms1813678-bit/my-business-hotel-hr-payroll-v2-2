@@ -1,0 +1,21 @@
+{% extends 'base.html' %}{% set active_nav='payroll' %}{% block title %}من أين جاء الخصم{% endblock %}{% block content %}
+<h1>من أين جاء الخصم</h1>
+<h2>{{ item.employee_name_snapshot|doc_name }} · {{ item.employee_code_snapshot }}</h2>
+<section class="notice"><p>صفحة قراءة فقط. لا تعدّل رقمًا ولا تعتمد ولا تصرف. الأرقام من بند الراتب المحفوظ في المسير، ومن سعر كل يوم محفوظ معه.</p>
+<p><span>الشهر</span>: {{ run.period_start|fmt_d }} · {{ run.period_end|fmt_d }} · <span>أيام الشهر</span>: {{ days_in_month }} · <span>ساعات اليوم</span>: {{ daily_hours }}</p>
+<p><span>سعر الدقيقة</span>: <bdi>{{ minutes_rate|fmt_money }}</bdi> <span>ج.م</span> = <span>الأساسي</span> <bdi>{{ item.salary_basis|fmt_money }}</bdi> ÷ (30 × <span>ساعات اليوم</span> × 60)</p></section>
+{% for kind, data in kinds.items() %}
+<section class="notice">
+  <h2>{{ data.label[0] }}</h2>
+  {% if data.lines %}
+  <p><span>الدقائق المحتسبة</span>: <bdi>{{ data.minutes }}</bdi> · <span>الأيام المحتسبة</span>: <bdi>{{ data.days }}</bdi> · <span>مجموع السطور</span>: <bdi>{{ data.from_lines|fmt_money }}</bdi> <span>ج.م</span> · <span>المحفوظ في البند</span>: <bdi>{{ data.stored|fmt_money }}</bdi> <span>ج.م</span></p>
+  {% if data.difference %}<p><span>فرق التقريب</span>: <bdi>{{ data.difference|fmt_money }}</bdi> <span>ج.م</span> · <span>السطور بتقرّب كل يوم لوحده والمحرك بيقرّب الشهر كله، فالفرق بيظهر هنا بدل ما يتخفي.</span></p>{% endif %}
+  <div class="table-wrap"><table><thead><tr><th>التاريخ</th><th>الكمية</th><th>سعر اليوم</th><th>المبلغ</th></tr></thead><tbody>
+  {% for line in data.lines %}<tr><td>{{ line.work_date|fmt_d }}</td><td><bdi>{{ line.quantity }}</bdi> {% if line.unit == 'minutes' %}<span>دقيقة</span>{% else %}<span>يوم</span>{% endif %}</td><td><bdi>{{ line.rate|fmt_money }}</bdi></td><td><bdi>{{ line.amount|fmt_money }}</bdi></td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p>لا يوجد تفصيل محفوظ لهذا النوع في هذا البند.</p>{% endif %}
+</section>
+{% endfor %}
+<section class="notice"><p><span>إجمالي الخصومات على الكارت</span>: <bdi>{{ (kinds.lateness_and_early.stored + kinds.absence.stored)|fmt_money }}</bdi> <span>ج.م</span></p>
+<p><a href="/payroll/runs/{{ run.id }}">رجوع إلى المسير</a> · <a href="/payroll/items/{{ item.id }}/basis-preview">أساس الأجر المحفوظ</a></p></section>
+{% endblock %}

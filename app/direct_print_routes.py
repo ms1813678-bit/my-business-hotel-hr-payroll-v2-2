@@ -51,6 +51,11 @@ def direct_print_router(templates):
         form = await request.form()
         printer = str(form.get("printer") or "")
         job = direct_print.load(token, admin_id=admin.id)
+        if job is None:
+            # The ownership check above is the only one that carries the admin: send() reloads the job without it, so a
+            # posted token belonging to another admin used to print and record under whoever posted it (review,
+            # 10 Dec 2026). A token that is not this admin's is never sent.
+            return _render(request, admin, job=None, token=token, printers=[], error="unknown")
         try:
             done = direct_print.send(token, printer)
         except direct_print.PrintError as exc:

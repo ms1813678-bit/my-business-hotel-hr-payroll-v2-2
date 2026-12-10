@@ -14,6 +14,9 @@ def test_no_page_installer_or_setup_script_names_the_vendor_logo():
     files = sorted((ROOT / "app" / "templates").glob("*.html"))
     files += sorted((ROOT / "installer").glob("*.iss"))
     files += [ROOT / "scripts" / "windows" / "setup.ps1"]
+    # The stylesheet ships with the installer too, and a comment in it still carried the vendor name after the pages
+    # were cleaned (Main, 10 Dec 2026): a sweep that reads only templates misses a shipped file.
+    files += sorted((ROOT / "app" / "static").glob("*.css"))
     assert len(files) > 5, "the sweep found fewer files than the product has surfaces"
     offenders = [str(f.relative_to(ROOT)) for f in files if "hony" in f.read_text(encoding="utf-8").lower()]
     assert offenders == []

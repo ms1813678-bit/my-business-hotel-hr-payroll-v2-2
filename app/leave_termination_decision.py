@@ -96,7 +96,7 @@ def employee_of_selection(db, selection_id):
     return employee
 
 
-def through_date_information(db, *, selection_id, employee, end, identity):
+def through_date_information(db, *, selection_id, employee, end, identity, writing=False):
     """Balance through the final work day from the existing projection kernel.
 
     Returns the evidence, the cap (never negative, None when blocked) and the
@@ -118,7 +118,7 @@ def through_date_information(db, *, selection_id, employee, end, identity):
     evidence = read_termination_evidence(db, selection_id=selection_id,
         department_id=employee.department_id, end_work_date=end,
         current_insurance_years=insurance, age_evaluation_dates=age_dates,
-        release_evaluated_on=release_on, **identity)
+        release_evaluated_on=release_on, writing=writing, **identity)
     cashed, unverified = cashout_status(db, employee.id, end)
     return info_from_evidence(evidence, ledger_entries_after(db, employee.id, end), release_on,
         cashout_days=cashed, cashout_unverified=unverified, expired_days=expired_days(db, employee.id, end))
@@ -203,8 +203,10 @@ def cashout_status(db, employee_id, end=None):
         return Fraction(0), 0
     total = Fraction(0)
     failed = 0
+    # A reversed cash-out returns its days, so it must not eat the termination cap either. The counter credit puts the
+    # days back in the ledger; this keeps them out of the "already cashed out" total as well (Main, 10 Dec 2026).
     for row in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
-            LeaveCashOut.leave_type_id == annual.id)).all():
+            LeaveCashOut.leave_type_id == annual.id, LeaveCashOut.cancelled_at.is_(None))).all():
         if bounds[0] is not None and row.evaluated_on < bounds[0]:
             continue
         if bounds[1] is not None and row.evaluated_on >= bounds[1]:
@@ -401,7 +403,7 @@ def record_decision(db, *, selection_id, employee, end, mode, days_text, payroll
     if (latest['operation_id'] if latest else None) != previous_operation_id:
         raise ValueError('Another decision was saved since this review. Reload and review again.')
     info = through_date_information(db, selection_id=selection_id, employee=employee, end=end,
-        identity=identity)
+        identity=identity, writing=True)  # this path saves a decision: the exclusive gate stays
     if (info['evidence'].evidence_sha256 != reviewed_evidence_sha256
             or canonical_amount(info['cap']) != reviewed_cap):
         raise ValueError('Evidence or balance changed since review. Reload and review again.')

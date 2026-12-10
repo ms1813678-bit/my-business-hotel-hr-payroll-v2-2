@@ -33,12 +33,11 @@ def render_one_sheet(doc, language: str) -> bytes:
     try:
         return render_form(doc, language)
     except ValueError:
-        detail, field = one_sheet_refusal(doc)
+        # The refusal answers in the language of the page that asked (Main, 7 Dec 2026, item R) and names the field
+        # that did not fit, in that same language (Main, 10 Dec 2026).
+        detail, field = one_sheet_refusal(doc, language)
         logger.warning("advance form refused: %s", field)
-        # The refusal answers in the language of the page that asked (Main, 7 Dec 2026, item R): the middleware does
-        # not translate a JSON detail, so an English user was getting the Arabic sentence.
-        from app.i18n import translate_text
-        raise HTTPException(status_code=400, detail=translate_text(detail, language))
+        raise HTTPException(status_code=400, detail=detail)
 
 
 def build_and_render(data, language: str) -> bytes:

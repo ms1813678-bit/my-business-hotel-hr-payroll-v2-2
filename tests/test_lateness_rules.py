@@ -1,7 +1,8 @@
 """The monthly lateness ladder Mo confirmed on 4 Dec 2026 01:00, and the counters that hang off it.
 
 Bands: late 1-3 min ignored; late 4-8 min counted with six allowed per month; late 9+ deducted at once and
-NOT counted (a delegated decision of 10 Dec 2026 - it supersedes the 4 Dec 2026 line that counted it); early
+NEVER counted, with a permission on the day or without one (Main, 10 Dec 2026, restoring Mo's 4 Dec 2026 01:03
+example - it supersedes the 4 Dec line that counted it and the 10 Dec line that counted only a covered one); early
 departure 1-6 min ignored; early departure over 6 min deducted at once and never counted; the counter
 above 8 cancels every exception except the 1-3 minute lates; the warning is its own counter and never
 moves money.
@@ -52,17 +53,23 @@ def test_late_four_to_eight_minutes_counts_and_is_tolerated_six_times(minutes):
 
 
 def test_late_nine_minutes_and_over_is_deducted_at_once_and_never_counted():
-    """A delegated decision of 10 Dec 2026: the minutes are charged, the counter does not move. This supersedes the
-    4 Dec 2026 line that counted the 9+ late."""
+    """Main, 10 Dec 2026, on Mo's own example: the minutes are charged, the counter does not move. This supersedes
+    both the 4 Dec 2026 line that counted the 9+ late and the 10 Dec line that counted it when a permission covered
+    it."""
     for minutes in (9, 10, 45):
         r = run((1, LATE, minutes))
         assert r.deducted_minutes == minutes and r.counted_events == 0
 
 
 def test_the_approved_example_a_counter_of_eight_with_a_nine_minute_late_costs_nine_minutes():
-    """His own example: counter 8, one 9-minute late, no cancel, 3.75 on a 6000 basic and an 8-hour day."""
-    six = [(d, LATE, 5) for d in range(1, 7)]             # six tolerated lates
-    covered = [(7, LATE, 10, P15), (8, LATE, 10, P120)]   # two permission-covered lates: counter 8
+    """Mo's own example (4 Dec 2026 01:03, approved "زي الفل كده"): a month at a counter of 8 carrying a 9-minute
+    late stays at 8, is not cancelled, and costs the 9 minutes - 3.75 on a 6000 basic and an 8-hour day.
+
+    The 8 is built from events that count: six tolerated 5-minute lates plus two permission-covered 5-minute lates,
+    which sit in the 4-8 band and cost nothing. A covered 10-minute late would not build this counter: it is a 9+
+    late, and a 9+ late never enters the counter."""
+    six = [(d, LATE, 5) for d in range(1, 7)]             # six tolerated lates: counter 6
+    covered = [(7, LATE, 5, P15), (8, LATE, 5, P120)]     # two covered lates in the same band: counter 8
     r = run(*six, *covered, (9, LATE, 9))
     assert r.counted_events == 8 and not r.cancelled
     assert r.deduction == Decimal("3.75") and r.deducted_minutes == 9
@@ -119,9 +126,27 @@ def test_early_departures_never_count_toward_the_counter():
 
 # ---- permissions ----------------------------------------------------------------------------------------
 
-def test_p15_covers_a_late_and_counts_toward_the_counter():
+def test_a_permission_pays_the_minutes_of_a_nine_plus_late_and_never_moves_the_counter():
+    """A covered 12-minute late is a 9+ late: the permission pays it, and the counter does not see it at all."""
     r = run((1, LATE, 12, P15))
+    assert r.deducted_minutes == 0 and r.counted_events == 0
+
+
+def test_a_permission_on_a_four_to_eight_minute_late_still_counts_because_that_band_feeds_the_counter():
+    r = run((1, LATE, 5, P15))
     assert r.deducted_minutes == 0 and r.counted_events == 1
+
+
+def test_a_nine_minute_late_never_enters_the_counter_with_or_without_a_permission():
+    """The permission covers minutes only: the same month and the same 9 minutes, once with a P15 on the day and
+    once without. The counter reads the same; only the money differs (Main, 10 Dec 2026)."""
+    six = [(d, LATE, 5) for d in range(1, 7)]
+    plain = run(*six, (7, LATE, 9))
+    covered = run(*six, (7, LATE, 9, P15))
+    assert plain.counted_events == covered.counted_events == 6
+    assert plain.cancelled is False and covered.cancelled is False
+    assert plain.deducted_minutes == 9      # charged at once
+    assert covered.deducted_minutes == 0    # the permission pays those minutes
 
 
 def test_permission_covers_up_to_its_limit_and_the_excess_is_deducted():
@@ -138,7 +163,8 @@ def test_the_six_tolerated_lates_and_the_two_permissions_stack():
     """Mo 15:48:33, answer 2."""
     items = [(d, LATE, 4) for d in range(1, 7)] + [(7, LATE, 10, P15), (8, EARLY, 60, P120)]
     r = run(*items)
-    assert r.counted_events == 7 and not r.cancelled and r.deducted_minutes == 0
+    # the covered 10-minute late is a 9+ late and never counts; the covered early departure never counts either
+    assert r.counted_events == 6 and not r.cancelled and r.deducted_minutes == 0
 
 
 # ---- the warning counter --------------------------------------------------------------------------------
