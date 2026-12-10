@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import bindparam, func, insert, or_, select, update
+from sqlalchemy import bindparam, delete, func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
@@ -269,7 +269,7 @@ def _attendance_lateness(
             events.append(LatenessEvent(day, EARLY, early, permissions.get((day, EARLY)), waived))
     result = evaluate_month(events, salary_basis, daily_hours, cancel_at or CANCEL_AT,
                             tolerated_limit or TOLERATED_PER_MONTH)
-    return late_total, early_total, result.deduction
+    return late_total, early_total, result.deduction, result.deducted_by_day
 
 
 @dataclass(frozen=True)
@@ -297,6 +297,7 @@ def employee_month_deductions(db: Session, employee_id: int, *, salary_basis: De
     start, end, _pay_date = payroll_period(year, month)
     days_in_month = monthrange(year, month)[1]
     payable_days = _active_days(periods, start, end)
+    charged_days: dict = {}
     if employee_id in flagged_ids(db, start):  # the flag in force in that month (ATT-1)
         late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
     else:
@@ -307,15 +308,31 @@ def employee_month_deductions(db: Session, employee_id: int, *, salary_basis: De
             AttendanceDailyRecord.status == "approved",
         )).all()
         cancel_at, tolerated_limit = month_lateness_limits(payable_days, days_in_month)
-        late_minutes, early_minutes, late_deduction = _attendance_lateness(
+        late_minutes, early_minutes, late_deduction, charged_days = _attendance_lateness(
             records, salary_basis, daily_hours,
             load_lateness_permissions_bulk(db, [employee_id], start, end).get(employee_id, {}),
             load_lateness_waivers_bulk(db, [employee_id], start, end).get(employee_id, (set(), False)),
             cancel_at, tolerated_limit,
         )
-    days = absence_days_for_period(db, employee_id, start, end)
-    return MonthDeductions(days, absence_deduction(salary_basis, year, month, days),
-                           late_minutes, early_minutes, late_deduction)
+    from app.absence_weight_service import absence_day_weights
+    from app.payroll_math import absence_deduction_for_days, lateness_deduction_for_days
+
+    weights = absence_day_weights(db, employee_id, start, end)
+    changes = _month_basic_changes(db, employee_id, start, end)
+    days = Decimal(sum(weights.values())) if weights else absence_days_for_period(db, employee_id, start, end)
+    # The same per-day pricing the run charges: a salary that changes inside the month prices each day where it
+    # falls, so the leaver's sheet and the payroll item cannot disagree (Main, 10 Dec 2026).
+    if weights:
+        priced_days = {day: _rate_on_day(salary_basis, changes, day) * Decimal(weight)
+                       for day, weight in weights.items()}
+        absence = absence_deduction_for_days(priced_days, days_in_month)
+    else:
+        absence = absence_deduction(salary_basis, year, month, days)
+    if late_deduction and charged_days:
+        priced = {(day, "early" if kind == "early" else "late"): (_rate_on_day(salary_basis, changes, day), minutes)
+                  for (day, kind), minutes in charged_days.items()}
+        late_deduction = lateness_deduction_for_days(priced, daily_hours)
+    return MonthDeductions(days, absence, late_minutes, early_minutes, late_deduction)
 
 
 class AbsenceLeaveConflictError(ValueError):
@@ -584,12 +601,93 @@ class PayrollAmountCeilingError(ValueError):
         super().__init__(f"{field} is {amount}, above the largest amount a money column holds ({MONEY_COLUMN_CEILING}).")
 
 
-def _write_absence_day_rates(db, item, snapshot_basic, basic_changes, start, end) -> None:
-    """Store the rate in force on each absent day, so the figure can be reproduced after a later raise."""
+def _rewrite_absence_day_rates(db, item, start, end, basic_changes=None, weights=None) -> None:
+    """Replace this item's absence rows with the weights in force now, at the rate in force on each day."""
+    from app.models import PayrollItemDayRate
+
+    db.execute(delete(PayrollItemDayRate).where(
+        PayrollItemDayRate.payroll_item_id == item.id, PayrollItemDayRate.kind == "absence"))
+    if basic_changes is None:
+        basic_changes = _month_basic_changes(db, item.employee_id, start, end)
+    _write_absence_day_rates(db, item, Decimal(item.salary_basis), basic_changes, start, end, weights)
+
+
+def _month_basic_changes(db, employee_id, start, end) -> list:
+    """The basic-salary changes that took effect inside the month, in order."""
+    from app.models import EmployeeChange
+
+    return db.scalars(select(EmployeeChange).where(
+        EmployeeChange.employee_id == employee_id,
+        EmployeeChange.field_name == "basic_salary",
+        EmployeeChange.effective_date > start,
+        EmployeeChange.effective_date <= end,
+    ).order_by(EmployeeChange.effective_date, EmployeeChange.id)).all()
+
+
+def _rewrite_lateness_day_rates(db, item, snapshot_basic, basic_changes, charged_days, daily_hours) -> Decimal:
+    """Replace this item's lateness and early rows with the days just charged, and price the month from them."""
+    from app.models import PayrollItemDayRate
+    from app.payroll_math import lateness_deduction_for_days
+
+    db.execute(delete(PayrollItemDayRate).where(
+        PayrollItemDayRate.payroll_item_id == item.id,
+        PayrollItemDayRate.kind.in_(("lateness", "early_leave")),
+    ))
+    ordered = sorted(basic_changes or [], key=lambda c: (c.effective_date, c.id))
+    priced = {}
+    for (day, kind), minutes in charged_days.items():
+        rate = snapshot_basic
+        for change in ordered:
+            if change.effective_date <= day:
+                rate = _coerce_employee_history_value("basic_salary", change.new_value)
+        stored_kind = "early_leave" if kind == "early" else "lateness"
+        db.add(PayrollItemDayRate(payroll_item_id=item.id, work_date=day, kind=stored_kind,
+                                  rate=rate, quantity=Decimal(minutes)))
+        priced[(day, kind)] = (rate, minutes)
+    db.flush()
+    return lateness_deduction_for_days(priced, daily_hours) if priced else Decimal("0.00")
+
+
+def _write_lateness_day_rates(db, item, snapshot_basic, basic_changes, charged_days, daily_hours) -> Decimal:
+    """Store the minutes charged on each day with the rate in force then, and price the month from those rows."""
+    from app.models import PayrollItemDayRate
+    from app.payroll_math import lateness_deduction_for_days
+
+    ordered = sorted(basic_changes or [], key=lambda c: (c.effective_date, c.id))
+    priced = {}
+    for (day, kind), minutes in charged_days.items():
+        rate = snapshot_basic
+        for change in ordered:
+            if change.effective_date <= day:
+                rate = _coerce_employee_history_value("basic_salary", change.new_value)
+        stored_kind = "early_leave" if kind == "early" else "lateness"
+        db.add(PayrollItemDayRate(payroll_item_id=item.id, work_date=day, kind=stored_kind,
+                                  rate=rate, quantity=Decimal(minutes)))
+        priced[(day, kind)] = (rate, minutes)
+    db.flush()
+    return lateness_deduction_for_days(priced, daily_hours)
+
+
+def _rate_on_day(snapshot_basic: Decimal, basic_changes, day) -> Decimal:
+    """The basic salary in force on one day: the snapshot, moved by every change effective on or before it."""
+    rate = snapshot_basic
+    for change in sorted(basic_changes or [], key=lambda c: (c.effective_date, c.id)):
+        if change.effective_date <= day:
+            rate = _coerce_employee_history_value("basic_salary", change.new_value)
+    return rate
+
+
+def _write_absence_day_rates(db, item, snapshot_basic, basic_changes, start, end, weights=None) -> None:
+    """Store the rate in force on each absent day, so the figure can be reproduced after a later raise.
+
+    ``weights`` is the employee's day weights when the caller has already read them for a whole run, so a close
+    does not query once per employee.
+    """
     from app.absence_weight_service import absence_day_weights
     from app.models import PayrollItemDayRate
 
-    weights = absence_day_weights(db, item.employee_id, start, end)
+    if weights is None:
+        weights = absence_day_weights(db, item.employee_id, start, end)
     if not weights:
         return
     ordered = sorted(basic_changes or [], key=lambda c: (c.effective_date, c.id))
@@ -625,10 +723,13 @@ def _absence_deduction_from_stored_rates(item, run) -> Decimal:
     """
     rows = {key: row for key, row in _stored_day_rates(item).items() if key[0] == "absence"}
     days_in_month = monthrange(run.period_start.year, run.period_start.month)[1]
-    if rows:
+    manual = bool(getattr(item, "absence_days_manual", False))
+    if rows and not manual:
         priced = {day: row.rate * row.quantity for (_, day), row in rows.items()}
         return absence_deduction_for_days(priced, days_in_month)
-    if Decimal(item.absence_days) > 0 and getattr(run, "status", "draft") not in ("draft", "open"):
+    # Days HR typed as a number carry no dates, so there is nothing to price day by day: the single rate is the only
+    # figure the record supports, and it is not a re-pricing.
+    if Decimal(item.absence_days) > 0 and not manual and getattr(run, "status", "draft") not in ("draft", "open"):
         raise ValueError(
             f"Payroll item {item.id} carries {item.absence_days} absence day(s) with no stored day rates and its "
             "run is no longer open; the figure cannot be recomputed without re-pricing a month that was printed."
@@ -636,6 +737,32 @@ def _absence_deduction_from_stored_rates(item, run) -> Decimal:
     return absence_deduction(
         Decimal(item.salary_basis), run.period_start.year, run.period_start.month, Decimal(item.absence_days)
     )
+
+
+def _lateness_deduction_from_stored_rates(item, run):
+    """Lateness and early departure charged at the rate stored for each charged day.
+
+    Returns None when this item has no stored rows, so the caller keeps the figure the item already carries: a month
+    built before the day rates existed is never re-priced. An item that carries a lateness figure but has no rows to
+    reproduce it and is no longer open is refused instead of being recomputed into a figure nobody can defend
+    (Main, 10 Dec 2026: a closed month must print the same number it printed).
+    """
+    from app.payroll_math import lateness_deduction_for_days
+
+    rows = {key: row for key, row in _stored_day_rates(item).items()
+            if key[0] in ("lateness", "early_leave")}
+    if rows:
+        priced = {(day, "early" if kind == "early_leave" else "late"): (Decimal(str(row.rate)),
+                                                                        int(Decimal(str(row.quantity))))
+                  for (kind, day), row in rows.items()}
+        return lateness_deduction_for_days(priced, Decimal(item.daily_hours))
+    if Decimal(item.lateness_deduction or 0) > 0 and getattr(run, "status", "draft") not in ("draft", "open"):
+        raise ValueError(
+            f"Payroll item {item.id} carries a lateness deduction of {item.lateness_deduction} with no stored day "
+            "rates and its run is no longer open; the figure cannot be recomputed without re-pricing a month that "
+            "was printed."
+        )
+    return None
 
 
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
@@ -653,6 +780,13 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     # Daily-ledger amount already carries its explicit monthly rounding contract.
     # This pure calculator must not overwrite it using a single monthly divisor.
     item.absence_deduction = _absence_deduction_from_stored_rates(item, run)
+    # Lateness is priced from the rows the month was charged on too, so a salary edited after the close cannot move
+    # a figure that was already printed (Main, 10 Dec 2026). A figure HR typed is their own number by design: the
+    # rows behind the rules no longer describe it, so it is never re-derived from them.
+    if not getattr(item, "lateness_manual", False):
+        stored_lateness = _lateness_deduction_from_stored_rates(item, run)
+        if stored_lateness is not None:
+            item.lateness_deduction = stored_lateness
     from app.allowance_catalog import total as allowance_total
     gross = (
         allowance_total(item) +
@@ -873,6 +1007,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             )
         ):
             attendance_by_employee.setdefault(record.employee_id, []).append(record)
+    from app.absence_weight_service import absence_day_weights_bulk as _absence_weights_bulk
+    absence_weights_by_employee = _absence_weights_bulk(db, run_employee_ids, start, end)
     lateness_permissions_by_employee = load_lateness_permissions_bulk(db, run_employee_ids, start, end)
     lateness_waivers_by_employee = load_lateness_waivers_bulk(db, run_employee_ids, start, end)
     department_ids = {e.department_id for e in employees_by_id.values() if e.department_id is not None}
@@ -938,9 +1074,10 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         if employee_id in excel_only_ids:
             # Excel-only attendance (Mo, 2 Dec 18:17): the fingerprint gives no lateness or early-leave deduction.
             late_minutes, early_minutes, late_deduction = 0, 0, Decimal("0.00")
+            charged_days = {}
         else:
             cancel_at, tolerated_limit = month_lateness_limits(payable_days, days_in_month)
-            late_minutes, early_minutes, late_deduction = _attendance_lateness(
+            late_minutes, early_minutes, late_deduction, charged_days = _attendance_lateness(
                 attendance_records, salary_basis, daily_hours,
                 lateness_permissions_by_employee.get(employee_id, {}),
                 lateness_waivers_by_employee.get(employee_id, (set(), False)),
@@ -978,7 +1115,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             late_minutes=late_minutes,
             early_minutes=early_minutes,
             lateness_deduction=late_deduction,
-            absence_days=absence_days_for_period(db, employee_id, start, end),
+            absence_days=Decimal(sum(absence_weights_by_employee.get(employee_id, {}).values())),
             advance_deduction=money(advances_by_employee.get(employee_id, Decimal("0.00"))),
             staff_reward_amount=money(rewards_by_employee.get(employee_id, Decimal("0.00"))),
             staff_sanction_amount=money(sanctions_by_employee.get(employee_id, Decimal("0.00"))),
@@ -987,7 +1124,12 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         )
         db.add(payroll_item)
         db.flush()
-        _write_absence_day_rates(db, payroll_item, salary_basis, mid_period_basic_changes, start, end)
+        _write_absence_day_rates(db, payroll_item, salary_basis, mid_period_basic_changes, start, end,
+                                 absence_weights_by_employee.get(employee_id))
+        if charged_days:
+            late_deduction = _rewrite_lateness_day_rates(
+                db, payroll_item, salary_basis, mid_period_basic_changes, charged_days, daily_hours
+            )
         included_employee_ids.add(employee_id)
         recompute_payroll_item(payroll_item, run)
 
@@ -1890,7 +2032,7 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
         # Same function as the create path, so the two cannot drift; zero employed days takes the floor of 1
         # rather than the full-month 9, since such an item can carry no event anyway.
         cancel_at, tolerated_limit = month_lateness_limits(employed_days, days_in_month)
-        late, early, deduction = _attendance_lateness(
+        late, early, deduction, charged_days = _attendance_lateness(
             records.get(item.employee_id, []),
             Decimal(item.salary_basis),
             Decimal(item.daily_hours),
@@ -1898,6 +2040,12 @@ def _refresh_item_lateness(db: Session, items, run: PayrollRun) -> None:
             waivers.get(item.employee_id, (set(), False)),
             cancel_at,
             tolerated_limit,
+        )
+        # The same days are stored here as at creation, so a draft month re-priced on approval still charges each
+        # day at the rate in force on it.
+        deduction = _rewrite_lateness_day_rates(
+            db, item, Decimal(item.salary_basis),
+            _month_basic_changes(db, item.employee_id, start, end), charged_days, Decimal(item.daily_hours),
         )
         item.late_minutes, item.early_minutes, item.lateness_deduction = late, early, deduction
 
@@ -1915,6 +2063,7 @@ def _refresh_item_absence_days(db: Session, items, run: PayrollRun) -> None:
         if getattr(item, "absence_days_manual", False):
             continue
         item.absence_days = absence_days_for_period(db, item.employee_id, run.period_start, run.period_end)
+        _rewrite_absence_day_rates(db, item, run.period_start, run.period_end)
 
 
 def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=None) -> list[str]:

@@ -81,6 +81,23 @@ def absence_deduction_for_days(rate_by_day: dict, days_in_month: int) -> Decimal
     return money(total / Decimal(days_in_month))
 
 
+def lateness_deduction_for_days(rate_minutes: dict, daily_hours: Decimal) -> Decimal:
+    """Lateness and early departure priced at the rate in force on each charged day.
+
+    rate_minutes maps (day, kind) to the minutes charged that day; the rate in force on that day multiplies them
+    before the single division, so a salary that changes inside the month does not re-price days on the other side
+    of the change. Multiply first, divide last, round once (ORDER-1).
+    """
+    if daily_hours is None or daily_hours <= 0:
+        raise ValueError("Daily hours must be positive.")
+    total = Decimal("0")
+    for _key, (rate, minutes) in rate_minutes.items():
+        if not isinstance(rate, Decimal) or not rate.is_finite() or rate < 0:
+            raise ValueError("Finite non-negative day rates required.")
+        total += rate * Decimal(minutes)
+    return money(total / (daily_hours * Decimal(30) * Decimal(60)))
+
+
 def absence_deduction(
     basic_salary: Decimal, year: int, month: int, absence_days: Decimal
 ) -> Decimal:

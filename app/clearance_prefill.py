@@ -172,7 +172,9 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
                                           year=end.year, month=end.month)
         pay, absence, lateness = salary.amount, month.absence_deduction, month.lateness_deduction
         reason = 'computed_net_of_absence_and_lateness'
-    amount = pay - absence - lateness
+    # Payroll pays whole pounds and stores its net that way, so the sheet states the same figure instead of a
+    # piastre amount payroll never pays (Main, 10 Dec 2026: the two readers must agree).
+    amount = printed_pounds(pay - absence - lateness)
     if amount < 0:
         return None
     return replace(salary, amount=amount, reason=reason)

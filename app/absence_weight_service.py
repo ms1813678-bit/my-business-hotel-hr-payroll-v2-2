@@ -114,3 +114,56 @@ def absence_days_for_period(db: Session, employee_id: int, start: date, end: dat
     U days before hire or after exit are not counted, because the prorated base already leaves them out.
     Capped at the active days so the deduction stays valid."""
     return Decimal(sum(absence_day_weights(db, employee_id, start, end).values()))
+
+
+def absence_day_weights_bulk(db: Session, employee_ids: list, start: date, end: date) -> dict:
+    """The same weights as absence_day_weights for several employees, in a fixed number of queries.
+
+    A payroll close prices every employee at once, so reading the day register, the weights and the service periods
+    one employee at a time made the close grow with the roster. The arithmetic is the one above: the same active
+    days, the same cap, the same weights.
+    """
+    ids = [int(employee_id) for employee_id in employee_ids]
+    if not ids:
+        return {}
+    periods: dict = {}
+    for period in db.scalars(select(EmployeeServicePeriod).where(
+            EmployeeServicePeriod.employee_id.in_(ids),
+            EmployeeServicePeriod.start_date <= end,
+            or_(EmployeeServicePeriod.end_date.is_(None), EmployeeServicePeriod.end_date >= start))):
+        periods.setdefault(period.employee_id, []).append(period)
+    active: dict = {}
+    for employee_id in ids:
+        days = set()
+        for period in periods.get(employee_id, []):
+            first = max(start, period.start_date)
+            last = min(end, period.end_date or end)
+            for offset in range((last - first).days + 1 if last >= first else 0):
+                days.add(date.fromordinal(first.toordinal() + offset))
+        active[employee_id] = days
+    u_days: dict = {}
+    for employee_id, work_date in db.execute(select(LeaveRegisterEntry.employee_id, LeaveRegisterEntry.work_date).where(
+            LeaveRegisterEntry.employee_id.in_(ids), LeaveRegisterEntry.code == "U",
+            LeaveRegisterEntry.work_date >= start, LeaveRegisterEntry.work_date <= end)):
+        if work_date in active.get(employee_id, set()):
+            u_days.setdefault(employee_id, []).append(work_date)
+    heavy: dict = {}
+    for employee_id, work_date in db.execute(select(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date).where(
+            AbsenceDayWeight.employee_id.in_(ids),
+            AbsenceDayWeight.work_date >= start, AbsenceDayWeight.work_date <= end)):
+        heavy.setdefault(employee_id, set()).add(work_date)
+    weights_by_employee = {}
+    for employee_id in ids:
+        days = sorted(u_days.get(employee_id, []))
+        if not days:
+            weights_by_employee[employee_id] = {}
+            continue
+        remaining = len(active[employee_id])
+        capped = {}
+        for day in days:
+            weight = min(2 if day in heavy.get(employee_id, set()) else 1, remaining)
+            if weight:
+                capped[day] = weight
+                remaining -= weight
+        weights_by_employee[employee_id] = capped
+    return weights_by_employee

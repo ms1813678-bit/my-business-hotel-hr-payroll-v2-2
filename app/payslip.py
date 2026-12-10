@@ -80,6 +80,40 @@ def deduction_lines(item, L, language: str = "ar") -> list:
     return [(entry["label"], entry["amount"]) for entry in deduction_entries(item, L, language)]
 
 
+def deduction_day_detail(item) -> list:
+    """The stored per-day basis of this payslip's absence and lateness lines: the day, its rate, its weight.
+
+    Read from the rows payroll wrote when it priced the month, so the sheet shows the basis the figure came from.
+    A month whose salary changed inside it has no single daily price, and the detail is where that becomes visible.
+    An item with no stored rows (built before the day rates existed) returns nothing: the sheet prints no basis it
+    cannot show rather than a rate that never applied to every day.
+    """
+    from app.payroll_workflow import _stored_day_rates
+
+    order = {"absence": 0, "lateness": 1, "early_leave": 1}
+    # A lateness figure HR typed is not priced from these days, so the sheet prints no basis for it.
+    if getattr(item, "lateness_manual", False):
+        order.pop("lateness", None)
+        order.pop("early_leave", None)
+    detail = []
+    for (kind, day), row in sorted(_stored_day_rates(item).items(),
+                                   key=lambda kv: (kv[0][1], order.get(kv[0][0], 9))):
+        if kind not in order:
+            continue
+        detail.append({"kind": kind, "day": day, "rate": Decimal(str(row.rate)),
+                       "quantity": Decimal(str(row.quantity)),
+                       "label": "خصم الغياب" if kind == "absence" else "خصم تأخير/انصراف مبكر"})
+    return detail
+
+
+def _quantity_text(value: Decimal) -> str:
+    """A weight as a person reads it: a whole number when it is whole, else the number itself."""
+    value = Decimal(value)
+    if value == value.to_integral_value():
+        return str(int(value))
+    return f"{value.normalize():f}"
+
+
 def _stored_net(item) -> Decimal:
     """The net actually paid on this payslip: the stored net_pay (Main, 7 Dec 2026)."""
     return Decimal(str(getattr(item, "net_pay", 0) or 0))
@@ -441,6 +475,29 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         if bilingual and _L(text, "zh") != text:
             return [para, Paragraph(zh_cell(_L(text, "zh")), zh_cell_style)]
         return para
+    # The per-day basis behind the absence and lateness lines (Main, 10 Dec 2026): the days the figure was priced
+    # from, each with the rate in force on it and its weight. A month whose salary changed inside it prints the basis
+    # it was charged on, instead of a single rate that never applied to the whole month. It prints as a compact note
+    # under the two panels, one line per deduction, so the sheet stays the one page it has always been.
+    day_detail = [] if blank else deduction_day_detail(item)
+    if day_detail:
+        detail_style = ParagraphStyle("PSDetail", parent=cell_style, fontSize=8, leading=10.5,
+                                      textColor=colors.HexColor(INK))
+        detail_head_style = ParagraphStyle("PSDetailHead", parent=cell_style, fontSize=8.5, leading=11,
+                                           textColor=colors.HexColor(NAVY))
+        story.append(Spacer(1, 2.5 * mm))
+        head_cell = line_label("تفصيل الخصم اليومي", detail_head_style)
+        story.extend(head_cell) if isinstance(head_cell, list) else story.append(head_cell)
+        grouped: dict = {}
+        for row in day_detail:
+            grouped.setdefault(row["label"], []).append(row)
+        for line_label_text, rows in grouped.items():
+            basis = " · ".join(
+                f"{row['day'].strftime('%d/%m/%Y')} {fmt_pounds(row['rate'])} × {_quantity_text(row['quantity'])}"
+                for row in rows
+            )
+            story.append(Paragraph(cell_(f"{L(line_label_text)}: {basis}"), detail_style))
+
     # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
     # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None
     # (Main, 6 Dec 2026: it raised TypeError and the blank payslip could not print at all).
