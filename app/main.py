@@ -558,7 +558,10 @@ def _fmt_m(value):
 
 
 def _status_label(value):
-    return _STATUS_AR.get(value, value)
+    # The five sync conflict reasons live in ACTION_LABELS, not in the status map: the conflicts screen printed them raw
+    # in all three languages while the label sat one catalog away (Main, 10 Dec 2026).
+    from app.audit_display import ACTION_LABELS as _ACTION_LABELS
+    return _STATUS_AR.get(value) or _ACTION_LABELS.get(value, value)
 
 
 # Employee field keys rendered as Arabic labels; translate_html localizes them.

@@ -54,6 +54,9 @@ ACTION_LABELS = {
     "sync_push_refused_after_restore": "رفض دفعة من جهاز بعد استرجاع نسخة",
     "sync_refused_push_reviewed": "تأكيد إدخال تعديلات جهاز مرفوض يدويا",
     "sync_now_pressed": "ضغط زر المزامنة الآن",
+    "sync_scope_changed": "تغيّر نطاق المزامنة",
+    "sync_scope_refresh_pressed": "طلب تحديث نطاق المزامنة",
+    "sync_scope_refreshed": "تحديث نطاق المزامنة",
     "direct_print": "طباعة مباشرة لمستند",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
@@ -229,6 +232,11 @@ def detail_label(value: str, language: str) -> str:
 # the discriminator, so a coincidental user phrase is never "translated".
 
 REASON_LABELS_AR = {
+    # The three stored reason codes below reach the audit screen through this map. They printed raw in all three
+    # languages because they are written as `reason=` by helpers, which the old gate never scanned (Main, 10 Dec 2026).
+    ("sync_scope_changed", "permission_definition_changed"): "تغيّرت تعريفات الصلاحيات",
+    ("sync_scope_refreshed", "full_refresh_requested"): "طُلب تحديث كامل للبيانات",
+    ("sync_pull_main_value_overwrote_device", "main_is_reference"): "الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز",
     ("advance_paid", "Payment confirmed by HR administrator."): "تم تأكيد الصرف بواسطة مسؤول الموارد البشرية.",
     ("advance_requested", "Idempotency key for the advance request form."): "مفتاح منع التكرار لنموذج طلب السلفة.",
     ("advance_submission_accepted", "Idempotency key for the advance request form."): "مفتاح منع التكرار لنموذج طلب السلفة.",

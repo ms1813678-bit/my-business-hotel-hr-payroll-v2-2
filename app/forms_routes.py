@@ -64,7 +64,14 @@ def forms_router(templates):
         return {"print_label": translate_text("طباعة", language), "back_label": translate_text("رجوع", language),
                 # The page is not passed through translate_html (its sheet must stay Arabic with Chinese beneath), so
                 # the refusal it can show in the toolbar is translated here (Main, 7 Dec 2026, item Y).
-                "refusal_label": translate_text("تعذر إكمال العملية.", language)}
+                # The sentence names the cause and the fix: the generic "the operation could not be completed" told the
+                # clerk nothing about a sheet that was refused for length (Main, 10 Dec 2026).
+                "refusal_label": translate_text(
+                    "الورقة أطول من صفحة واحدة، فلم تُطبع. قصّر النصوص ثم أعد المحاولة.", language),
+                # The toolbar is screen text in the page language inside a page pinned to RTL for the sheet's sake, so
+                # it carries its own direction. Without it an English sentence printed ".The operation could not be
+                # completed" and a Chinese one printed its full stop first (Main, 10 Dec 2026).
+                "toolbar_dir": "rtl" if language == "ar" else "ltr"}
 
     def page(request, admin, name, **values):
         context = dict(admin=admin, csrf_token=get_csrf_token(request), values={}, error=None,
@@ -192,11 +199,14 @@ def forms_router(templates):
             if not values.get("employee_name"):
                 values.update(employee_name=employee.full_name, job_title=employee.position or "",
                               national_id=employee.national_id or "",
-                              employee_name_latin=employee.full_name_latin or "",
+                              # The two fields the clerk never types are clipped where they come from: a long Latin
+                              # name or Chinese title in the employee file must not refuse a clearance the clerk
+                              # cannot fix (Main, 10 Dec 2026).
+                              employee_name_latin=(employee.full_name_latin or "")[:120],
                               # An empty Chinese title fills with the English one, so the Chinese panel always says
                               # what the person does; it never falls back to the Arabic title, which would put Arabic
                               # letters in front of a Chinese reader (Mo through Main, 7 Dec 2026; Main, item Z2).
-                              job_title_zh=employee.position_zh or employee.position_en or "")
+                              job_title_zh=(employee.position_zh or employee.position_en or "")[:70])
             if result.status == "complete" and not values.get("basic_salary"):
                 values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
                               advance_deduction=str(result.advance_unrecovered))

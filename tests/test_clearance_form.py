@@ -248,15 +248,14 @@ def _page_count(tmp_path, docx_bytes, name):
     return int(re.search(r"Pages:\s+(\d+)", info.stdout).group(1))
 
 
-def test_every_long_field_at_sixty_characters_together_prints_one_page(tmp_path):
+def test_every_long_field_at_seventy_characters_together_prints_one_page(tmp_path):
     """FORMS-4 (Claude review through Main, 9 Dec 2026): one box at its longest made the Word sheet two pages, the
     second carrying only the signature block.
 
-    Measured on this box by rendering the Word sheet: with all five long text fields at 60 characters at the same
-    time the sheet is one page; at 80 it is two. That is the honest ceiling of the current layout, and it is below
-    the 120 the screen allows - so this test fills every field at 60, and the server refuses past 120 (the print
-    path's own ``MAX_TEXT``) instead of letting a paste print five pages. Whether the screen's 120 comes down to the
-    measured 60, or the sheet layout changes to hold 120, is Main's decision: a screen limit is a screen change.
+    Measured on this box by rendering the Word sheet: with all five long text fields at 70 characters at the same
+    time the sheet is one page; at 75 it is two. The three long fields other than the names now stop at 70 for that
+    reason, and the two name boxes keep the screen's 120 (each of them alone at 120 is one page). It used to fill
+    every field at 60 and stop there; 70 is the measured ceiling of this layout (Main, 10 Dec 2026).
     """
     if not (shutil.which("soffice") and shutil.which("pdfinfo")):
         pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
@@ -266,10 +265,10 @@ def test_every_long_field_at_sixty_characters_together_prints_one_page(tmp_path)
                "employee_name_latin": "Ahmed Sayed ", "reason_other": "انتقال إلى فرع آخر "}
     data = dummy_clearance_data()
     for attribute, filler in fillers.items():
-        data = replace(data, **{attribute: (filler * 60)[:60]})
+        data = replace(data, **{attribute: (filler * 70)[:70]})
     data = replace(data, reason=ClearanceReason.OTHER)
-    pages = _page_count(tmp_path, render_clearance_docx(data), "all_fields_60")
-    assert pages == 1, f"every long field at 60 characters printed {pages} pages"
+    pages = _page_count(tmp_path, render_clearance_docx(data), "all_fields_70")
+    assert pages == 1, f"every long field at 70 characters printed {pages} pages"
 
 
 def test_a_field_past_its_screen_maximum_is_refused_by_name():
@@ -278,9 +277,38 @@ def test_a_field_past_its_screen_maximum_is_refused_by_name():
     data = replace(dummy_clearance_data(), job_title="وظيفة " * 40)
     with pytest.raises(ClearanceDataError) as caught:
         render_clearance_docx(data)
-    assert "المسمى الوظيفي" in str(caught.value) and "120" in str(caught.value)
+    assert "المسمى الوظيفي" in str(caught.value) and "70" in str(caught.value)
     # The national id keeps the screen's own 20, not the 120 of the name boxes.
     data = replace(dummy_clearance_data(), national_id="1" * 21)
     with pytest.raises(ClearanceDataError) as caught:
         render_clearance_docx(data)
     assert "الرقم القومي" in str(caught.value) and "20" in str(caught.value)
+
+
+def test_the_word_sheet_refuses_a_total_it_cannot_hold_on_one_page():
+    """The Word file had no page check at all: two names at 120 characters each print two pages even with the other
+    three fields empty, and the employee was handed the file without a word (Main, 10 Dec 2026). The budget is the one
+    measured by rendering this template, in characters, because LibreOffice is not on the hotel laptop."""
+    from dataclasses import replace
+
+    from app.forms_clearance import NAME_CHARACTER_BUDGET, TEXT_CHARACTER_BUDGET
+
+    assert (NAME_CHARACTER_BUDGET, TEXT_CHARACTER_BUDGET) == (180, 210)
+    # Each name inside its own 120 is still refused together: 120 + 120 is past the 180 the page holds.
+    data = replace(dummy_clearance_data(), employee_name="ا" * 120, employee_name_latin="A" * 120)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "صفحة واحدة" in str(caught.value) and "180" in str(caught.value)
+    # The text budget is the sum of the three field limits (3 x 70), so the per-field refusal is what enforces it; a
+    # fourth field or a raised limit would meet the budget instead of printing a second page.
+    assert TEXT_CHARACTER_BUDGET == 70 * 3
+    data = replace(dummy_clearance_data(), job_title="ب" * 70, job_title_zh="员" * 70,
+                   reason_other="ج" * 71, reason=ClearanceReason.OTHER)
+    with pytest.raises(ClearanceDataError) as caught:
+        render_clearance_docx(data)
+    assert "70" in str(caught.value)
+    # At the budget it renders.
+    data = replace(dummy_clearance_data(), employee_name="ا" * 90, employee_name_latin="A" * 90,
+                   job_title="ب" * 70, job_title_zh="员" * 70, reason_other="ج" * 70,
+                   reason=ClearanceReason.OTHER)
+    assert render_clearance_docx(data)[:2] == b"PK"

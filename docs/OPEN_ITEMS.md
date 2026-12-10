@@ -119,6 +119,12 @@ row exists exactly once for a printed sheet and not at all for a refused one.
 `MONEY_COLUMN_CEILING` refuses a figure above what the money columns hold. There is no lower bound: a negative figure is
 only refused where its own rule refuses it, not by the ceiling check.
 
+## Note: the Chinese word for the end-of-service award
+
+The clearance sheet's Chinese paragraph says «离职补偿金» (severance) where it used to say «服务终奖» (end-of-service
+award). The change stays (Main, 10 Dec 2026) and it is the only place the sheet names that payment, so the sheet is
+consistent with itself. Recorded here so the wording is on the record with both terms.
+
 ## Question for Mo (not implemented): the salary certificate and the figure the clerk types
 
 The certificate prints the approved month's total. Should a typed figure that differs from that total be refused (the
@@ -167,6 +173,15 @@ Status: not started (Main, 9 Dec 2026, 11:56 PM).
 5. Description only: `digits.py`'s docstring says "every language, screen and report" while the code exempts
    `/forms/salary-certificate` and `/forms/clearance` (`DIGITS_UNCHANGED_PATHS`, `main.py:738`) by Mo's 1 Dec decision.
    The behaviour is right; the docstring gets corrected.
+
+## Measured, not implemented: the empty cell (item 10) refuses five projection tests
+
+Main asked on 10 Dec 2026 to treat an empty cell on a service day like a missing row, so the same file in two shapes gives
+one answer. Implemented as `not has_evidence(entries[day])` it refuses five tests in
+`tests/test_department_workbook_projection.py`, and the accrual moves: a fixture that lists all 31 days with a code (U)
+gives a weekly entitlement of 0.14 where the blank-cell fixture gave 4.43. So blanks are not being read as "worked" today;
+the old figures were computed with them read some other way. Which code an empty cell means in the hotel's file is the
+owner's answer, not a guess, so the change is reverted and the question is open.
 
 ## Next batch, item 10: an empty cell in the departments file counts as a working day, silently
 

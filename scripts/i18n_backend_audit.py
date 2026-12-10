@@ -3,7 +3,7 @@
 The template audit (`scripts/i18n_audit.py`) reads what a page says. This gate reads what the code raises and labels, so a
 refusal cannot reach the owner as a bare code, and a stored action or conflict code cannot reach a screen untranslated.
 
-Six groups, each with its own failure rule:
+Seven groups, each with its own failure rule:
 
 1. `refusal_codes`      every refusal code the backend raises needs an owner sentence, or an entry in
                         `app.refusal_messages.GENERIC_ON_PURPOSE` saying why it can never reach the owner.
@@ -14,6 +14,8 @@ Six groups, each with its own failure rule:
 5. `action_labels`      every audit action code the backend writes needs a label, and every label needs English and
                         Chinese.
 6. `sync_conflicts`     the five sync conflict reasons need a label and English and Chinese.
+7. `audit_reasons`      a reason code written into an AuditLog row needs a label in REASON_LABELS_AR for its action,
+                        and that label needs English and Chinese.
 
 Read-only: parses the source and prints what it found.
 """
@@ -106,6 +108,25 @@ def codes_from_constraint(source):
     return re.findall(r"'([a-z_]+)'", match.group(1))
 
 
+def audit_reason_pairs(app_dir=None):
+    """(action, reason) pairs written as constants into an AuditLog row, which is how three codes reached the screen raw."""
+    pairs = {}
+    for path in app_files(app_dir):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+            if name != "AuditLog":
+                continue
+            keywords = {kw.arg: kw.value for kw in node.keywords}
+            action, reason = keywords.get("action"), keywords.get("reason")
+            if (isinstance(action, ast.Constant) and isinstance(action.value, str)
+                    and isinstance(reason, ast.Constant) and isinstance(reason.value, str)):
+                pairs.setdefault((action.value, reason.value), set()).add(f"{path.name}:{node.lineno}")
+    return pairs
+
+
 def sync_conflict_codes():
     """The reason codes a sync conflict row may hold: the check constraint in app/models.py is the one place that lists
     them, so the gate reads it instead of keeping a second copy that can drift."""
@@ -126,8 +147,13 @@ def audit(app_dir=None):
     from app.i18n import EN, ZH
 
     refusal_codes, internal_texts, http_details = {}, {}, {}
-    for path in _owner_modules(app_dir):
-        catches = _module_catches_with_owner_message(path)
+    owner_paths = set(_owner_modules(app_dir))
+    for path in app_files(app_dir):
+        # A detail raised anywhere reaches the error page, so every module is scanned for one; a refusal code only
+        # counts in a module that can hand it to an owner sentence (`owner_message`). forms_routes.py was invisible to
+        # this gate and shipped a 28-character Arabic 404 into the English and Chinese pages (Main, 10 Dec 2026).
+        in_owner_module = path in owner_paths
+        catches = _module_catches_with_owner_message(path) if in_owner_module else False
         for line, kind, text in raised_literals(path):
             try:
                 where = f"{path.relative_to(ROOT)}:{line}"
@@ -140,6 +166,8 @@ def audit(app_dir=None):
                     for language, table in (("en", EN), ("zh", ZH)):
                         if text not in table:
                             http_details.setdefault(text, set()).add(f"{where} ({language})")
+                continue
+            if not in_owner_module:
                 continue
             if CODE.match(text):
                 if text not in owner_messages and text not in on_purpose:
@@ -179,9 +207,25 @@ def audit(app_dir=None):
             if label not in table:
                 sync_conflicts.setdefault(code, set()).add(language)
 
+    audit_reasons = {}
+    from app.audit_display import REASON_LABELS_AR
+    for (action, reason), where in audit_reason_pairs(app_dir).items():
+        if not CODE.match(reason):
+            # An English sentence stored as a reason is a different family (a sentence to translate, item 3 of the open
+            # items). This group is about a bare code reaching the screen where a label belongs.
+            continue
+        label = REASON_LABELS_AR.get((action, reason))
+        if not label:
+            audit_reasons.setdefault(f"{action} / {reason}", set()).update(where)
+            continue
+        for language, table in (("en", i18n.EN), ("zh", i18n.ZH)):
+            if label not in table:
+                audit_reasons.setdefault(f"{action} / {reason}", set()).add(language)
+
     return dict(refusal_codes=refusal_codes, internal_texts=internal_texts, http_details=http_details,
                 reason_sentences=reason_sentences, action_labels=action_labels,
-                unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts)
+                unlabelled_actions=unlabelled_actions, sync_conflicts=sync_conflicts,
+                audit_reasons=audit_reasons)
 
 
 def report(result):
@@ -199,6 +243,7 @@ def report(result):
     dump("ACTION LABELS MISSING EN/ZH", result["action_labels"])
     dump("ACTION CODES WITH NO LABEL", result["unlabelled_actions"])
     dump("SYNC CONFLICT CODES MISSING A LABEL OR EN/ZH", result["sync_conflicts"])
+    dump("AUDIT REASON CODES MISSING A LABEL OR EN/ZH", result["audit_reasons"])
 
 
 def check(result):

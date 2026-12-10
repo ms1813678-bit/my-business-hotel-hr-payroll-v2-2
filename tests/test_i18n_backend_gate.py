@@ -89,3 +89,29 @@ def test_a_refusal_the_owner_can_fix_prints_its_own_sentence():
         assert sentence and sentence != GENERIC_SENTENCE, text
         assert sentence_for_code(code, table) == sentence, text
         assert text not in __import__("app.refusal_messages", fromlist=["x"]).GENERIC_ON_PURPOSE, text
+
+
+# The gate on this repository, not on a temporary folder: the temporary folder proves the rule fires, this proves the
+# code ships clean. The nine refusal codes below are the known family raised in app/main.py (open items, item 3: the raw
+# codes). They are pinned, so a tenth code fails here instead of reaching a screen.
+KNOWN_UNLABELLED_REFUSALS = {
+    "attendance_import_issue_not_found",
+    "invalid_report_export",
+    "no_employee_identifiers_configured",
+    "security_department_must_have_at_least_two_active_employees",
+    "security_department_not_configured",
+    "security_employee_identifiers_are_ambiguous_for_excel_mapping",
+    "security_employee_identifiers_must_resolve_to_at_least_two_employees",
+    "security_roster_day_not_ready_for_approval",
+    "unsupported_attendance_source_type",
+}
+
+
+def test_the_repository_itself_ships_no_raw_code_or_untranslated_detail():
+    result = audit()
+    assert result["action_labels"] == {}
+    assert result["unlabelled_actions"] == {}
+    assert result["sync_conflicts"] == {}
+    assert result["audit_reasons"] == {}
+    assert result["http_details"] == {}
+    assert set(result["refusal_codes"]) == KNOWN_UNLABELLED_REFUSALS, sorted(result["refusal_codes"])

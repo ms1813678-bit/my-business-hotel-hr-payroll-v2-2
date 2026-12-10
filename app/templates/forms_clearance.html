@@ -32,10 +32,10 @@
 <div class="form-grid">
 <label>التاريخ<span class="field-hint">{{ field_hint('forms_clearance','date') }}</span><input type="date" name="date" value="{{ values.get('date','') }}" required></label>
 <label>اسم الموظف<span class="field-hint">{{ field_hint('forms_clearance','employee_name') }}</span><input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
-<label>المسمى الوظيفي<span class="field-hint">{{ field_hint('forms_clearance','job_title') }}</span><input name="job_title" value="{{ values.get('job_title','') }}" maxlength="120" required></label>
+<label>المسمى الوظيفي<span class="field-hint">{{ field_hint('forms_clearance','job_title') }}</span><input name="job_title" value="{{ values.get('job_title','') }}" maxlength="70" required></label>
 <label>الرقم القومي<span class="field-hint">{{ field_hint('forms_clearance','national_id') }}</span><input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>
 <label>سبب انتهاء الخدمة<span class="field-hint">{{ field_hint('forms_clearance','reason') }}</span><select name="reason">{% for key, label in reasons %}<option value="{{ key }}"{% if values.get('reason') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>سبب آخر (عند اختيار أخرى)<span class="field-hint">{{ field_hint('forms_clearance','reason_other') }}</span><input name="reason_other" value="{{ values.get('reason_other','') }}" maxlength="120"></label>
+<label>سبب آخر (عند اختيار أخرى)<span class="field-hint">{{ field_hint('forms_clearance','reason_other') }}</span><input name="reason_other" value="{{ values.get('reason_other','') }}" maxlength="70"></label>
 <label>السلفة المخصومة<span class="field-hint">{{ field_hint('forms_clearance','advance_deduction') }}</span><input name="advance_deduction" value="{{ values.get('advance_deduction','') }}" inputmode="decimal" maxlength="13"></label>
 <label>الراتب الأساسي<span class="field-hint">{{ field_hint('forms_clearance','basic_salary') }}</span><input name="basic_salary" value="{{ values.get('basic_salary','') }}" inputmode="decimal" maxlength="13" required></label>
 <label>المبلغ المستلم<span class="field-hint">{{ field_hint('forms_clearance','amount_received') }}</span><input name="amount_received" value="{{ values.get('amount_received','') }}" inputmode="decimal" maxlength="13" required></label>

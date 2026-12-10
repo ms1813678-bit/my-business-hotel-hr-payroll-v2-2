@@ -7958,6 +7958,16 @@ for _ar, _en, _zh in [
     ('استبدال قيمة الجهاز بقيمة الجهاز الرئيسي', 'Device value replaced by the main value', '用主库值替换设备值'),
     ('حفظ أقسام مقسِّم الوقت الإضافي', 'Overtime divisor departments saved', '保存加班除数部门'),
     ('تعذّر تطبيق بند في المسير', 'A payroll entry could not be applied', '工资条目未能应用'),
+    ('تغيّر نطاق المزامنة', 'Sync scope changed', '同步范围已更改'),
+    ('طلب تحديث نطاق المزامنة', 'Sync scope refresh requested', '已请求刷新同步范围'),
+    ('تحديث نطاق المزامنة', 'Sync scope refreshed', '同步范围已刷新'),
+    ('تغيّرت تعريفات الصلاحيات', 'Permission definitions changed', '权限定义已更改'),
+    ('طُلب تحديث كامل للبيانات', 'A full refresh of the data was requested', '已请求完整刷新数据'),
+    ('الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز', 'The main device is the reference, so its value replaced the device value', '主设备为基准，因此其值替换了设备值'),
+    ('الورقة أطول من صفحة واحدة، فلم تُطبع. قصّر النصوص ثم أعد المحاولة.', 'The sheet is longer than one page, so it was not printed. Shorten the text and try again.', '表格超过一页，未能打印。请缩短文字后重试。'),
+    ('راجع أقسام ٩ ساعات.', 'Check the nine-hour departments.', '请检查九小时部门。'),
+    ('سجل الإجازة غير موجود أو ليس مسودة.', 'The leave record does not exist or is not a draft.', '请假记录不存在或不是草稿。'),
+    ('تعذرت التسوية السنوية. راجع مصدر السنة والرصيد والجلسة؛ لا توجد تسوية جديدة محفوظة.', 'The annual settlement could not be completed. Check the year source, the balance and the session; no new settlement was saved.', '年度结算未能完成。请检查年度来源、余额和会话；未保存新的结算。'),
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
