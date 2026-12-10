@@ -1,3 +1,19 @@
+## Batch twenty-two on 549d1741: the leave cash-out is inside the total, and it can be reversed from the screen (10 Dec 2026)
+
+- The printed total rises by the leave cash-out: gross is basic plus allowances plus overtime plus the cash-out, net is
+  gross minus deductions, and paid and remaining ride the net. The cash keeps its own named line on the payslip and the
+  register, so nothing is merged and the totals still add up. Printed under the net it was a figure the payment screen
+  refused to pay, which is the state the owner's own rule never asked for.
+- A recorded cash-out can be reversed from the leave page: the receipt table carries the reason box and the reversal
+  button, the days come back through one counter credit, the receipt and its debit stay in the record, and a settlement
+  that references it is marked as needing review while its frozen figure stays.
+- A reversed receipt is no longer read as cash paid: the source-year half cap, the later-cash refusal and the year-2
+  split all know the credit and net it against the receipt.
+- Six duplicate Arabic field labels are gone, so the program says one word for an allowance instead of two.
+- Guards that existed but ran nowhere now run: the backend translation audit in both CI jobs, a catalogue gate that
+  refuses an Arabic value on the English and Chinese screens, and a weight check that reads the filesystem.
+- Written by Instinct; CI to confirm, not acceptance.
+
 ## Batch twenty-one on 4c2caace: cancelled runs, reversed payments, and a carry that names its month (10 Dec 2026)
 
 - A payroll run can be cancelled: a draft, with a written reason, nothing deleted, and the month is free to build

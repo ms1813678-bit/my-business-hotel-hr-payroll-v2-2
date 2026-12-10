@@ -1213,15 +1213,25 @@ Sixty-one commits on d40c6a9c, 169 files, read in the diff. Nothing was run here
   in the earlier states, the monthly attendance register reader (14/7 in the guide), and the CI result. Not run here:
   pytest, the app, CI. Nothing in this state is acceptance.
 
-## عكس الصرف النقدي للإجازات: الخدمة موجودة والشاشة لأ (10 December 2026)
+## عكس الصرف النقدي للإجازات: closed on 549d1741 (10 December 2026)
 
-Status: built in the service, not reachable from the interface. Recorded as an open item for the next batch.
+Status: closed. On 4c2caace the reversal existed in the service only; 549d1741 adds the door.
 
-`cancel_cash_out` (app/leave_cash_out.py) reverses a recorded cash-out: one counter credit with its own source key,
-the receipt marked cancelled with who, when and why, one audit row, and migration 0153 allows exactly that one
-transition. `cash_receipt_ledger_ids` is the single definition of the two ledger rows a receipt owns, and the four
-readers (verified balance, month close, carry expiry, `proven_ledger_ids`) call it.
+`POST /leave/cash-out/{employee_id}/receipts/{receipt_id}/cancel` takes a written reason and calls `cancel_cash_out`,
+the leave page carries the recorded receipts with their state and the reversal box, and the receipt stays in the record
+with its debit. A reversed receipt is no longer read as cash paid (3e3f2dc5), and a settlement that references it is
+marked as needing review while its frozen figure stays.
 
-What is missing: no route, no template and no button call it. Grep over app/ finds the function in tests only, so the
-days come back through the service and not through a screen. The next batch needs the screen, the reason box and the
-three languages before anyone at the hotel can use it.
+## State after 549d1741 (10 December 2026, the head the docs were pushed on)
+
+Two commits on 4c2caace, read in the diff. Nothing was run here.
+
+- The leave cash-out is inside the earnings total: gross is basic plus allowances plus overtime plus the cash-out, net
+  is gross minus deductions, and paid and remaining ride the net. The line keeps its own name. This is the owner's own
+  rule (item 1 of the twelve, «موافق» 26 Nov 2026 16:32:30); the 8 December shape printed it under the net.
+- A recorded cash-out can be reversed from the leave page, and the three readers that counted a reversed receipt as
+  cash paid now net it against the receipt.
+- Six duplicate Arabic field labels are gone, and three guards that existed but ran nowhere are wired into CI.
+- Still open and unchanged by this head: the eight questions waiting on the owner, the review findings listed in the
+  earlier states, the monthly attendance register reader, and the CI result. Not run here: pytest, the app, CI.
+  Nothing in this state is acceptance.
