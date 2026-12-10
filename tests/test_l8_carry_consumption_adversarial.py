@@ -92,6 +92,11 @@ def off(db, table, stmt):
     db.expire_all()
 
 
+# The refusals a forged attribution can raise: the sources no longer match the review, the register day disagrees with
+# the debit, or the grant receipt it relies on is gone.
+CARRY_REFUSALS = ('changed', 'must agree', 'Carry allocation receipt does not exist.')
+
+
 @pytest.mark.parametrize('prior_year', P, indirect=True)
 @pytest.mark.parametrize('mode', ['audit_deleted', 'audit_reason', 'result_json', 'request_json', 'quantity_col',
                                   'register_code', 'usage_amount', 'grant_receipt_deleted'])
@@ -111,12 +116,19 @@ def test_forged_earlier_attribution_or_evidence_blocks_next_attribution_and_retr
         off(db, 'leave_balance_transactions', f"UPDATE leave_balance_transactions SET exact_numerator=NULL, exact_denominator=NULL, days_delta=-9 WHERE id={base['usage_ledger_id']}")
     else:
         off(db, 'leave_carry_allocations', 'DELETE FROM leave_carry_allocations WHERE id=:g'.replace(':g', f"'{base['grant_id']}'"))
-    with pytest.raises(Exception):
+    # Each forgery is caught by the guard that owns it, so the refusal has to come from the carry-attribution
+    # guards and say why. `pytest.raises(Exception)` accepted any failure at all, including a typo in the test itself
+    # (review, 10 Dec 2026).
+    with pytest.raises(ValueError) as caught:
         review_carry_consumption(db, **{**sel, 'work_date': date(2026, 1, 10), 'quantity': Fraction(1)})
-    with pytest.raises(Exception):
-        record_carry_consumption(db, operation_id='1' * 64, reviewed_digest=first['plan'] and
-            json.loads(db.scalar(select(LeaveCarryConsumption.request_json)))['reviewed_digest'] if mode not in ('request_json',) else '0' * 64,
-            human_confirmed=True, **sel)
+    assert any(token in str(caught.value) for token in CARRY_REFUSALS), str(caught.value)
+    # The digest is the one the earlier review recorded, in every mode: the retry has to refuse because the sources
+    # no longer match that review, not because the test handed it a wrong digest.
+    recorded_digest = json.loads(db.scalar(select(LeaveCarryConsumption.request_json)))['reviewed_digest']
+    with pytest.raises(ValueError) as caught:
+        record_carry_consumption(db, operation_id='1' * 64, reviewed_digest=recorded_digest,
+                                 human_confirmed=True, **sel)
+    assert any(token in str(caught.value) for token in CARRY_REFUSALS), str(caught.value)
 
 
 @pytest.mark.parametrize('prior_year', P, indirect=True)
