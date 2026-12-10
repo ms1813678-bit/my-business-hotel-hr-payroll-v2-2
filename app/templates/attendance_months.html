@@ -33,7 +33,7 @@
         <summary>عرض أمثلة فجوات التغطية (حتى 20)</summary>
         <ul>
           {% for gap in month.coverage_examples %}
-          <li>{{ gap.work_date }} — {{ gap.employee_code }} — {{ gap.employee_name }}</li>
+          <li>{{ gap.work_date|fmt_d }} — {{ gap.employee_code }} — {{ gap.employee_name }}</li>
           {% endfor %}
         </ul>
       </details>

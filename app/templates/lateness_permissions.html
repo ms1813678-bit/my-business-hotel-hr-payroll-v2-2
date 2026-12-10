@@ -48,7 +48,7 @@
   <form method="post" action="/attendance/lateness-permissions/{{ perm.id }}/remove">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <bdi data-no-translate>{{ emp.code }} {{ (emp|person_name) }}</bdi> —
-    <bdi dir="ltr">{{ perm.work_date }}</bdi> —
+    <bdi dir="ltr">{{ perm.work_date|fmt_d }}</bdi> —
     <span>{% if perm.kind == 'late' %}تأخير في الحضور{% else %}انصراف مبكر{% endif %}</span> —
     <span>{% if perm.code == 'P15' %}ربع ساعة{% else %}ساعتان{% endif %}</span>
     <button type="submit">إلغاء الإذن</button>
@@ -88,7 +88,7 @@
   <form method="post" action="/attendance/lateness-permissions/waivers/{{ w.id }}/remove">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <bdi data-no-translate>{{ emp.code }} {{ (emp|person_name) }}</bdi> —
-    {% if w.scope == 'day' %}<bdi dir="ltr">{{ w.work_date }}</bdi>{% else %}<span>الشهر كله</span>{% endif %} —
+    {% if w.scope == 'day' %}<bdi dir="ltr">{{ w.work_date|fmt_d }}</bdi>{% else %}<span>الشهر كله</span>{% endif %} —
     <bdi data-no-translate>{{ w.reason }}</bdi>
     <button type="submit">التراجع عن إلغاء الخصم</button>
   </form>

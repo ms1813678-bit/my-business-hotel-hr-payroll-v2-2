@@ -9,8 +9,8 @@
 {% if unavailable %}<section class="notice"><p><span class="badge badge-warning">بيانات الإثبات غير متاحة، وليس السبب اختلاف التاريخ.</span></p></section>{% endif %}
 {% if evidence %}
 <section class="notice"><h2>الخدمة والسجل</h2><table><tbody>
-<tr><td>تاريخ التعيين الأصلي</td><td><bdi>{{ hire_date }}</bdi></td></tr>
-<tr><td>تاريخ نهاية العمل المسجل</td><td><bdi>{{ end_work_date }}</bdi></td></tr>
+<tr><td>تاريخ التعيين الأصلي</td><td><bdi>{{ hire_date|fmt_d }}</bdi></td></tr>
+<tr><td>تاريخ نهاية العمل المسجل</td><td><bdi>{{ end_work_date|fmt_d }}</bdi></td></tr>
 <tr><td>أيام الخدمة منذ التعيين</td><td>{% if service_days is none %}غير مكتمل — تاريخ التعيين أو نهاية العمل غير متاح{% else %}<bdi>{{ service_days }}</bdi>{% endif %}</td></tr>
 <tr><td>سنوي مستخدم منذ التعيين</td><td>{% if annual_taken is none %}غير مكتمل — ليس صفرا{% else %}<bdi>{{ annual_taken }}</bdi>{% endif %}</td></tr>
 <tr><td>أيام غير معروفة في السجل</td><td><bdi>{{ unknown_days }}</bdi></td></tr>

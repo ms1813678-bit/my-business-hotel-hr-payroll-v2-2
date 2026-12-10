@@ -1,5 +1,6 @@
 """Items 47/48/50: upload picker labels, review-status and department display
 localization, and visible day/month/year date examples."""
+import re
 from pathlib import Path
 
 from app.audit_display import STATUS_LABELS_AR
@@ -53,36 +54,52 @@ def test_date_picker_shows_day_month_year_example_placeholder():
 
 
 # A stored timestamp printed raw is developer text: the departments page showed
-# `2026-12-10T05:02:28+02:00` next to "open the review" until this gate.
-# No exception is needed today. A name that ends in `_after` or `_at` but holds something else is
-# recorded here by file and expression with the reason it is not a timestamp; the second test below
-# fails when a recorded exception stops occurring, so the list cannot rot.
-_TIMESTAMP_EXCEPTIONS = {}
+# `2026-12-10T05:02:28+02:00` next to "open the review" until this gate, and the experience certificate printed
+# `2023-03-01` inside a sentence while every other date on the program reads `01/03/2023`.
+# A value inside a tag attribute (a date input's value/min, a link's query string) is machine-facing and stays raw:
+# that is the shape the browser and the server both need, and formatting it there breaks the form.
+_HELPER_KEY = re.compile(r"^field_hint\(")
+_URL_VALUE = re.compile(r"\|\s*urlencode\b")
+# Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
+# recorded exclusion stops occurring, so a dead exception cannot keep guarding itself.
+_RECORDED_EXCLUSIONS = {
+    "helper key": "field_hint('screen','field') returns a hint key, not a date",
+    "url value": "a urlencode()d filter value is a query parameter, not text on a screen",
+}
+
+
+def _inside_tag_attribute(text, start):
+    return text.rfind("<", 0, start) > text.rfind(">", 0, start)
 
 
 def _raw_timestamp_prints():
-    """Every `{{ ... }}` that prints a stored `*_at` value without a formatting filter."""
-    import re
+    """Every `{{ ... }}` that prints a stored date or timestamp without a formatting filter, outside attributes."""
+    found, used = [], set()
     templates = Path(__file__).resolve().parents[1] / "app" / "templates"
-    found = []
     for path in sorted(templates.glob("*.html")):
-        for match in re.finditer(r"\{\{(.+?)\}\}", path.read_text(encoding="utf-8"), re.S):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"\{\{(.+?)\}\}", text, re.S):
             expression = " ".join(match.group(1).split())
-            if not re.search(r"\b\w+_at\b", expression):
+            if _URL_VALUE.search(expression):
+                used.add("url value")
                 continue
-            if re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m)\b|strftime", expression):
+            if _HELPER_KEY.search(expression):
+                used.add("helper key")
                 continue
-            found.append((path.name, expression))
-    return found
+            if _inside_tag_attribute(text, match.start()):
+                continue
+            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m)\b|strftime", expression)
+            if "isoformat()" in expression or (re.search(r"\b\w+_(at|date|dates)\b", expression) and not formatted):
+                found.append((path.name, expression))
+    return found, used
 
 
-def test_no_template_prints_a_stored_timestamp_raw():
-    unexpected = [f"{name}: {expression}" for name, expression in _raw_timestamp_prints()
-                  if (name, expression) not in _TIMESTAMP_EXCEPTIONS]
-    assert unexpected == [], "raw timestamp on a screen: " + "; ".join(unexpected)
+def test_no_template_prints_a_stored_date_or_timestamp_raw():
+    unexpected = [f"{name}: {expression}" for name, expression in _raw_timestamp_prints()[0]]
+    assert unexpected == [], "raw date or timestamp on a screen: " + "; ".join(unexpected)
 
 
-def test_every_recorded_timestamp_exception_still_occurs():
-    raw = set(_raw_timestamp_prints())
-    for key, reason in _TIMESTAMP_EXCEPTIONS.items():
-        assert key in raw, f"recorded exception {key} ({reason}) no longer occurs; drop the exception"
+def test_every_recorded_exclusion_still_occurs():
+    used = _raw_timestamp_prints()[1]
+    missing = sorted(set(_RECORDED_EXCLUSIONS) - used)
+    assert missing == [], f"recorded exclusions that no longer occur: {missing}"
