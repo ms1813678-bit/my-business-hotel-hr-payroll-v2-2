@@ -30,7 +30,7 @@
 {% if connected and connected.calculated_net is not none %}<p id="clearance-net"><span>صافي المستحقات المحسوب</span>: <strong>{{ connected.calculated_net }}</strong></p>
 {% endif %}
 <div class="form-grid">
-<label>التاريخ<span class="field-hint">{{ field_hint('forms_clearance','date') }}</span><input type="date" name="date" value="{{ values.get('date','') }}" required></label>
+<label>التاريخ<span class="field-hint">{{ field_hint('forms_clearance','date') }}</span><input type="date" name="date" value="{{ values.get('date','')|iso_input }}" required></label>
 <label>اسم الموظف<span class="field-hint">{{ field_hint('forms_clearance','employee_name') }}</span><input name="employee_name" value="{{ values.get('employee_name','') }}" maxlength="120" required></label>
 <label>المسمى الوظيفي<span class="field-hint">{{ field_hint('forms_clearance','job_title') }}</span><input name="job_title" value="{{ values.get('job_title','') }}" maxlength="70" required></label>
 <label>الرقم القومي<span class="field-hint">{{ field_hint('forms_clearance','national_id') }}</span><input name="national_id" value="{{ values.get('national_id','') }}" maxlength="20" required></label>

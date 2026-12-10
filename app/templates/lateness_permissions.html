@@ -78,7 +78,7 @@
     <select id="lm-emp" name="employee_id" required>
       {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ (e|person_name) }}</option>{% endfor %}
     </select>
-    <input type="hidden" name="month" value="{{ month.strftime('%Y-%m') }}">
+    <input type="hidden" name="month" value="{{ month.strftime('%Y-%m')|iso_input }}">
     <bdi dir="ltr">{{ month.strftime('%Y-%m') }}</bdi>
     <label for="lm-reason">السبب (مطلوب)</label>
     <input id="lm-reason" type="text" name="reason" maxlength="300" required>

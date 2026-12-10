@@ -884,3 +884,49 @@ def test_a_later_raise_does_not_move_the_absence_charge_of_a_closed_month():
     assert absence_deduction_for_days(priced, 31) == Decimal("716.13")
     # Priced from the employee's salary after the later raise the same month would print a different number.
     assert absence_deduction(Decimal("9000"), 2026, 12, Decimal("3")) != Decimal("716.13")
+
+
+def test_the_recompute_reads_the_stored_day_rates(monkeypatch):
+    """Once the day rates are stored, recomputing the item uses them, not one monthly salary."""
+    from types import SimpleNamespace
+
+    import app.payroll_workflow as workflow
+
+    item = SimpleNamespace(id=7, absence_days=Decimal("3"), salary_basis=Decimal("8000"))
+    run = SimpleNamespace(period_start=date(2026, 12, 1), status="draft")
+    monkeypatch.setattr(workflow, "_stored_day_rates", lambda _item: {
+        ("absence", date(2026, 12, 2)): SimpleNamespace(rate=Decimal("8000"), quantity=Decimal("1")),
+        ("absence", date(2026, 12, 9)): SimpleNamespace(rate=Decimal("8000"), quantity=Decimal("1")),
+        ("absence", date(2026, 12, 20)): SimpleNamespace(rate=Decimal("6200"), quantity=Decimal("1")),
+    })
+
+    assert workflow._absence_deduction_from_stored_rates(item, run) == Decimal("716.13")
+
+
+def test_an_item_without_day_rates_keeps_its_single_rate_figure_while_open(monkeypatch):
+    """A month built before the day rates existed keeps the figure it was printed with."""
+    from types import SimpleNamespace
+
+    import app.payroll_workflow as workflow
+
+    item = SimpleNamespace(id=8, absence_days=Decimal("3"), salary_basis=Decimal("8000"))
+    run = SimpleNamespace(period_start=date(2026, 10, 1), status="draft")
+    monkeypatch.setattr(workflow, "_stored_day_rates", lambda _item: {})
+
+    assert workflow._absence_deduction_from_stored_rates(item, run) == Decimal("774.19")
+
+
+def test_a_closed_item_with_absence_and_no_day_rates_is_refused(monkeypatch):
+    """Re-pricing a month that was printed is refused rather than silently producing a new figure."""
+    from types import SimpleNamespace
+
+    import pytest as _pytest
+
+    import app.payroll_workflow as workflow
+
+    item = SimpleNamespace(id=9, absence_days=Decimal("3"), salary_basis=Decimal("8000"))
+    run = SimpleNamespace(period_start=date(2026, 12, 1), status="approved")
+    monkeypatch.setattr(workflow, "_stored_day_rates", lambda _item: {})
+
+    with _pytest.raises(ValueError, match="no stored day rates"):
+        workflow._absence_deduction_from_stored_rates(item, run)

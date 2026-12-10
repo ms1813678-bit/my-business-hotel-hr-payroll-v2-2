@@ -26,7 +26,7 @@
     <form method="post" action="/payroll">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="year" value="{{ request.query_params.get('year') }}">
-      <input type="hidden" name="month" value="{{ request.query_params.get('month') }}">
+      <input type="hidden" name="month" value="{{ request.query_params.get('month')|iso_input }}">
       <input type="hidden" name="threeway_ack" value="1">
       <button type="submit">إنشاء المسير مع الإقرار</button>
     </form>

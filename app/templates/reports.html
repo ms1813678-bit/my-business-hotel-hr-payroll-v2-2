@@ -68,8 +68,8 @@
       <label class="chip"><input type="radio" name="period" value="custom" {% if selection.period_choice == 'custom' %}checked{% endif %}> فترة مخصصة</label>
     </div>
     <div class="period-row">
-      <label>من <span class="field-hint">{{ field_hint('reports','start_date') }}</span><input type="date" name="start_date" value="{{ start_date }}"></label>
-      <label>إلى <span class="field-hint">{{ field_hint('reports','end_date') }}</span><input type="date" name="end_date" value="{{ end_date }}"></label>
+      <label>من <span class="field-hint">{{ field_hint('reports','start_date') }}</span><input type="date" name="start_date" value="{{ start_date|iso_input }}"></label>
+      <label>إلى <span class="field-hint">{{ field_hint('reports','end_date') }}</span><input type="date" name="end_date" value="{{ end_date|iso_input }}"></label>
     </div>
     <p class="muted" style="font-size:12px; margin-bottom:0;">التاريخان يُستخدمان مع «فترة مخصصة» فقط.</p>
   </div>

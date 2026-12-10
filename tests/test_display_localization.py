@@ -170,3 +170,45 @@ def test_no_isoformat_builds_display_text():
             if name in _DISPLAY_KEYWORDS:
                 offenders.append(f"{path.name}:{node.lineno} -> {name}")
     assert offenders == [], "isoformat() building display text: " + "; ".join(offenders)
+
+
+_SCREENS_UNDER_THE_RENDER_GUARD = (
+    "/",
+    "/settings/audit",
+    "/leave/insurance-years",
+    "/leave/tier-recalc",
+    "/leave/balance-explanation",
+    "/leave/late-year",
+    "/payroll",
+    "/attendance/review",
+)
+
+
+def test_no_screen_lets_a_stored_date_reach_the_page():
+    """Render the screens with a guard that refuses a date object, not a gate that reads names.
+
+    A template gate sees only what a template says; this sees the value. A screen that prints a date through a
+    path the gate cannot read fails here (Main, 10 Dec 2026).
+    """
+    from fastapi.testclient import TestClient
+
+    import app.main as main_module
+    from app.render_guard import strict_finalize
+
+    original = main_module.templates.env.finalize
+    main_module.templates.env.finalize = strict_finalize
+    try:
+        with TestClient(main_module.app) as client:
+            page = client.get("/login")
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
+            client.post("/login", data=dict(csrf_token=token, username="admin", password="admin123"),
+                        follow_redirects=False)
+            reached = []
+            for path in _SCREENS_UNDER_THE_RENDER_GUARD:
+                try:
+                    client.get(path)
+                except Exception as exc:  # the guard raises through the render
+                    reached.append(f"{path}: {exc}")
+            assert reached == [], "a stored date reached a page: " + "; ".join(reached)
+    finally:
+        main_module.templates.env.finalize = original

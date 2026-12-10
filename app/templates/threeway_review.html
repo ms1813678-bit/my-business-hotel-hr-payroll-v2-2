@@ -26,7 +26,7 @@
     <label for="threeway-year">السنة</label>
     <input id="threeway-year" name="year" type="number" min="2000" max="2100" value="{{ year }}" required>
     <label for="threeway-month">الشهر</label>
-    <input id="threeway-month" name="month" type="number" min="1" max="12" value="{{ month }}" required>
+    <input id="threeway-month" name="month" type="number" min="1" max="12" value="{{ month|iso_input }}" required>
     <button type="submit">تشغيل المقارنة</button>
   </form>
 </section>
@@ -53,7 +53,7 @@
   <form method="post" action="/attendance/threeway-review/{{ item.id }}/pass">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="year" value="{{ year }}">
-    <input type="hidden" name="month" value="{{ month }}">
+    <input type="hidden" name="month" value="{{ month|iso_input }}">
     <label for="threeway-reason-{{ item.id }}">سبب المراجعة والاعتماد</label>
     <input id="threeway-reason-{{ item.id }}" name="reason" type="text" maxlength="400" required>
     <button type="submit">اعتماد</button>

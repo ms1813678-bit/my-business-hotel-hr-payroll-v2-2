@@ -539,6 +539,20 @@ def _fmt_money(value):
     return _money_text(value)
 
 
+def _iso_input(value):
+    """A stored date as the ISO text an input or a link needs: `type=date` fields and `min=` take nothing else.
+
+    This filter is the only place a date is allowed to leave a template in ISO form, so the render-time guard
+    can refuse every other date that reaches the page (Main, 10 Dec 2026).
+    """
+    if value is None or value == "":
+        return ""
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y-%m-%d")
+    return str(value)
+
+
+templates.env.filters["iso_input"] = _iso_input
 templates.env.filters["fmt_money"] = _fmt_money
 
 

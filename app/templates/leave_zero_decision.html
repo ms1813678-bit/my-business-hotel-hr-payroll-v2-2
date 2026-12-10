@@ -15,7 +15,7 @@
 {% if reversed %}<section class="notice" id="zero-reversed"><h2>تم عكس القرار</h2><p>الإيصال القديم محفوظ في السجل.</p></section>{% endif %}
 {% if not saved and not reversed %}<section class="notice"><form method="post" action="/leave/zero-decision/{{ employee.id }}/review"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-grid">
 <label>النوع والسنة المكتملة<span class="field-hint">{{ field_hint('leave_zero_decision','choice') }}</span><select name="choice" required><option value="">اختر النوع والسنة</option>{% for c in choices %}<option value="{{ c.value }}" {% if c.value==choice %}selected{% endif %}>{{ type_name(c.kind) }} · {{ c.year }}</option>{% endfor %}</select></label>
-<label>تاريخ المراجعة<span class="field-hint">{{ field_hint('leave_zero_decision','reviewed_on') }}</span><input type="date" name="reviewed_on" value="{{ reviewed_on }}" required></label></div>
+<label>تاريخ المراجعة<span class="field-hint">{{ field_hint('leave_zero_decision','reviewed_on') }}</span><input type="date" name="reviewed_on" value="{{ reviewed_on|iso_input }}" required></label></div>
 <label>سبب المراجعة<span class="field-hint">{{ field_hint('leave_zero_decision','reason') }}</span><textarea name="reason" maxlength="1000" required>{{ reason }}</textarea></label><button class="primary">مراجعة التصفير</button></form>
 {% if not choices %}<p>تحتاج سنة مكتملة بمصدر رصيد مثبت.</p>{% endif %}</section>{% endif %}
 {% endblock %}

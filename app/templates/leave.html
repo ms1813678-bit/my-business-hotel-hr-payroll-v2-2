@@ -41,8 +41,8 @@
         <label>نوع الإجازة
           <span class="field-hint">{{ field_hint('leave','leave_type_id') }}</span><select name="leave_type_id" required>{% for t in leave_types %}<option value="{{ t.id }}">{{ leave_type_name(t, request.state.language) }}</option>{% endfor %}</select>
         </label>
-        <label>من تاريخ<span class="field-hint">{{ field_hint('leave','start_date') }}</span><input type="date" name="start_date" min="{{ draft_year_start }}" max="{{ draft_year_end }}" required></label>
-        <label>إلى تاريخ<span class="field-hint">{{ field_hint('leave','end_date') }}</span><input type="date" name="end_date" min="{{ draft_year_start }}" max="{{ draft_year_end }}" required></label>
+        <label>من تاريخ<span class="field-hint">{{ field_hint('leave','start_date') }}</span><input type="date" name="start_date" min="{{ draft_year_start|iso_input }}" max="{{ draft_year_end|iso_input }}" required></label>
+        <label>إلى تاريخ<span class="field-hint">{{ field_hint('leave','end_date') }}</span><input type="date" name="end_date" min="{{ draft_year_start|iso_input }}" max="{{ draft_year_end|iso_input }}" required></label>
         <label>أيام الخصم من الرصيد<span class="field-hint">{{ field_hint('leave','charged_days') }}</span><input type="number" name="charged_days" min="0" step="any" required></label>
         <label>السبب<input name="reason" maxlength="2000" required></label>
       </div>

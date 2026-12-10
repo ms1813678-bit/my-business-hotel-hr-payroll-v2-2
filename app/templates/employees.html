@@ -154,10 +154,10 @@
               <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
               <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
               <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>
-              <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or '' }}"></label>
+              <label>بداية فترة الاختبار<input name="probation_start_date" type="date" value="{{ e.probation_start_date or ''|iso_input }}"></label>
               <label>سنوات خدمة سابقة<input name="previous_service_years" type="number" min="0" step="1" value="{{ e.previous_service_years if e.previous_service_years is not none else '' }}"></label>
               <label>تاريخ الاحتساب<input name="previous_service_as_of" type="date" value="{{ e.previous_service_as_of or '' }}"></label>
-              <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or '' }}"></label>
+              <label>نهاية فترة الاختبار<span class="field-hint">{{ field_hint('employees','probation_end_date') }}</span><input name="probation_end_date" type="date" value="{{ e.probation_end_date or ''|iso_input }}"></label>
               <label>تاريخ سريان التعديل<span class="field-hint">{{ field_hint('employees','effective_date') }}</span><input name="effective_date" type="date" required></label>
               <label>سبب التعديل<span class="field-hint">{{ field_hint('employees','reason') }}</span><input name="reason" required maxlength="1000"></label>
             </div>

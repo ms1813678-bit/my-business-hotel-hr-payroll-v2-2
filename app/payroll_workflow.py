@@ -36,7 +36,8 @@ from app.lateness_permission_service import (  # noqa: F401 - the single-employe
     load_lateness_waivers,
     load_lateness_waivers_bulk,
 )
-from app.payroll_math import absence_deduction, money, overtime_amount, overtime_hourly_rate
+from app.payroll_math import (absence_deduction, absence_deduction_for_days, money, overtime_amount,
+                              overtime_hourly_rate)
 from app.lateness_rules import month_lateness_limits
 
 
@@ -583,6 +584,60 @@ class PayrollAmountCeilingError(ValueError):
         super().__init__(f"{field} is {amount}, above the largest amount a money column holds ({MONEY_COLUMN_CEILING}).")
 
 
+def _write_absence_day_rates(db, item, snapshot_basic, basic_changes, start, end) -> None:
+    """Store the rate in force on each absent day, so the figure can be reproduced after a later raise."""
+    from app.absence_weight_service import absence_day_weights
+    from app.models import PayrollItemDayRate
+
+    weights = absence_day_weights(db, item.employee_id, start, end)
+    if not weights:
+        return
+    ordered = sorted(basic_changes or [], key=lambda c: (c.effective_date, c.id))
+    for day, weight in weights.items():
+        rate = snapshot_basic
+        for change in ordered:
+            if change.effective_date <= day:
+                rate = _coerce_employee_history_value("basic_salary", change.new_value)
+        db.add(PayrollItemDayRate(payroll_item_id=item.id, work_date=day, kind="absence",
+                                  rate=rate, quantity=Decimal(weight)))
+    db.flush()
+
+
+def _stored_day_rates(item):
+    """The rates payroll already charged this item's days at, keyed by kind and date."""
+    from sqlalchemy.orm import object_session
+
+    from app.models import PayrollItemDayRate
+
+    db = object_session(item)
+    if db is None or item.id is None:
+        return {}
+    rows = db.scalars(select(PayrollItemDayRate).where(PayrollItemDayRate.payroll_item_id == item.id)).all()
+    return {(row.kind, row.work_date): row for row in rows}
+
+
+def _absence_deduction_from_stored_rates(item, run) -> Decimal:
+    """Absence charged at the rate stored for each absent day.
+
+    An item built before the day rates existed has none: it keeps the single-rate figure it was printed with, so a
+    closed month is never re-priced. An item that has absence days but no stored rates and is no longer open is
+    refused instead of being recomputed into a figure nobody can defend (Main, 10 Dec 2026).
+    """
+    rows = {key: row for key, row in _stored_day_rates(item).items() if key[0] == "absence"}
+    days_in_month = monthrange(run.period_start.year, run.period_start.month)[1]
+    if rows:
+        priced = {day: row.rate * row.quantity for (_, day), row in rows.items()}
+        return absence_deduction_for_days(priced, days_in_month)
+    if Decimal(item.absence_days) > 0 and getattr(run, "status", "draft") not in ("draft", "open"):
+        raise ValueError(
+            f"Payroll item {item.id} carries {item.absence_days} absence day(s) with no stored day rates and its "
+            "run is no longer open; the figure cannot be recomputed without re-pricing a month that was printed."
+        )
+    return absence_deduction(
+        Decimal(item.salary_basis), run.period_start.year, run.period_start.month, Decimal(item.absence_days)
+    )
+
+
 def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
     overtime_rate = overtime_hourly_rate(
         Decimal(item.salary_basis), overtime_divisor_hours(item)
@@ -597,12 +652,7 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         )
     # Daily-ledger amount already carries its explicit monthly rounding contract.
     # This pure calculator must not overwrite it using a single monthly divisor.
-    item.absence_deduction = absence_deduction(
-        Decimal(item.salary_basis),
-        run.period_start.year,
-        run.period_start.month,
-        Decimal(item.absence_days),
-    )
+    item.absence_deduction = _absence_deduction_from_stored_rates(item, run)
     from app.allowance_catalog import total as allowance_total
     gross = (
         allowance_total(item) +
@@ -937,6 +987,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         )
         db.add(payroll_item)
         db.flush()
+        _write_absence_day_rates(db, payroll_item, salary_basis, mid_period_basic_changes, start, end)
         included_employee_ids.add(employee_id)
         recompute_payroll_item(payroll_item, run)
 

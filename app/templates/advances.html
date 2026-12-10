@@ -140,7 +140,7 @@
       <div class="adv-card-actions">
         <form method="post" action="/advances/{{ a.id }}/paid" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <label>تاريخ الصرف الفعلي<input type="date" name="paid_date" value="{{ today }}" min="{{ a.request_date.isoformat() }}" max="{{ today }}" required></label>
+          <label>تاريخ الصرف الفعلي<input type="date" name="paid_date" value="{{ today }}" min="{{ a.request_date|iso_input }}" max="{{ today }}" required></label>
           {% if a.advance_type == "installment" %}<label>بدء الخصم<select name="start_delay"><option value="0">في شهر تاريخ الصرف (الافتراضي)</option><option value="1">بعد شهر واحد</option><option value="2">بعد شهرين</option></select></label>{% endif %}
           <label>سبب التسجيل المتأخر (مطلوب فقط إذا انتهت مهلة شهر التاريخ)<input name="reason"></label>
           <p class="muted">يُحدد شهر الخصم بتاريخ الصرف الفعلي. يمكن تسجيل تاريخ شهر ما حتى اليوم الخامس من الشهر التالي (اليوم الخامس نفسه مشمول). بعد ذلك يُسجَّل القسط في الشهر الحالي مع السبب وعبارة بأثر رجعي.</p>

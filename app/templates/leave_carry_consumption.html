@@ -15,7 +15,7 @@
 {% if not saved %}<section class="notice"><form method="post" action="/leave/carry-consumption/{{ employee.id }}/review"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="form-grid">
 <label>منحة الترحيل<select name="grant" required><option value="">اختر المنحة</option>{% for g in grants %}<option value="{{ g.value }}" {% if g.value==grant %}selected{% endif %}>{{ type_name(g.leave_type) }} · {{ g.year }} · {{ days(g.amount) }} · {{ g.start }} / {{ g.end }}</option>{% endfor %}</select></label>
 <label>شهر خصم الاستعمال<select name="usage" required><option value="">اختر خصم الشهر</option>{% for u in usages %}<option value="{{ u.value }}" {% if u.value==usage %}selected{% endif %}>{{ u.month }} · {{ type_name(u.leave_type) }}</option>{% endfor %}</select></label>
-<label>اليوم المسجل<input type="date" name="work_date" value="{{ work_date }}" required></label><label>الأيام المخصصة، كسر أو عدد عشري<input type="text" name="quantity" value="{{ quantity }}" maxlength="100" required inputmode="text" placeholder="1/2"></label></div>
+<label>اليوم المسجل<input type="date" name="work_date" value="{{ work_date|iso_input }}" required></label><label>الأيام المخصصة، كسر أو عدد عشري<input type="text" name="quantity" value="{{ quantity }}" maxlength="100" required inputmode="text" placeholder="1/2"></label></div>
 <label>سبب المراجعة<textarea name="reason" maxlength="1000" required>{{ reason }}</textarea></label><button class="primary">مراجعة تخصيص الاستعمال</button></form>
 {% if not grants or not usages %}<p>تحتاج منحة ترحيل مثبتة وخصم استعمال شهري مسجل من النوع نفسه.</p>{% endif %}</section>{% endif %}
 {% endblock %}

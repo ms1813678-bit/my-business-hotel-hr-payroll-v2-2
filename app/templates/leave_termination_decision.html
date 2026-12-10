@@ -4,7 +4,7 @@
 <header class="topbar"><div><h1>المخالصة السنوية</h1><p class="muted">قرار الإجازة السنوية عند إنهاء الخدمة</p><p>{{ (employee|person_name) }} — <bdi>{{ employee.code }}</bdi></p></div></header>
 {{ page_intro('leave_termination_decision') }}
 <section class="notice"><p>تسجيل قرار فقط. لا يخصم من الرصيد ولا يرحل مبلغا ولا يغير الرواتب أو نموذج إخلاء الطرف. المبلغ المعروض للعلم فقط.</p><p>هذا القرار يغذي شاشات إخلاء الطرف والمستحقات. سجل التدقيق هو مرجع ما تم تسجيله.</p></section>
-<section class="notice"><form method="get" action="/leave/termination-decision/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><button class="primary">عرض</button></form></section>
+<section class="notice"><form method="get" action="/leave/termination-decision/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date|iso_input }}" required></label><button class="primary">عرض</button></form></section>
 {% if info %}
 {% if saved %}<section class="notice" id="termination-decision-saved"><h2>تم حفظ القرار</h2><p>سجل تدقيق فقط. لم يُخصم أي رصيد ولم يُرحّل أي مبلغ ولم يُرسل إلى المستحقات.</p></section>{% endif %}
 <section class="notice"><h2>الرصيد السنوي المتبقي حتى آخر يوم عمل</h2><table><tbody>
@@ -22,7 +22,7 @@
 {% if blockers %}<p><span class="badge badge-warning">لا يمكن تسجيل أيام موجبة قبل حل هذه النقاط</span></p><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
 </section>
 <section class="notice"><h2>القرار</h2>
-<form method="post" action="/leave/termination-decision/{{ selection_id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="end_work_date" value="{{ end_work_date }}"><input type="hidden" name="operation_token" value="{{ token }}">
+<form method="post" action="/leave/termination-decision/{{ selection_id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="end_work_date" value="{{ end_work_date|iso_input }}"><input type="hidden" name="operation_token" value="{{ token }}">
 <div class="form-grid">
 <label>القرار<span class="field-hint">{{ field_hint('leave_termination_decision','mode') }}</span><select name="mode"><option value="none"{% if mode == 'none' %} selected{% endif %}>لا شيء</option><option value="all"{% if mode == 'all' %} selected{% endif %}>كل الرصيد المتبقي</option><option value="days"{% if mode == 'days' %} selected{% endif %}>عدد أيام محدد</option></select></label>
 <label>عدد الأيام (عند اختيار عدد محدد)<span class="field-hint">{{ field_hint('leave_termination_decision','days') }}</span><input name="days" value="{{ days }}" maxlength="130" inputmode="decimal"></label>

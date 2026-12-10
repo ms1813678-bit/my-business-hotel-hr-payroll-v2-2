@@ -74,7 +74,7 @@
       {% if matching_count %}
       <form method="post" action="/attendance/approve-all-matching" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="month_id" value="{{ bulk_month_id }}">
+        <input type="hidden" name="month_id" value="{{ bulk_month_id|iso_input }}">
         <input type="hidden" name="scope_token" value="{{ bulk_scope_token }}">
         <input name="reason" required minlength="3" maxlength="500" placeholder="سبب اعتماد كل المطابق">
         <button type="submit" class="btn-primary"><span>اعتماد كل المطابق</span> ({{ matching_count }})</button>

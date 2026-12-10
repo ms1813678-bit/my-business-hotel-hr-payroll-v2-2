@@ -1317,6 +1317,24 @@ class PayrollItem(Base):
     allowances: Mapped[list['PayrollItemAllowance']] = relationship(back_populates='item', order_by='PayrollItemAllowance.id', lazy='selectin')
 
 
+class PayrollItemDayRate(Base):
+    """The rate in force on one day payroll charged the employee for, and how much of that day.
+
+    A basic salary that changes inside the month has two daily prices, so a single stored salary_basis cannot
+    reproduce the printed figure after a later raise. One row per charged day keeps the arithmetic reproducible
+    and lets the employee be shown the day and its price (Main, 10 Dec 2026).
+    """
+
+    __tablename__ = "payroll_item_day_rates"
+    payroll_item_id: Mapped[int] = mapped_column(
+        ForeignKey("payroll_items.id", ondelete="CASCADE"), primary_key=True
+    )
+    work_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    rate: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)
+
+
 class PayrollItemAllowance(Base):
     __tablename__ = "payroll_item_allowances"
     __table_args__ = (
