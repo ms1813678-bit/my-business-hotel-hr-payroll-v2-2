@@ -1,7 +1,8 @@
 """The monthly lateness ladder Mo confirmed on 4 Dec 2026 01:00, and the counters that hang off it.
 
 Bands: late 1-3 min ignored; late 4-8 min counted with six allowed per month; late 9+ deducted at once and
-NOT counted (a delegated decision of 10 Dec 2026 - it supersedes the 4 Dec 2026 line that counted it); early
+counted, with or without a permission on the day (Main, 10 Dec 2026 - it supersedes the 10 Dec line that
+counted only a permission-covered 9+ late); early
 departure 1-6 min ignored; early departure over 6 min deducted at once and never counted; the counter
 above 8 cancels every exception except the 1-3 minute lates; the warning is its own counter and never
 moves money.
@@ -51,21 +52,37 @@ def test_late_four_to_eight_minutes_counts_and_is_tolerated_six_times(minutes):
     assert r.deducted_minutes == 0 and r.counted_events == 1 and not r.cancelled
 
 
-def test_late_nine_minutes_and_over_is_deducted_at_once_and_never_counted():
-    """A delegated decision of 10 Dec 2026: the minutes are charged, the counter does not move. This supersedes the
-    4 Dec 2026 line that counted the 9+ late."""
+def test_late_nine_minutes_and_over_is_deducted_at_once_and_counted():
+    """Main, 10 Dec 2026: the minutes are charged and the counter moves. The counter does not look at the permission."""
     for minutes in (9, 10, 45):
         r = run((1, LATE, minutes))
-        assert r.deducted_minutes == minutes and r.counted_events == 0
+        assert r.deducted_minutes == minutes and r.counted_events == 1
 
 
-def test_the_approved_example_a_counter_of_eight_with_a_nine_minute_late_costs_nine_minutes():
-    """His own example: counter 8, one 9-minute late, no cancel, 3.75 on a 6000 basic and an 8-hour day."""
+def test_a_nine_minute_late_moves_the_counter_the_same_with_and_without_a_permission():
+    """The counter is independent of the permission: the same employee-month, the same 9 minutes, once with a P15 on
+    the day and once without. The counter reads the same; only the money differs (Main, 10 Dec 2026)."""
+    plain = run(*[(d, LATE, 5) for d in range(1, 7)], (7, LATE, 9))
+    covered = run(*[(d, LATE, 5) for d in range(1, 7)], (7, LATE, 9, P15))
+    assert plain.counted_events == covered.counted_events == 7
+    assert plain.cancelled is False and covered.cancelled is False
+    # the permission pays the 9 minutes, the counter still counted the event
+    assert plain.deducted_minutes == 9
+    assert covered.deducted_minutes == 0
+
+
+def test_the_approved_example_eight_counted_events_are_allowed_and_a_ninth_cancels():
+    """The recorded example: six 4-8 minute lates plus P15 plus P120 is a counter of 8, and 8 is allowed. A 9-minute
+    late on top of it moves the counter to 9 and cancels the month (Main, 10 Dec 2026)."""
     six = [(d, LATE, 5) for d in range(1, 7)]             # six tolerated lates
     covered = [(7, LATE, 10, P15), (8, LATE, 10, P120)]   # two permission-covered lates: counter 8
+    r = run(*six, *covered)
+    assert r.counted_events == 8 and not r.cancelled and r.deducted_minutes == 0
     r = run(*six, *covered, (9, LATE, 9))
-    assert r.counted_events == 8 and not r.cancelled
-    assert r.deduction == Decimal("3.75") and r.deducted_minutes == 9
+    assert r.counted_events == 9 and r.cancelled
+    # the cancel charges the six tolerated lates (6 x 5) and the two covered 10-minute lates (10 + 10);
+    # the 9-minute late was already charged at once and is not charged twice
+    assert r.deducted_minutes == 6 * 5 + 10 + 10 + 9
 
 
 def test_early_departure_over_six_minutes_is_deducted_and_never_counted():
@@ -87,8 +104,8 @@ def test_six_tolerated_lates_alone_never_cancel():
 # ---- the counter and the cancel -------------------------------------------------------------------------
 
 def test_eight_counted_events_do_not_cancel_and_the_ninth_does():
-    """The counter is fed by the tolerated band (the 7th-and-later lates included), never by a 9+ minute late
-    (a delegated decision of 10 Dec 2026), so this month is built from 4-minute lates alone."""
+    """The counter is fed by every late of 4 minutes or more: the tolerated band, the 7th-and-later lates and the
+    9+ minute lates. This month is built from 4-minute lates alone to pin the ninth event on its own."""
     eight = [(d, LATE, 4) for d in range(1, 9)]     # six tolerated + two past the allowance = 8 counted
     r = run(*eight)
     assert r.counted_events == 8 and not r.cancelled and r.deducted_minutes == 2 * 4
@@ -97,12 +114,14 @@ def test_eight_counted_events_do_not_cancel_and_the_ninth_does():
     assert r.deducted_minutes == 6 * 4 + 3 * 4      # the six tolerated are charged by the cancel, the rest already were
 
 
-def test_a_nine_minute_late_never_feeds_the_counter_even_inside_a_cancelled_month():
+def test_a_nine_minute_late_feeds_the_counter_and_takes_a_month_of_eight_to_the_cancel():
+    """Main, 10 Dec 2026: the 9+ minute late counts, so it is the ninth event and the month cancels."""
     eight = [(d, LATE, 4) for d in range(1, 9)]
     without = run(*eight)
+    assert without.counted_events == 8 and without.cancelled is False and without.deducted_minutes == 2 * 4
     with_nine = run(*eight, (9, LATE, 9))
-    assert with_nine.counted_events == without.counted_events == 8
-    assert with_nine.cancelled is False and with_nine.deducted_minutes == 2 * 4 + 9
+    assert with_nine.counted_events == 9 and with_nine.cancelled
+    assert with_nine.deducted_minutes == 6 * 4 + 2 * 4 + 9
 
 
 def test_a_cancelled_month_still_ignores_one_to_three_minute_lates():
