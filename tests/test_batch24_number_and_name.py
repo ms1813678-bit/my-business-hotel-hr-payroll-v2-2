@@ -3,9 +3,6 @@
 Each test fails against the head before its fix (review, 10 Dec 2026).
 """
 import re
-from decimal import Decimal
-
-import pytest
 
 
 def test_a_zero_reversal_is_not_read_as_a_zero_decision():
@@ -43,8 +40,7 @@ def _save(book):
 
 
 def test_the_form_patterns_refuse_a_stray_space_the_server_refuses():
-    from app.name_rules import (ARABIC_NAME_PATTERN, ARABIC_NAME_RE, ENGLISH_TEXT_PATTERN, ENGLISH_TEXT_RE,
-                                arabic_name_ok, english_text_ok)
+    from app.name_rules import ARABIC_NAME_PATTERN, ARABIC_NAME_RE, ENGLISH_TEXT_PATTERN, ENGLISH_TEXT_RE
 
     arabic = re.compile(ARABIC_NAME_PATTERN)
     english = re.compile(ENGLISH_TEXT_PATTERN)
