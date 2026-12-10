@@ -40,6 +40,11 @@ NON_DISPLAY_ATTRIBUTES = {
 }
 # Any of these filters formats the figure for a page.
 MONEY_FILTERS = ("fmt_money", "fmt_pounds", "money_text", "pay_preview_amount", "fmtnum", "daily_ot_display")
+# A filter that renders something money cannot be: a count of records (`fmtcount` prints a grouped integer, no
+# decimals) or a month. A money word inside one of these is a figure of another kind - `metrics.advance_pending` is
+# `count(AdvanceRequest.id)` under «سلف قيد الإجراء» - so the guard reads the filter, not only the name
+# (Main, 10 Dec 2026: fix the matching, never add an allowlist entry).
+NON_MONEY_FILTERS = ("fmtcount", "fmt_month", "month_label", "fmt_d", "fmt_dt", "fmt_time")
 
 # (file, expression) -> why it is allowed to print without a money filter. Keep this list short.
 ALLOWED = {
@@ -109,6 +114,8 @@ def _is_money(expression: str) -> bool:
     a date - are skipped one by one, so `advance_deduction_days` is not money and `advance` is.
     """
     if any(filter_name in expression for filter_name in MONEY_FILTERS):
+        return False
+    if any(filter_name in expression for filter_name in NON_MONEY_FILTERS):
         return False
     if "tojson" in expression:
         return False   # a value handed to the page's own script, not a figure a person reads

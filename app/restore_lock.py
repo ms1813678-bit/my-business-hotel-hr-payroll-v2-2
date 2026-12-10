@@ -14,8 +14,8 @@ On non-PostgreSQL backends (unit tests) both helpers are no-ops.
 
 from __future__ import annotations
 
-import re
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 import psycopg
 from fastapi import HTTPException
@@ -57,7 +57,7 @@ def database_is_postgres() -> bool:
 _NO_EPOCH_CHECK = object()
 
 
-def acquire_credential_write_lock(db, *, expected_epoch=_NO_EPOCH_CHECK) -> None:
+def _acquire_credential_write_lock(db, *, expected_epoch=_NO_EPOCH_CHECK) -> None:
     """Block this transaction until no restore is in progress.
 
     Takes a transaction-level advisory lock: it waits while a restore holds
@@ -85,6 +85,45 @@ def acquire_credential_write_lock(db, *, expected_epoch=_NO_EPOCH_CHECK) -> None
             status_code=409,
             detail="اكتمل استرجاع نسخة احتياطية أثناء تنفيذ الطلب، راجع البيانات وأعد المحاولة.",
         )
+
+
+# The request the current call is serving declared the exclusive gate on its route, or it did not.
+#
+# One name takes the exclusive credential gate (take_exclusive_credential_gate), so the declaration can be checked where
+# the lock is actually taken instead of being inferred from a scan of function names (Main, 10 Dec 2026: rename the
+# acquisition, do not rename the read guard). An undeclared write route is not a style problem: the middleware already
+# holds the shared gate on another connection, so the request waits on itself and answers a busy error after the
+# three-second lock timeout on every retry. Failing here names the route instead.
+_REQUEST_DECLARATION: ContextVar[bool | None] = ContextVar("restore_gate_request_declared", default=None)
+
+
+def set_request_gate_declaration(declared: bool):
+    """Mark the request being served as declared (True) or not (False); returns the token to reset."""
+    return _REQUEST_DECLARATION.set(declared)
+
+
+def reset_request_gate_declaration(token) -> None:
+    _REQUEST_DECLARATION.reset(token)
+
+
+def take_exclusive_credential_gate(db, *, expected_epoch=_NO_EPOCH_CHECK) -> None:
+    """THE exclusive credential/restore gate. Every write path calls this one, and only write paths call it.
+
+    A route that reaches this must declare takes_exclusive_credential_gate, or the middleware's shared lock and this
+    exclusive request collide inside the same request. Outside an HTTP request (a script, a migration, a background
+    job) there is no request to declare it, and the gate is taken as before.
+    """
+    declared = _REQUEST_DECLARATION.get()
+    if declared is False:
+        raise RuntimeError(
+            "This route takes the exclusive credential gate without declaring takes_exclusive_credential_gate on its "
+            "handler, so it would wait on the restore gate it already holds. Declare it on the route.")
+    _acquire_credential_write_lock(db, expected_epoch=expected_epoch)
+
+
+# Compatibility name for callers outside an HTTP request (scripts, migrations, tests that take the gate directly): it
+# is the same checked acquisition, so there is still exactly one place that takes the exclusive gate.
+acquire_credential_write_lock = take_exclusive_credential_gate
 
 
 def acquire_authenticated_read_lock(db) -> None:
@@ -138,107 +177,90 @@ def open_direct_connection(*, autocommit: bool = True):
 #
 # Exemptions are exactly the routes whose own transaction takes the EXCLUSIVE
 # credential write lock (a middleware-held shared lock on the same key would
-# deadlock their upgrade), the restore route itself (it owns the exclusive
-# session lock), and pure static/language-switch paths. The pin test scans
-# main.py so a new credential-write site without an exemption fails the suite.
-GATE_EXEMPT_EXACT = {
-    ("POST", "/login"),
-    ("POST", "/leave/opening/review"),
-    ("GET", "/leave/tier-recalc"),
-    ("POST", "/leave/tier-recalc/batches"),
-    ("POST", "/leave/departments/export"),
-    ("POST", "/leave/departments/return"),
-    ("POST", "/leave/departments/compare"),
-    ("POST", "/leave/policies/preview"),
-    ("POST", "/leave/policies/confirm"),
-    ("POST", "/leave/policies/impact"),
-    ("POST", "/leave/balance-explanation"),
-    ("POST", "/leave/opening/policy-defaults"),
-    ("POST", "/leave/opening/confirm-source"),
-    ("POST", "/settings/password"),
-    ("POST", "/settings/telegram"),
-    ("POST", "/settings/telegram/bind-link"),
-    ("POST", "/settings/telegram/bind-confirm"),
-    ("POST", "/settings/telegram/test"),
-    ("POST", "/settings/accounts"),
-    ("POST", "/settings/accounts/recovery-codes"),
-    ("POST", "/login/recover"),
-    ("POST", "/settings/backup/restore"),
-    # The certificate issue takes the exclusive credential advisory lock through overtime_day_award.authority, so the
-    # restore gate must not hold a shared lock across it: the request waited on itself and answered 409 after the
-    # lock timeout on real PostgreSQL, which left the employee's certificate unissuable.
-    ("POST", "/forms/salary-certificate/issue"),
-    # The allowance save takes the exclusive credential advisory lock through overtime_day_award.authority, and the
-    # restore gate holds its shared lock for the whole request: the request waited on itself and the save answered a
-    # driver token after the three-second lock timeout on a real server, so a clerk could not save allowances at all
-    # (P1). Every path below calls authority with read_only=False; a new one must be added here.
-    ("POST", "/settings/advance-policy"),
-    # The schedules screen takes the exclusive credential advisory lock through hr_write_guard, the same rule the
-    # department-file routes apply, so the restore gate must not hold a shared lock across it (deadlock otherwise).
-    ("GET", "/schedules"),
-    ("POST", "/schedules/export"),
-    ("POST", "/schedules/security-export"),
-    ("POST", "/schedules/return"),
-}
-GATE_EXEMPT_POST_PATTERNS = (
-    re.compile(r'/leave/zero-decision/[1-9][0-9]*/(?:review|confirm|reverse)'),
-    re.compile(r'/leave/opening-rebind/[1-9][0-9]*/(?:review|confirm)'),
-    re.compile(r'/leave/carry-expiry/[1-9][0-9]*/(?:review|confirm)'),
-    re.compile(r'/leave/carry-consumption/[1-9][0-9]*/(?:review|confirm)'),
-    re.compile(r'/leave/annual-settlement/[0-9a-f]{64}/(?:review|confirm)'),
-    # Same bounded exclusive gate pattern as annual-settlement: wired leave modules.
-    re.compile(r'/leave/carry-grant/[0-9a-f]{64}/(?:review|confirm|reverse)'),
-    # Adjustment confirms through its own kernel transaction: table locks under a
-    # 3s lock_timeout, not the bounded advisory gate.
-    re.compile(r'/leave/adjustment/[1-9][0-9]*/(?:review|confirm)'),
-    # These POST handlers acquire their own bounded exclusive gate before all source work.
-    re.compile(r'/leave/cash-out/[1-9][0-9]*/(?:review|confirm)'),
-    # Takes its own bounded exclusive gate (_guard) before reading the termination evidence.
-    re.compile(r'/leave/termination-decision/[0-9a-f]{64}'),
-    # 2026 tier recalculation: the decision takes its own bounded exclusive gate (_locks/_guard) first.
-    re.compile(r'/leave/tier-recalc/batches/[0-9a-f]{64}/decide'),
-    re.compile(r'/payroll/items/[1-9][0-9]*/overtime-days/(?:review|confirm|monthly)'),
-    re.compile(r'/leave/month-review/register-(?:review|confirm)'),
-    # Exact monthly routes acquire their own bounded exclusive gate through
-    # _locks/_guard before source reads and retain it through commit/render.
-    re.compile(r'/leave/month-review/earning/[0-9a-f]{64}/[1-9][0-9]*/(?:review|confirm)'),
-    re.compile(r'/leave/month-review/reconciliation-(?:snapshot|draft|record|approve)'),
-    re.compile(r'/attendance/shift-evidence/[0-9a-f]{64}/[1-9][0-9]*/(?:review|confirm)'),
-    re.compile(r"^/settings/accounts/[^/]+/(deactivate|activate|reset-password)$"),
-    re.compile(r"^/settings/accounts/sessions/[^/]+/end$"),
-)
-GATE_EXEMPT_PREFIXES = ("/static", "/language")
+# deadlock their upgrade) and pure static/language-switch paths. Static assets and the language switch are pure reads with no database work, so they never open the gate.
+# /health is liveness only and must answer when the database is down.
+STATIC_EXEMPT_PREFIXES = ("/static", "/language")
+
+
+# The route declares it, the gate reads the declaration.
+#
+# A hand-kept list of paths is the same defect as a guard that matches by name: every new write route has to be
+# remembered here, and a forgotten one waits on its own exclusive credential upgrade and answers a busy error after the
+# three-second lock timeout - on every retry (the cash-out cancellation, 10 Dec 2026). A route whose transaction takes
+# the exclusive credential/restore gate now says so on itself, and the middleware reads the flag from the matched route
+# instead of matching URLs (Main, 10 Dec 2026).
+EXCLUSIVE_GATE_ATTR = "takes_exclusive_credential_gate"
+
+
+def takes_exclusive_credential_gate(function):
+    """Mark a route whose own transaction takes the EXCLUSIVE credential/restore gate."""
+    setattr(function, EXCLUSIVE_GATE_ATTR, True)
+    return function
+
+
+def _matched_endpoint(route, scope, depth: int = 0):
+    """The endpoint the request matches, or None.
+
+    A router included with include_router is wrapped in fastapi.routing._IncludedRouter, whose matches() reports the
+    match but drops the child scope, so the endpoint has to be asked of the router it wraps. Without that, every route
+    that lives in its own module (the cash-out routes, the payroll routes) would look undeclared and would wait on its
+    own exclusive upgrade - the very deadlock the declaration exists to prevent.
+    """
+    from starlette.routing import Match
+
+    matches = getattr(route, "matches", None)
+    if matches is None:
+        return None
+    match, child = matches(scope)
+    if match is not Match.FULL:
+        return None
+    endpoint = (child or {}).get("endpoint")
+    if endpoint is not None:
+        return endpoint
+    original = getattr(route, "original_router", None)
+    if original is None or depth >= 4:
+        return None
+    for inner in getattr(original, "routes", ()) or ():
+        endpoint = _matched_endpoint(inner, scope, depth + 1)
+        if endpoint is not None:
+            return endpoint
+    return None
+
+
+def route_takes_exclusive_gate(router, scope) -> bool:
+    """True when the route this request matches declared the exclusive credential gate."""
+    for route in getattr(router, "routes", ()) or ():
+        endpoint = _matched_endpoint(route, scope)
+        if endpoint is not None:
+            return bool(getattr(endpoint, EXCLUSIVE_GATE_ATTR, False))
+    return False
+
+
+def route_declares_exclusive_gate(method: str, path: str) -> bool:
+    """True when the route serving this method and path declares the exclusive credential gate.
+
+    For pins and tests: the middleware decides per request, this answers the same question for a path.
+    """
+    from app.main import app as application
+
+    return route_takes_exclusive_gate(application.router, {
+        "type": "http", "method": method, "path": path, "headers": [], "query_string": b"",
+        "root_path": "", "scheme": "http", "server": ("testserver", 80),
+    })
 
 
 def restore_gate_exempt(method: str, path: str) -> bool:
-    if (method, path) in GATE_EXEMPT_EXACT:
-        return True
-    # /health is liveness only (its own docstring): it must answer when the database is down, so it never opens the gate.
+    """True only for paths that never open the gate at all.
+
+    Exemption for a route that takes the exclusive credential/restore gate is NOT decided here: the route declares it
+    with takes_exclusive_credential_gate and the middleware reads the declaration (route_takes_exclusive_gate). A
+    hand-kept path list was the defect: a new write route had to be remembered here, and a forgotten one waited on its
+    own exclusive upgrade and answered a busy error after the three-second lock timeout on every retry (the cash-out
+    cancellation, 10 Dec 2026).
+    """
     if method in ("GET", "HEAD") and path == "/health":
         return True
-    # Approval preview revalidates the exact source under its own bounded
-    # exclusive transaction gate; middleware must not hold a shared gate.
-    # The item paths carry an id, so they cannot be listed exactly. Both take the exclusive credential lock through
-    # overtime_day_award.authority inside the request (P1).
-    if method == "POST" and re.fullmatch(r'/payroll/items/[0-9]+/(allowances|overtime-days/(review|confirm|monthly))', path):
-        return True
-    if method == "GET" and re.fullmatch(r'/leave/month-review/reconciliation-approval/[0-9a-f]{64}',path):
-        return True
-    # Termination evidence reads under its own bounded table locks (SHARE MODE)
-    # and takes the exclusive advisory gate via _guard; middleware must not hold
-    # a shared gate across them, which is why this exemption is required.
-    if method == "GET" and re.fullmatch(r'/leave/termination-evidence/[0-9a-f]{64}',path):
-        return True
-    # Termination decision reads the same evidence under the same own bounded table
-    # locks and _guard (read_termination_evidence), so it needs the same exemption.
-    if method == "GET" and re.fullmatch(r'/leave/termination-decision/[0-9a-f]{64}',path):
-        return True
-    # The batch page re-reads the evidence under the same own exclusive gate (read_batch).
-    if method == "GET" and re.fullmatch(r'/leave/tier-recalc/batches/[0-9a-f]{64}',path):
-        return True
-    if method == "POST" and any(pattern.fullmatch(path) for pattern in GATE_EXEMPT_POST_PATTERNS):
-        return True
-    return any(path.startswith(prefix) for prefix in GATE_EXEMPT_PREFIXES)
+    return any(path.startswith(prefix) for prefix in STATIC_EXEMPT_PREFIXES)
 
 
 # Bounded, cancellable gate admission (peer finding on bc74a88): every gated
@@ -294,12 +316,37 @@ async def _send_gate_unavailable(send) -> None:
 class RestoreReadGateMiddleware:
     """Pure ASGI middleware holding the shared restore gate per request."""
 
-    def __init__(self, app):
+    def __init__(self, app, router=None):
         self.app = app
+        self.router = router
+        self._declared: dict = {}
+
+    def _declared_exclusive(self, scope) -> bool:
+        """The matched route's own declaration, cached per path shape (bounded: the cache is dropped when it grows)."""
+        key = (scope.get("method", "GET"), scope.get("path", ""))
+        known = self._declared.get(key)
+        if known is None:
+            if self.router is None:
+                return False
+            known = route_takes_exclusive_gate(self.router, scope)
+            if len(self._declared) > 512:
+                self._declared.clear()
+            self._declared[key] = known
+        return known
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not database_is_postgres():
             await self.app(scope, receive, send)
+            return
+        declared = self._declared_exclusive(scope)
+        if declared:
+            # Publish the declaration so take_exclusive_credential_gate can refuse an undeclared write route instead of
+            # letting it wait on the shared gate this request already holds.
+            token = set_request_gate_declaration(True)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                reset_request_gate_declaration(token)
             return
         if restore_gate_exempt(scope.get("method", "GET"), scope.get("path", "")):
             await self.app(scope, receive, send)
@@ -356,7 +403,11 @@ class RestoreReadGateMiddleware:
                     return buffered.pop(0)
                 return await receive()
 
-            await self.app(scope, replay_receive, send)
+            token = set_request_gate_declaration(False)
+            try:
+                await self.app(scope, replay_receive, send)
+            finally:
+                reset_request_gate_declaration(token)
         finally:
             def _release():
                 try:

@@ -266,5 +266,5 @@ def test_product_get_shared_read_vs_login_post_restore(committed_day,monkeypatch
 
 
 def test_daily_get_must_keep_middleware_gate():
-    from app.restore_lock import restore_gate_exempt
-    assert not restore_gate_exempt('GET','/payroll/items/1/overtime-days')
+    from app.restore_lock import route_declares_exclusive_gate
+    assert not route_declares_exclusive_gate('GET','/payroll/items/1/overtime-days')

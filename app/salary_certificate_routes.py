@@ -19,6 +19,7 @@ from app.print_amounts import fmt_pounds, printed_pounds
 from app.salary_certificate import certificate_basic_ceiling, certificate_source
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          sheets, validate, word_document)
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 # The review page states the difference in the interface language, from the server, before anything is issued
@@ -101,6 +102,7 @@ def certificate_router(templates):
         return response
 
     @router.post('/forms/salary-certificate/issue', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def issue(request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         allowed = set(FIELDS) | {'csrf_token', 'employee_id', 'digest', 'confirmed', 'output'}

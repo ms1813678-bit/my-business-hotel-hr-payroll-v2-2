@@ -25,6 +25,7 @@ from app.leave_carry_allocation_store import review_carry_allocation, record_car
 from app.leave_source_month import completed_december_source
 from app.leave_exact_amount import display_days
 from app.models import AdminAccount, Employee, LeaveType, LeaveOpeningSelection
+from app.restore_lock import takes_exclusive_credential_gate
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ def carry_grant_router(templates):
         except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request: Request, selection_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/carry-grant/{selection_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -134,6 +136,7 @@ def carry_grant_router(templates):
                 SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request: Request, selection_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/carry-grant/{selection_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -170,6 +173,7 @@ def carry_grant_router(templates):
                 SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/reverse', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def reverse(request: Request, selection_id: str, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/carry-grant/{selection_id}/reverse':
             raise HTTPException(400, 'Canonical operation path required.')

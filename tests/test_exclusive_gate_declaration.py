@@ -1,0 +1,190 @@
+"""Pin: a route that takes the exclusive credential/restore gate declares it, and the gate reads the declaration.
+
+The old design kept a hand-written list of exempt paths in restore_lock.py. A new write route had to be remembered in
+that list, and a forgotten one held the middleware's SHARED gate while its own transaction asked for the EXCLUSIVE lock
+on the same key: the request waited on itself and answered a busy error after the three-second lock timeout, on every
+retry (the cash-out cancellation, 10 Dec 2026). The route now says so on itself with takes_exclusive_credential_gate
+and the middleware reads the matched route's flag instead of matching URLs.
+"""
+
+import ast
+import re
+from pathlib import Path
+
+from app.restore_lock import (
+    EXCLUSIVE_GATE_ATTR,
+    reset_request_gate_declaration,
+    restore_gate_exempt,
+    route_takes_exclusive_gate,
+    set_request_gate_declaration,
+    take_exclusive_credential_gate,
+    takes_exclusive_credential_gate,
+)
+
+APP = Path(__file__).resolve().parent.parent / "app"
+ROUTE_METHODS = {"get", "post", "put", "patch", "delete"}
+# A handler that calls one of these in its own body takes the exclusive credential lock inside the request.
+# take_exclusive_credential_gate is the ONE name that takes the exclusive credential/restore gate (Main, 10 Dec 2026:
+# name the acquisition, not the read guard). The role guards reach it through write_guards.credential_write_guard.
+DIRECT_PRIMITIVES = {
+    "take_exclusive_credential_gate",
+    "leave_write_guard",
+    "hr_write_guard",
+    "schedule_write_guard",
+}
+
+
+def _scope(method, path):
+    return {"type": "http", "method": method, "path": path, "headers": [], "query_string": b"",
+            "root_path": "", "scheme": "http", "server": ("testserver", 80)}
+
+
+def _routes():
+    import app.main as main
+
+    def walk(routes, depth=0):
+        for route in routes:
+            original = getattr(route, "original_router", None)
+            if original is not None and depth < 4:
+                yield from walk(getattr(original, "routes", ()) or (), depth + 1)
+            else:
+                yield route
+
+    return list(walk(main.app.router.routes))
+
+
+def _handlers():
+    """(file, name, lineno, marked, called names) for every route handler in app/."""
+    for path in sorted(APP.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            methods = {getattr((d.func if isinstance(d, ast.Call) else d), "attr", None)
+                       for d in node.decorator_list} & ROUTE_METHODS
+            if not methods:
+                continue
+            marked = any(getattr((d.func if isinstance(d, ast.Call) else d), "id", None)
+                         == "takes_exclusive_credential_gate" for d in node.decorator_list)
+            calls = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+            calls |= {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+            yield path.name, node.name, node.lineno, marked, calls
+
+
+def test_every_handler_that_takes_the_credential_lock_directly_declares_it():
+    missing = [f"{f}:{line} {name}" for f, name, line, marked, calls in _handlers()
+               if not marked and calls & DIRECT_PRIMITIVES]
+    assert not missing, "route takes the exclusive credential lock without declaring it: " + ", ".join(missing)
+
+
+def test_a_declaration_is_read_through_an_included_router():
+    """The cash-out routes live in their own module and are included with include_router.
+
+    fastapi wraps such a router in _IncludedRouter, whose matches() drops the child scope. Reading only the top-level
+    routes would leave every module route looking undeclared, so the cancel screen would wait on its own gate again.
+    """
+    import app.main as main
+
+    router = main.app.router
+    assert route_takes_exclusive_gate(router, _scope("POST", "/leave/cash-out/5/confirm"))
+    assert route_takes_exclusive_gate(router, _scope("POST", "/leave/cash-out/5/review"))
+    assert route_takes_exclusive_gate(
+        router, _scope("POST", "/leave/cash-out/5/receipts/" + "a" * 64 + "/cancel"))
+    assert not route_takes_exclusive_gate(router, _scope("GET", "/leave/cash-out/5"))
+
+
+def test_the_cancel_route_declares_the_gate_it_takes():
+    """The cancel route is the one that broke: it takes leave_write_guard through cancel_cash_out."""
+    import app.main as main
+    from app.leave_cash_out_routes import cash_out_router
+
+    routes = [r for r in cash_out_router(main.templates).routes if r.path.endswith("/cancel")]
+    assert len(routes) == 1
+    assert getattr(routes[0].endpoint, EXCLUSIVE_GATE_ATTR) is True
+
+
+def test_no_route_is_exempt_without_declaring_it():
+    """Every route either opens the gate or declares that it takes the exclusive one: nothing in between."""
+    problems = []
+    for route in _routes():
+        path = getattr(route, "path", None)
+        endpoint = getattr(route, "endpoint", None)
+        if not path or endpoint is None:
+            continue
+        if path.startswith(("/static", "/language")) or path == "/health":
+            continue
+        declared = bool(getattr(endpoint, EXCLUSIVE_GATE_ATTR, False))
+        for method in sorted(getattr(route, "methods", ()) or ()):
+            if method in ("HEAD", "OPTIONS"):
+                continue
+            if declared and restore_gate_exempt(method, re.sub(r"\{[^}]+\}", "7", path)):
+                problems.append(f"{method} {path} is declared and also static-exempt")
+            if not declared and restore_gate_exempt(method, re.sub(r"\{[^}]+\}", "7", path)):
+                problems.append(f"{method} {path} is exempt without a declaration")
+    assert not problems, problems
+
+
+def test_static_paths_and_health_stay_exempt():
+    assert restore_gate_exempt("GET", "/health")
+    assert restore_gate_exempt("GET", "/static/app.css")
+    assert restore_gate_exempt("GET", "/language/ar")
+    assert not restore_gate_exempt("GET", "/leave")
+    assert not restore_gate_exempt("POST", "/leave/cash-out/5/confirm")
+    assert not restore_gate_exempt("POST", "/settings/password")
+
+
+def test_the_decorator_marks_the_function_it_is_given():
+    def handler():
+        return None
+
+    assert takes_exclusive_credential_gate(handler) is handler
+    assert getattr(handler, EXCLUSIVE_GATE_ATTR) is True
+
+
+def test_a_route_without_the_mark_is_not_reported_as_declared():
+    import app.main as main
+
+    assert not route_takes_exclusive_gate(main.app.router, _scope("GET", "/does-not-exist"))
+    assert not route_takes_exclusive_gate(main.app.router, _scope("GET", "/leave"))
+
+
+def test_the_gate_refuses_an_undeclared_route_inside_a_request():
+    """The real completeness check: the acquisition knows whether the request declared it.
+
+    A name-based scan can miss a route that reaches the gate through a helper. This cannot: the call happens inside the
+    request, and the middleware published whether the matched route declared the gate. Undeclared means the request
+    would wait on the shared lock it already holds, so it fails here with the reason instead of a busy error later.
+    """
+    import pytest
+
+    token = set_request_gate_declaration(False)
+    try:
+        with pytest.raises(RuntimeError, match="takes_exclusive_credential_gate"):
+            take_exclusive_credential_gate(None)
+    finally:
+        reset_request_gate_declaration(token)
+
+
+def test_the_gate_is_taken_normally_outside_a_request(monkeypatch):
+    """A script or a migration has no route to declare: the gate is taken as before."""
+    import app.restore_lock as lock
+
+    calls = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock",
+                        lambda db, *, expected_epoch=lock._NO_EPOCH_CHECK: calls.append((db, expected_epoch)))
+    lock.take_exclusive_credential_gate("db-sentinel")
+    assert calls == [("db-sentinel", lock._NO_EPOCH_CHECK)]
+
+
+def test_the_gate_is_taken_on_a_declared_route(monkeypatch):
+    import app.restore_lock as lock
+
+    calls = []
+    monkeypatch.setattr(lock, "_acquire_credential_write_lock",
+                        lambda db, *, expected_epoch=lock._NO_EPOCH_CHECK: calls.append(db))
+    token = set_request_gate_declaration(True)
+    try:
+        lock.take_exclusive_credential_gate("db-sentinel")
+    finally:
+        reset_request_gate_declaration(token)
+    assert calls == ["db-sentinel"]

@@ -129,12 +129,12 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     return f'{_ar_construct(n)} {singular}'
 
 
-def currency_words(amount, unit=False):
-    """The amount in words. The sentence around them names the currency, so the default leaves it out.
+def currency_words(amount, unit=True):
+    """The amount in words, naming the currency unless the caller says the sentence around them already does.
 
-    `unit=True` is the exception a caller must ask for by name (Main, 10 Dec 2026). Every printed document printed one
-    style or the other depending on which caller it came through, and a list of files cannot stop a new module from
-    joining the wrong side: the default does.
+    The default is the complete form: a caller that forgets the flag prints a full sentence, never words that leave out
+    «جنيه» on a paper an employee hands to a bank. A document whose own sentence names the currency («جنيه مصري فقط» /
+    «埃及镑» / "Egyptian Pounds") passes `unit=False` by name, with the reason written beside it (Main, 10 Dec 2026).
     """
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
@@ -179,7 +179,7 @@ def _en(n):
             return _en_small(count) + ' ' + name + tail
 
 
-def currency_words_en(amount, unit=False):
+def currency_words_en(amount, unit=True):
     """The amount in English words, for the payslip line 'Only <words>' (source: none - inherited from f852b4d5).
 
     unit=False leaves "Egyptian Pounds" out, for a sentence that already names the currency beside the words.

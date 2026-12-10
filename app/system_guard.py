@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 
 from app.models import SystemPrincipal
-from app.restore_lock import _NO_EPOCH_CHECK, acquire_credential_write_lock
+from app.restore_lock import _NO_EPOCH_CHECK, take_exclusive_credential_gate
 
 SYSTEM_EXPIRY_PRINCIPAL = 'system:expiry'
 SYSTEM_EXPIRY_PURPOSE = 'leave_carry_expiry'
@@ -23,7 +23,7 @@ def system_write_guard(db, *, principal_name, purpose, expected_epoch=_NO_EPOCH_
     There is no fallback: an unknown name, an inactive principal or a different purpose is refused, never
     widened to a human gate and never accepted because the caller is trusted.
     """
-    acquire_credential_write_lock(db, expected_epoch=expected_epoch)
+    take_exclusive_credential_gate(db, expected_epoch=expected_epoch)
     principal = db.scalar(select(SystemPrincipal)
         .where(SystemPrincipal.name == principal_name)
         .execution_options(populate_existing=True))

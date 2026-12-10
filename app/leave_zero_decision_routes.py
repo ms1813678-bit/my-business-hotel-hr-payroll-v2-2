@@ -22,6 +22,7 @@ from app.leave_exact_amount import display_days
 from app.leave_policy_store import policy_read_guard
 from app.leave_zero_decision import review_zero_decision, record_zero_decision
 from app.models import AdminAccount, Employee, LeaveType, LeaveMonthEarning
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def zero_decision_router(templates):
@@ -90,6 +91,7 @@ def zero_decision_router(templates):
             fail(exc)
 
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -113,6 +115,7 @@ def zero_decision_router(templates):
             fail(exc)
 
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -141,6 +144,7 @@ def zero_decision_router(templates):
         except (BadSignature, ArithmeticError, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
     @router.post(root + '/reverse', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def reverse(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope['path'] != f'/leave/zero-decision/{employee_id}/reverse':
             raise HTTPException(400, 'Canonical operation path required.')

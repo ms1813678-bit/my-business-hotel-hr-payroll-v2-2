@@ -15,6 +15,7 @@ from app.dependencies import require_staff_write
 from app.models import (AdminAccount,Employee,LeaveBalanceTransaction)
 from app.leave_source_reconciliation import reconcile_selected_opening
 from app.leave_transition_draft import draft_transition,LedgerDecision,OpeningReleaseDecision
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def approval_rounded_days(value):
@@ -66,6 +67,7 @@ def reconciliation_editor_router(templates):
                 return render(request,admin,comparison_id,employee_id,selection,employee)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:fail(exc)
     @router.post('/leave/month-review/reconciliation-snapshot',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def snapshot(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!='/leave/month-review/reconciliation-snapshot':raise HTTPException(400,'Canonical path required.')
         try:
@@ -85,6 +87,7 @@ def reconciliation_editor_router(templates):
             return await run_in_threadpool(transaction)
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:fail(exc)
     @router.post('/leave/month-review/reconciliation-draft',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def draft(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!='/leave/month-review/reconciliation-draft':raise HTTPException(400,'Canonical path required.')
         try:
@@ -117,6 +120,7 @@ def reconciliation_editor_router(templates):
             return await run_in_threadpool(transaction)
         except (BadSignature,ValueError,TypeError,KeyError,SQLAlchemyError) as exc:fail(exc)
     @router.post('/leave/month-review/reconciliation-record',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def record(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope.get('path')!='/leave/month-review/reconciliation-record':raise HTTPException(400,'Canonical path required.')
         try:
@@ -168,6 +172,7 @@ def reconciliation_editor_router(templates):
         response.headers['Cache-Control']='no-store'
         return response
     @router.get('/leave/month-review/reconciliation-approval/{receipt_id}')
+    @takes_exclusive_credential_gate
     def approval_page(request:Request,receipt_id:str,admin:AdminAccount=Depends(require_staff_write)):
         from app.models import LeaveReconciliationReviewReceipt,LeaveReconciliationApproval
         from app.leave_reconciliation_receipt import receipt_hash
@@ -203,6 +208,7 @@ def reconciliation_editor_router(templates):
                     approval=old,predecessor=predecessor,stale=bool(old and existing is None))
         except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:fail(exc)
     @router.post('/leave/month-review/reconciliation-approve',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def approve(request:Request,admin:AdminAccount=Depends(require_staff_write)):
         from app.models import LeaveReconciliationReviewReceipt
         from app.leave_reconciliation_approval import approve_reconciliation

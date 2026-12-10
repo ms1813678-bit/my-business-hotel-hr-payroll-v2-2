@@ -10,6 +10,7 @@ from app.db import SessionLocal
 from app.dependencies import require_staff_write
 from app.models import AdminAccount, PayrollItem, PayrollRun
 from app.payroll_allowances import save_allowances
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def allowance_router(templates):
@@ -36,6 +37,7 @@ def allowance_router(templates):
             return response
 
     @router.post('/payroll/items/{item_id}/allowances', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def save(item_id: int, request: Request, admin: AdminAccount = Depends(require_staff_write)):
         form = await request.form()
         allowed = {'csrf_token', 'other_note'} | set(KINDS)

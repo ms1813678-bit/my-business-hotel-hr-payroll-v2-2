@@ -18,8 +18,8 @@ from app.models import (AuditLog,Employee,LeaveType,LeaveMonthEarning,LeaveRegis
 
 def consumption_guard(db, *, actor_id,session_id,session_version,expected_epoch,writing=True):
     from app.models import AdminAccount,AdminSession
-    from app.restore_lock import acquire_credential_write_lock,acquire_authenticated_read_lock,read_restore_epoch
-    if writing:acquire_credential_write_lock(db,expected_epoch=expected_epoch)
+    from app.restore_lock import take_exclusive_credential_gate,acquire_authenticated_read_lock,read_restore_epoch
+    if writing:take_exclusive_credential_gate(db,expected_epoch=expected_epoch)
     else:acquire_authenticated_read_lock(db)
     if read_restore_epoch(db)!=expected_epoch:raise ValueError('Restore epoch changed.')
     actor=db.get(AdminAccount,actor_id,populate_existing=True)
@@ -248,7 +248,10 @@ def _refuse_unallocated_later_cash(db, *, grant_kind,grant_id,employee_id,leave_
         source=recorded_source['source']
     source_ids={entry[0] for entry in source['rows']}
     from app.leave_cash_out import _verify_cash_receipt
-    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,LeaveCashOut.leave_type_id==leave_type_id)).all():
+    # A reversed receipt no longer consumes this grant: its days came back through the counter credit, so leaving it in
+    # this check kept phantom consumption against the grant (Main, 10 Dec 2026).
+    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,LeaveCashOut.leave_type_id==leave_type_id,
+            LeaveCashOut.cancelled_at.is_(None))).all():
         _verify_cash_receipt(db,cash)
         if cash.ledger_id in source_ids or (grant_kind=='annual' and cash.id==row.cash_out_id):continue
         raise ValueError('Later cash-out lacks grant allocation; carry usage attribution requires reviewed reconciliation.')

@@ -479,6 +479,15 @@ ACTION_LABELS.update({
     'edit_on_deleted': 'تعديل على سجل محذوف',
     'create_on_deleted': 'إنشاء سجل يحمل مفتاح سجل محذوف',
     'unique_collision': 'قيمتان مختلفتان تحملان المعرّف الفريد نفسه',
+    # Written by the cancellation work (10 Dec 2026): a reversal, a release and a cancelled run are now audit rows, and
+    # an unlabelled code reaches /settings/audit as the code itself in all three languages (backend gate).
+    'advance_payment_reversed': 'عكس سداد سلفة',
+    'employee_debt_payment_reversed': 'عكس سداد مديونية موظف',
+    'leave_cash_out_cancelled': 'إلغاء صرف رصيد إجازات نقداً',
+    'leave_cash_out_reversal_needs_review': 'عكس صرف نقدي يحتاج مراجعة',
+    'payroll_carry_in_released': 'إفراج عن خصم مرحّل',
+    'payroll_carry_in_released_after_approval': 'إفراج عن خصم مرحّل بعد الاعتماد',
+    'payroll_run_cancelled': 'إلغاء مسير رواتب',
 })
 
 

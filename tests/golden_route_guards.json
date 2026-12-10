@@ -210,6 +210,9 @@
   "GET /payroll/items/{item_id}/basis-preview": [
     "require_staff_write"
   ],
+  "GET /payroll/items/{item_id}/deduction-detail": [
+    "require_staff_write"
+  ],
   "GET /payroll/items/{item_id}/overtime-day-preview": [
     "require_staff_write"
   ],
@@ -331,6 +334,10 @@
     "require_payroll_access"
   ],
   "POST /advances/{request_id}/reject": [
+    "csrf_protect",
+    "require_payroll_access"
+  ],
+  "POST /advances/{request_id}/reverse-payment": [
     "csrf_protect",
     "require_payroll_access"
   ],
@@ -458,6 +465,10 @@
     "csrf_protect",
     "require_payroll_access"
   ],
+  "POST /employee-debts/payments/{payment_id}/reverse": [
+    "csrf_protect",
+    "require_payroll_access"
+  ],
   "POST /employees": [
     "csrf_protect",
     "require_staff_write"
@@ -559,6 +570,10 @@
     "require_staff_write"
   ],
   "POST /leave/cash-out/{employee_id}/confirm": [
+    "csrf_protect",
+    "require_staff_write"
+  ],
+  "POST /leave/cash-out/{employee_id}/receipts/{receipt_id}/cancel": [
     "csrf_protect",
     "require_staff_write"
   ],
@@ -731,6 +746,10 @@
     "csrf_protect",
     "require_staff_write"
   ],
+  "POST /payroll/items/{item_id}/carry-in/release": [
+    "csrf_protect",
+    "require_payroll_access"
+  ],
   "POST /payroll/items/{item_id}/deductions/{kind}/approve": [
     "csrf_protect",
     "require_payroll_access"
@@ -772,6 +791,10 @@
     "require_payroll_access"
   ],
   "POST /payroll/runs/{run_id}/approve": [
+    "csrf_protect",
+    "require_payroll_access"
+  ],
+  "POST /payroll/runs/{run_id}/cancel": [
     "csrf_protect",
     "require_payroll_access"
   ],

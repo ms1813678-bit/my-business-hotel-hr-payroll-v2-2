@@ -26,6 +26,7 @@ from app.leave_exact_amount import display_days
 from app.leave_carry_expiry import review_carry_expiry, apply_carry_expiry
 from app.models import (CAIRO_TZ, AdminAccount, Employee, LeaveType, LeaveCarryAllocation,
     LeaveAnnualSettlement, LeaveCarryExpiryDue)
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def carry_expiry_router(templates):
@@ -96,6 +97,7 @@ def carry_expiry_router(templates):
                 return render(request,admin.username,employee,grants)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/review',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-expiry/{employee_id}/review':raise HTTPException(400,'Canonical operation path required.')
         try:
@@ -115,6 +117,7 @@ def carry_expiry_router(templates):
             return await run_in_threadpool(transaction)
         except (ArithmeticError,ValueError,TypeError,KeyError,AttributeError,SQLAlchemyError) as exc:fail(exc)
     @router.post(root+'/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):
         if request.scope['path']!=f'/leave/carry-expiry/{employee_id}/confirm':raise HTTPException(400,'Canonical operation path required.')
         try:

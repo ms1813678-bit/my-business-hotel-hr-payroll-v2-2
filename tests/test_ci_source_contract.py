@@ -766,3 +766,16 @@ def test_linux_plan_refuses_a_tracked_file_with_no_measured_weight(monkeypatch, 
     monkeypatch.setattr(runner,'LINUX_TIMING_FILE',thin)
     with pytest.raises(RuntimeError,match='no measured weight for 1 tracked test file'):
         runner.linux_chunks(files)
+
+
+def test_both_jobs_run_both_i18n_gates():
+    """A gate that exists and never runs is not a gate: `scripts/i18n_backend_audit.py` was written, was green by eye,
+    and was not in the workflow at all, so five audit action codes with no label would have reached the hotel machine's
+    audit screen as the bare code (found 10 Dec 2026)."""
+    source = WORKFLOW.read_text(encoding="utf-8")
+    linux = source.split('  test:', 1)[1].split('  windows:', 1)[0]
+    windows = source.split('  windows:', 1)[1]
+    for job in (linux, windows):
+        assert 'python scripts/i18n_audit.py --check' in job
+        assert 'python scripts/i18n_backend_audit.py --check' in job
+        assert 'python scripts/i18n_runtime_gate.py --check' in job

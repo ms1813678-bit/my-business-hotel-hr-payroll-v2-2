@@ -78,7 +78,7 @@ from app.login_security import (
     record_failed_attempt,
     send_login_alert_async as send_login_alert,
 )
-from app.restore_lock import acquire_credential_write_lock
+from app.restore_lock import take_exclusive_credential_gate, takes_exclusive_credential_gate
 from app.telegram_alerts import (
     bind_chat_from_nonce as bind_telegram_chat_from_nonce,
     bind_deep_link as telegram_bind_deep_link,
@@ -442,7 +442,7 @@ app.add_middleware(
 # (exempt: the restore route, credential-write routes, static/language paths).
 from app.restore_lock import RestoreReadGateMiddleware
 
-app.add_middleware(RestoreReadGateMiddleware)
+app.add_middleware(RestoreReadGateMiddleware, router=app.router)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
@@ -1212,12 +1212,13 @@ def _post_restore_passphrase_armed(db) -> bool:
 
 
 @app.post("/login", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def login(request: Request, username: str = Form(...), password: str = Form(...),
           backup_passphrase: str = Form("")):
     with SessionLocal() as db:
         # Exclude restores: credentials are verified and sessions written only
         # before a restore snapshot or after its finalization, never mid-swap.
-        acquire_credential_write_lock(db)
+        take_exclusive_credential_gate(db)
         # A reserved system account can never sign in. Refused here, before any password comparison and
         # before the lockout counters, with the same answer a wrong password gets.
         from app.system_account import is_system_account_name
@@ -3909,9 +3910,9 @@ def payroll_run_page(
                 + Decimal(item.overtime_amount)
                 + Decimal(item.other_bonus)
                 + Decimal(item.staff_reward_amount)
-                # Leave cash is not salary: it prints on its own line and is in neither the earnings nor the net
-                # (Mo, 8 Dec 2026, through Main). Added to the earnings, the card read earnings minus deductions above
-                # the net with no line to explain the gap (reviewer 3, 8 Dec 2026).
+                # It prints on its own line and it is inside the earnings and the net (rules item 1, Mo's explicit
+                # approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA), so this card reads earnings minus deductions
+                # equals the net it shows.
             )
             from app.payroll_workflow import deduction_line_amounts
             # Cancelled lines read zero here, as they do on the payslip and in the net.
@@ -5489,16 +5490,17 @@ def _sensitive_reauth(admin: AdminAccount, current_password: str) -> str:
             return "locked"
     if current_password and verify_password(current_password, admin.password_hash):
         with SessionLocal() as db:
-            acquire_credential_write_lock(db)
+            take_exclusive_credential_gate(db)
             clear_reauth_attempts(db, actor=admin.username)
         return "ok"
     with SessionLocal() as db:
-        acquire_credential_write_lock(db)
+        take_exclusive_credential_gate(db)
         record_failed_reauth(db, actor=admin.username)
     return "failed"
 
 
 @app.post("/settings/telegram", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def telegram_settings_save(
     request: Request,
     bot_token: str = Form(""),
@@ -5515,7 +5517,7 @@ def telegram_settings_save(
         # The mutation itself must hold the credential write lock (reauth's
         # lock ends with its own transaction) — otherwise a mid-restore
         # telegram config write can land in the half-restored window.
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         current = telegram_get_config(db)
         token = bot_token.strip() or current["bot_token"]
         token_changed = bool(bot_token.strip()) and token != current["bot_token"]
@@ -5547,12 +5549,13 @@ def telegram_settings_save(
 
 
 @app.post("/settings/telegram/bind-link", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def telegram_bind_link(request: Request, current_password: str = Form(""), admin: AdminAccount = Depends(require_system_admin)):
     reauth = _sensitive_reauth(admin, current_password)
     if reauth != "ok":
         return RedirectResponse(f"/settings/password?tg={'auth_locked' if reauth == 'locked' else 'auth'}", status_code=303)
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         nonce = generate_telegram_bind_nonce(db, actor=admin.username)
         if nonce is None:
             return RedirectResponse("/settings/password?tg=need_token", status_code=303)
@@ -5569,12 +5572,13 @@ def telegram_bind_link(request: Request, current_password: str = Form(""), admin
 
 
 @app.post("/settings/telegram/bind-confirm", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def telegram_bind_confirm(request: Request, current_password: str = Form(""), admin: AdminAccount = Depends(require_system_admin)):
     reauth = _sensitive_reauth(admin, current_password)
     if reauth != "ok":
         return RedirectResponse(f"/settings/password?tg={'auth_locked' if reauth == 'locked' else 'auth'}", status_code=303)
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         status = bind_telegram_chat_from_nonce(db, actor=admin.username)
         if status == "bound":
             db.add(AuditLog(
@@ -5594,6 +5598,7 @@ def telegram_bind_confirm(request: Request, current_password: str = Form(""), ad
 
 
 @app.post("/settings/telegram/test", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def telegram_test_message(request: Request, current_password: str = Form(""), admin: AdminAccount = Depends(require_system_admin)):
     reauth = _sensitive_reauth(admin, current_password)
     if reauth != "ok":
@@ -5604,6 +5609,7 @@ def telegram_test_message(request: Request, current_password: str = Form(""), ad
 
 
 @app.post("/settings/password", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def change_password_route(
     request: Request,
     current_password: str = Form(...),
@@ -5628,7 +5634,7 @@ def change_password_route(
     if new_password != confirm_password:
         return render("mismatch", status_code=400)
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         db_admin = db.get(AdminAccount, admin.id)
         if db_admin is None or not verify_password(current_password, db_admin.password_hash):
             return render("wrong_current", status_code=400)
@@ -5649,7 +5655,7 @@ def change_password_route(
     # The rotation invalidates every other session; keep this one signed in.
     request.session["admin_session_version"] = new_session_version
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         db.execute(
             delete(AdminSession).where(
                 AdminSession.admin_account_id == admin.id,
@@ -5665,6 +5671,7 @@ def accounts_page(request: Request, admin: AdminAccount = Depends(require_system
 
 
 @app.post("/settings/accounts", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def create_account(
     request: Request,
     display_name: str = Form(...),
@@ -5688,7 +5695,7 @@ def create_account(
         return RedirectResponse("/settings/accounts?error=mismatch", status_code=303)
     try:
         with SessionLocal.begin() as db:
-            acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+            take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
             existing = db.scalar(select(AdminAccount).where(AdminAccount.username == username))
             if existing is not None:
                 return RedirectResponse("/settings/accounts?error=exists", status_code=303)
@@ -5716,6 +5723,7 @@ def create_account(
 
 
 @app.post("/settings/accounts/{account_id}/deactivate", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def deactivate_account(
     request: Request,
     account_id: int,
@@ -5727,7 +5735,7 @@ def deactivate_account(
     if not reason:
         return RedirectResponse("/settings/accounts?error=missing", status_code=303)
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         actor = _revalidate_actor(db, admin)
         if actor is None:
             return RedirectResponse("/settings/accounts?error=actor", status_code=303)
@@ -5766,6 +5774,7 @@ def deactivate_account(
 
 
 @app.post("/settings/accounts/{account_id}/activate", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def activate_account(
     request: Request,
     account_id: int,
@@ -5777,7 +5786,7 @@ def activate_account(
     if not reason:
         return RedirectResponse("/settings/accounts?error=missing", status_code=303)
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         actor = _revalidate_actor(db, admin)
         if actor is None:
             return RedirectResponse("/settings/accounts?error=actor", status_code=303)
@@ -5920,10 +5929,11 @@ def _accounts_page_response(request: Request, reset_reveal: dict | None = None):
 
 
 @app.post("/settings/accounts/sessions/{session_id}/end", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def end_admin_session(request: Request, session_id: str, admin: AdminAccount = Depends(require_system_admin)):
     """Terminate one open session; its cookie dies even if still validly signed."""
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         row = db.get(AdminSession, session_id)
         if row is not None:
             owner = db.get(AdminAccount, row.admin_account_id)
@@ -5941,6 +5951,7 @@ def end_admin_session(request: Request, session_id: str, admin: AdminAccount = D
 
 
 @app.post("/settings/accounts/{account_id}/reset-password", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def reset_account_password(
     request: Request,
     account_id: int,
@@ -5962,7 +5973,7 @@ def reset_account_password(
         return RedirectResponse(f"/settings/accounts?error={'auth_locked' if reauth == 'locked' else 'auth'}", status_code=303)
     temporary_password = _generate_temporary_password()
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         actor = _revalidate_actor(db, admin)
         if actor is None:
             return RedirectResponse("/settings/accounts?error=actor", status_code=303)
@@ -6063,6 +6074,7 @@ def _generate_recovery_codes() -> list[str]:
 
 
 @app.post("/settings/accounts/recovery-codes", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def generate_recovery_codes(
     request: Request,
     current_password: str = Form(...),
@@ -6075,7 +6087,7 @@ def generate_recovery_codes(
         return RedirectResponse(f"/settings/accounts?error={'auth_locked' if reauth == 'locked' else 'auth'}", status_code=303)
     codes = _generate_recovery_codes()
     with SessionLocal.begin() as db:
-        acquire_credential_write_lock(db, expected_epoch=getattr(request.state, "restore_epoch", None))
+        take_exclusive_credential_gate(db, expected_epoch=getattr(request.state, "restore_epoch", None))
         db.query(RecoveryCode).filter(
             RecoveryCode.admin_account_id == admin.id
         ).delete(synchronize_session=False)
@@ -6137,6 +6149,7 @@ def recover_page(request: Request):
 
 
 @app.post("/login/recover", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def recover_account(
     request: Request,
     username: str = Form(...),
@@ -6159,7 +6172,7 @@ def recover_account(
     with SessionLocal() as db:
         # Whole verify+reset runs under the write lock: a recovery code can
         # never be consumed against half-restored credential state.
-        acquire_credential_write_lock(db)
+        take_exclusive_credential_gate(db)
         passphrase_armed = _post_restore_passphrase_armed(db)
         if passphrase_armed:
             # Guesses share the sensitive-action throttle, as on the login gate.
@@ -6513,6 +6526,7 @@ def restore_preview_page(
 
 
 @app.post("/settings/backup/restore", dependencies=[Depends(csrf_protect)])
+@takes_exclusive_credential_gate
 def restore_backup_route(
     backup_id: int = Form(...),
     lost_acknowledged: str = Form(""),

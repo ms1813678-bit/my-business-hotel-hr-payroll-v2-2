@@ -24,14 +24,15 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
 from app.department_workbook_guard import bounded_workbook_operation
+from app.restore_lock import takes_exclusive_credential_gate
 from app.write_guards import leave_write_guard
 from app.dependencies import require_staff_write
 from app.audit_display import STATUS_LABELS_AR
 from app.i18n import translate_text
 from app.article_125 import audit, cash_out_year, drawn_year, warning_for
-from app.leave_cash_out import apply_cash_out, parse_cash_days, review_cash_out
+from app.leave_cash_out import apply_cash_out, cancel_cash_out, parse_cash_days, review_cash_out
 from app.leave_exact_amount import canonical_amount
-from app.models import AdminAccount, Employee, LeaveType, PayrollItem, PayrollRun
+from app.models import AdminAccount, Employee, LeaveCashOut, LeaveType, PayrollItem, PayrollRun
 from app.open_month import today_cairo
 
 
@@ -53,7 +54,8 @@ def cash_out_router(templates):
         context = {'admin': actor, 'csrf_token': get_csrf_token(request),
                    'review': None, 'proof': None, 'saved': None, 'reason': '',
                    'evaluated_on': '', 'days': '', 'leave_types': [], 'payroll_items': [],
-                   'selected_type': None, 'selected_item': None, 'article': None}
+                   'selected_type': None, 'selected_item': None, 'article': None,
+                   'receipts': [], 'cancelled': None}
         context.update(values)
         language = getattr(request.state, 'language', 'ar')
         # A whole option text is one translation node, so the run status is localized here.
@@ -65,7 +67,8 @@ def cash_out_router(templates):
     def fail(exc):
         code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
         raise HTTPException(status_code=503 if code == '55P03' else 400,
-            detail='تعذرت مراجعة صرف الإجازة. راجع المصدر والرصيد والجلسة.',
+            detail=('حد تاني بيعمل شغل على صرف إجازات الموظف ده دلوقتي. جرّب تاني بعد لحظة.' if code == '55P03'
+                    else 'تعذرت مراجعة صرف الإجازة. راجع المصدر والرصيد والجلسة.'),
             headers={'Cache-Control': 'no-store', **({'Retry-After': '3'} if code == '55P03' else {})}) from exc
 
     def choices(db, employee_id):
@@ -79,6 +82,11 @@ def cash_out_router(templates):
             PayrollItem.employee_id == employee_id).order_by(PayrollRun.period_start.desc())).all()
         return employee, types, items
 
+    def recorded(db, employee_id):
+        """Every receipt this employee holds, cancelled ones included: the screen has to show what happened to them."""
+        return db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id)
+                          .order_by(LeaveCashOut.id.desc())).all()
+
     root = '/leave/cash-out/{employee_id}'
 
     @router.get(root)
@@ -87,12 +95,13 @@ def cash_out_router(templates):
             with SessionLocal() as db:
                 employee, types, items = choices(db, employee_id)
                 return render(request, admin.username, employee=employee,
-                              leave_types=types, payroll_items=items,
+                              leave_types=types, payroll_items=items, receipts=recorded(db, employee_id),
                               article=warning_for(db, employee_id, drawn_year(today_cairo()), on=today_cairo()))
         except (ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
 
     @router.post(root + '/review', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def review(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/cash-out/{employee_id}/review':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -135,6 +144,7 @@ def cash_out_router(templates):
             fail(exc)
 
     @router.post(root + '/confirm', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request: Request, employee_id: int, admin: AdminAccount = Depends(require_staff_write)):
         if request.scope.get('path') != f'/leave/cash-out/{employee_id}/confirm':
             raise HTTPException(400, 'Canonical operation path required.')
@@ -177,6 +187,42 @@ def cash_out_router(templates):
                     return response
             return await run_in_threadpool(transaction)
         except (BadSignature, ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
+            fail(exc)
+
+    @router.post(root + '/receipts/{receipt_id}/cancel', dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
+    async def cancel(request: Request, employee_id: int, receipt_id: str,
+                     admin: AdminAccount = Depends(require_staff_write)):
+        """Reverse a recorded cash-out: the days come back through a counter credit, the receipt is never deleted.
+
+        The receipt stays, its debit stays, and the reversal is a written record. Without this door the only way back
+        from a receipt entered by mistake was the database (Main, 10 Dec 2026).
+        """
+        if request.scope.get('path') != f'/leave/cash-out/{employee_id}/receipts/{receipt_id}/cancel':
+            raise HTTPException(400, 'Canonical operation path required.')
+        try:
+            form = await request.form()
+            # The reason is checked here as well as in the service: the page has to answer a blank box with a message
+            # the clerk can act on, not with a busy answer from the write gate.
+            if set(form) != {'csrf_token', 'reason'} or any(len(form.getlist(k)) != 1 for k in form) \
+                    or not str(form['reason']).strip() or len(str(form['reason'])) > 1000:
+                raise ValueError('Explicit written reason required.')
+            auth = identity(request, admin)
+
+            def transaction():
+                with SessionLocal() as db:
+                    bounded_workbook_operation(leave_write_guard)(db, **auth)
+                    row = db.get(LeaveCashOut, receipt_id, populate_existing=True)
+                    if row is None or row.employee_id != employee_id:
+                        raise ValueError('Cash-out receipt not found for this employee.')
+                    result = cancel_cash_out(db, operation_id=receipt_id, reason=str(form['reason']), **auth)
+                    employee, types, items = choices(db, employee_id)
+                    response = render(request, admin.username, employee=employee, leave_types=types,
+                                      payroll_items=items, receipts=recorded(db, employee_id), cancelled=result)
+                    db.commit()
+                    return response
+            return await run_in_threadpool(transaction)
+        except (ValueError, TypeError, KeyError, AttributeError, SQLAlchemyError) as exc:
             fail(exc)
 
     return router

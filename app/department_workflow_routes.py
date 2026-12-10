@@ -21,6 +21,7 @@ from app.department_contract import export_confirmed_department, review_confirme
 from app.department_workbook_tiers import UnresolvedTierEvidence
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection, DepartmentWorkbookPreparation, DepartmentWorkbookExport, DepartmentFingerprintPreparation
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,7 @@ def department_workflow_router(templates):
             balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else ''))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def export(request: Request,admin: AdminAccount=Depends(require_system_admin)):
         from app.department_workbook_projection import UnknownEmployedDay
         from app.leave_manual_opening import ServicePeriodMissing
@@ -249,6 +251,7 @@ def department_workflow_router(templates):
                 +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
 
     @router.post('/leave/departments/return',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def returned(request: Request,export_id: str=Form(...),workbook: UploadFile=File(...),
                        admin: AdminAccount=Depends(require_system_admin)):
         try:
@@ -265,6 +268,7 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?error=return',status_code=303)
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def compare(request: Request,export_id: str=Form(...),department_workbook: UploadFile=File(...),
                       fingerprint_workbook: UploadFile=File(...),admin: AdminAccount=Depends(require_system_admin)):
         try:

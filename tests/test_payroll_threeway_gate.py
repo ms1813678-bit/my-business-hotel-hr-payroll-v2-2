@@ -17,7 +17,8 @@ from sqlalchemy.pool import StaticPool
 
 from app import payroll_workflow
 from app.db import Base
-from app.models import AttendanceImportBatch, AttendanceMonth, AuditLog, PayrollRun
+from app.models import (AttendanceImportBatch, AttendanceMonth, AuditLog, Department, Employee,
+                         EmployeeServicePeriod, PayrollRun)
 
 PERIOD_START = date(2026, 10, 1)
 PERIOD_END = date(2026, 10, 31)
@@ -32,7 +33,22 @@ def db(monkeypatch):
         yield session
 
 
+def _in_service_employee(db):
+    """A payroll run needs someone to pay. The empty-run trap refuses a month with no employee in service, and that
+    refusal is the point of the guard: the test supplies the staff instead of the guard being loosened (Main, 10 Dec
+    2026)."""
+    department = Department(name="Reception", active=True)
+    db.add(department); db.flush()
+    employee = Employee(code="E1", full_name="Synthetic Employee", department_id=department.id, position="p",
+                        hire_date=date(2025, 1, 1), status="active", basic_salary=3000, daily_hours=8)
+    db.add(employee); db.flush()
+    db.add(EmployeeServicePeriod(employee_id=employee.id, start_date=date(2025, 1, 1), end_date=None))
+    db.flush()
+    return employee
+
+
 def _approved_month(db, *, fingerprint_batch=True):
+    _in_service_employee(db)
     batch_id = None
     if fingerprint_batch:
         batch = AttendanceImportBatch(source_type="fingerprint", period_start=PERIOD_START, period_end=PERIOD_END,

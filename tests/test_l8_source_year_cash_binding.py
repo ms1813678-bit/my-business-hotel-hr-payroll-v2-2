@@ -151,3 +151,34 @@ def test_a_manual_cash_out_is_not_refused_by_an_unresolved_expired_carry_window(
     """Mo 4 Dec 2026 20:52 (through Main): allowed at any time. The old refusal is gone, not merely bypassed."""
     source = (pathlib.Path(__file__).resolve().parents[1] / 'app' / 'leave_cash_out.py').read_text(encoding='utf-8')
     assert 'refuse_unresolved_expired_carry_cash' not in source
+
+
+@pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 0}], indirect=True)
+def test_a_cancelled_annual_cash_out_nets_into_its_own_allocation_and_the_year_split_succeeds(prior_year):
+    """Reviewer on 4c2caace, 10 Dec 2026: a real 2025 close, then cancel_cash_out, wrote a `leave_cashout_reversal:`
+    credit tagged 2025. review_carry_source(2025) accepted it, but split_allocations refused the whole year with
+    "Unknown selected row kind refuses the year split". The credit belongs to the cash allocation it returns, so it
+    must net against it and the split must succeed."""
+    from app.leave_cash_out import cancel_cash_out
+    from app.leave_year2_recorded_source_v2 import split_allocations
+    db, employee, kinds, item, auth = settle(prior_year)
+    receipt = db.scalars(select(LeaveCashOut)).all()
+    assert len(receipt) == 1
+    before = carry(db, employee, kinds, auth)
+    before_rows = {r[0]: r for r in before['source']['rows']}
+    assert any((before_rows[i][3] or '').startswith('leave_cashout:') for i in before['source']['selected_ids'])
+    cancel_cash_out(db, operation_id=receipt[0].id, reason='Synthetic reversal', **auth)
+    db.expire_all()
+    after = carry(db, employee, kinds, auth)
+    rows = {r[0]: r for r in after['source']['rows']}
+    reversal = [i for i in after['source']['selected_ids'] if (rows[i][3] or '').startswith('leave_cashout_reversal:')]
+    assert len(reversal) == 1                      # the reversal really is in this year's selected source
+    own = {'source': after['source']}              # the exact shape build_year2_recorded_source_v2 hands to the split
+    pre, allocations = split_allocations(own)      # was: ValueError('Unknown selected row kind refuses the year split.')
+    assert [a['kind'] for a in allocations].count('cash') == 1
+    assert [a['kind'] for a in allocations].count('cash_reversal') == 1
+    cash = next(Fraction(a['amount']) for a in allocations if a['kind'] == 'cash')
+    back = next(Fraction(a['amount']) for a in allocations if a['kind'] == 'cash_reversal')
+    assert cash + back == 0                        # the reversal returns exactly the days the close took, once
+    assert sum((Fraction(a['amount']) for a in allocations), Fraction()) == 0
+    assert Fraction(pre['source']['amount']) == Fraction(after['amount']) == 15   # the year is whole again, once

@@ -89,6 +89,7 @@ def audit(templates_dir=None):
     latin_only = {}
     jinja_merged = {}
     arabic_in_script = {}
+    placeholder = {"en": {}, "zh": {}}
     for tpl in sorted(templates_dir.glob("*.html")):
         source = tpl.read_text(encoding="utf-8")
         for body in SCRIPT_BODY.finditer(source):
@@ -137,6 +138,11 @@ def audit(templates_dir=None):
                         covered = AR.search(_translate_value(core.replace("…", "123"), language)) is None
                     if not covered:
                         missing.setdefault(core, set()).add(tpl.name)
+                    elif AR.search(table[core]) if core in table else False:
+                        # A key is not a translation: payroll_run.html's six carry-in sentences had a ZH entry that was
+                        # the Arabic text copied over, so the gate said "every screen sentence has an entry" while a
+                        # Chinese user read Arabic (review, 10 Dec 2026). The value has to be in the language it claims.
+                        placeholder.setdefault(language, {}).setdefault(core, set()).add(tpl.name)
             elif lat and not has_jinja:
                 latin_only.setdefault(core, set()).add(tpl.name)
             elif cjk and not has_jinja:
@@ -152,7 +158,8 @@ def audit(templates_dir=None):
             print(f"- {text!r}  [{where}]")
 
     return dict(missing_en=missing_en, missing_zh=missing_zh, bilingual=bilingual,
-                jinja_merged=jinja_merged, latin_only=latin_only, arabic_in_script=arabic_in_script)
+                jinja_merged=jinja_merged, latin_only=latin_only, arabic_in_script=arabic_in_script,
+                placeholder_en=placeholder["en"], placeholder_zh=placeholder["zh"])
 
 
 def report(result):
@@ -170,6 +177,8 @@ def report(result):
     dump("ARABIC MERGED WITH JINJA (won't exact-match)", result["jinja_merged"])
     dump("LATIN/CJK-ONLY STRINGS (rendered as-is in AR UI)", result["latin_only"])
     dump("ARABIC INSIDE <script> (never translated, never seen by the text-node pass)", result["arabic_in_script"])
+    dump("CATALOG VALUE STILL ARABIC (the entry exists, the translation does not)", result["placeholder_zh"])
+    dump("ENGLISH VALUE STILL ARABIC", result["placeholder_en"])
 
 
 def check(result):
@@ -185,6 +194,9 @@ def check(result):
         problems.append((text, sorted(files), "zh"))
     for text, files in sorted(result["arabic_in_script"].items()):
         problems.append((text, sorted(files), "script"))
+    for language in ("en", "zh"):
+        for text, files in sorted(result.get(f"placeholder_{language}", {}).items()):
+            problems.append((text, sorted(files), f"{language}-still-arabic"))
     return problems
 
 

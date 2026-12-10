@@ -16,6 +16,7 @@ from app.leave_policy_store import policy_read_guard
 from app.leave_policy_impact import preview_earned_policy_impact
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount,Department,Employee,LeaveOpeningSelection
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def policy_impact_router(templates):
@@ -82,6 +83,7 @@ def policy_impact_router(templates):
                 return render(request,admin,db,draft_id,parse_department(department_id) if department_id else None,month)
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض المعاينة. راجع مرجع المسودة والقسم والشهر وصلاحية الجلسة. قد تتجاوز المصادر حد المعاينة المحلية.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/leave/policies/impact',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()

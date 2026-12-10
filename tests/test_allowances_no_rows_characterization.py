@@ -67,12 +67,13 @@ def independent_expected(run, item):
     month_days = (date(run.period_start.year, run.period_start.month + 1, 1) - run.period_start).days
     absence = cents(item.salary_basis * item.absence_days / D(month_days))
     gross = sum((getattr(item, k) for k in ('base_salary', 'attendance_bonus', 'performance_bonus',
-                'occupancy_bonus', 'other_bonus', 'staff_reward_amount')), D(0)) + overtime
+                'occupancy_bonus', 'other_bonus', 'staff_reward_amount')), D(0)) + overtime + item.leave_cash_amount
     deductions = absence + sum((getattr(item, k) for k in ('lateness_deduction', 'insurance_share',
                 'taxes', 'other_deductions', 'advance_deduction', 'staff_sanction_amount',
                 'carried_in_deduction')), D(0))
     net = cents(gross - deductions)
-    # The stored net is a whole pound and the leave cash is its own line outside it (Mo, 8 Dec 2026, through Main).
+    # The stored net is a whole pound and it carries the leave cash, which keeps its own line inside the total
+    # (rules item 1, Mo's explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA).
     return overtime, absence, printed_pounds(max(net, D('0.00'))), max(-net, D('0.00')), gross
 
 
@@ -94,9 +95,9 @@ def capture(case):
     return result
 
 
-# Leave cash is not salary (Mo, 8 Dec 2026, through Main): it is its own printed line and not part of the earnings.
+# The leave cash keeps its own printed line and it is part of the earnings total (rules item 1, 28 Nov 2026).
 EARNING_LINES = ('base_salary', 'attendance_bonus', 'performance_bonus', 'occupancy_bonus', 'other_bonus',
-                 'staff_reward_amount', 'overtime_amount')
+                 'staff_reward_amount', 'overtime_amount', 'leave_cash_amount')
 DEDUCTION_LINES = ('absence_deduction', 'lateness_deduction', 'insurance_share', 'taxes', 'other_deductions',
                    'advance_deduction', 'staff_sanction_amount', 'carried_in_deduction')
 

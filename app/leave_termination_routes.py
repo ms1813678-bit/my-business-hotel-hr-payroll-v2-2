@@ -11,6 +11,7 @@ from app.open_month import today_cairo
 from app.dependencies import require_staff_write
 from app.leave_termination_evidence import read_termination_evidence, service_days_since_hire
 from app.models import AdminAccount, Employee, LeaveMonthEarning, LeaveOpeningSelection
+from app.restore_lock import takes_exclusive_credential_gate
 from decimal import Decimal
 
 
@@ -76,6 +77,7 @@ def termination_router(templates):
 
     root = '/leave/termination-evidence/{selection_id}'
     @router.get(root)
+    @takes_exclusive_credential_gate
     def page(request: Request, selection_id: str, end_work_date: str | None = None,
              admin: AdminAccount = Depends(require_staff_write)):
         try:

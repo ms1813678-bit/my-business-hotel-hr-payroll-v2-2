@@ -1,6 +1,8 @@
-"""2ذ (writer default 2026-11-26, not a specific Mo decision; Mo approved the push at 19:00:57): leave cash-out is its own
-payslip line, outside the net, on the payroll item the verified receipts point to (Mo, 8 Dec 2026, through Main:
-leave money stays outside the salary). Real PG, synthetic, source amounts."""
+"""2ذ: leave cash-out is its own payslip line, inside the net, on the payroll item the verified receipts point to.
+
+It is not salary and it keeps its own line, and it is added to the net in the month it is approved (rules item 1, Mo's
+explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). It used to sit outside the net, which printed a figure under
+the net that payment_totals() then refused to pay (Main, 10 Dec 2026). Real PG, synthetic, source amounts."""
 from datetime import date
 from decimal import Decimal
 import pytest
@@ -14,7 +16,7 @@ from tests.test_leave_month_earning import monthly, post  # noqa: F401
 from tests.test_leave_cash_out import auth_of, cash, payroll
 
 
-def test_cash_is_its_own_line_outside_the_net_once_and_only_on_its_own_item(monthly):
+def test_cash_is_its_own_line_inside_the_net_once_and_only_on_its_own_item(monthly):
     db, e, kinds, args = monthly
     post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
     auth = auth_of(args)
@@ -29,9 +31,12 @@ def test_cash_is_its_own_line_outside_the_net_once_and_only_on_its_own_item(mont
     recompute_payroll_item(item, run)
     assert item.net_pay == net0                       # not synced yet: payroll rows stay as they were
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, run)
-    assert item.leave_cash_amount == Decimal('57.14') and item.net_pay == net0   # its own line, not in the net
+    # Its own line and inside the net: the net moves by the printed cash line (whole pounds), never by a different figure.
+    assert item.leave_cash_amount == Decimal('57.14')
+    assert item.net_pay - net0 in (Decimal('57'), Decimal('58')), (net0, item.net_pay)
+    paid = item.net_pay
     _sync_leave_cash_amount(db, item); recompute_payroll_item(item, run)       # idempotent, no double count
-    assert item.leave_cash_amount == Decimal('57.14') and item.net_pay == net0
+    assert item.leave_cash_amount == Decimal('57.14') and item.net_pay == paid
     _sync_leave_cash_amount(db, other); recompute_payroll_item(other, db.get(PayrollRun, other.payroll_run_id))
     assert other.leave_cash_amount == 0 and other.net_pay == other_net0
 
@@ -112,4 +117,7 @@ def test_http_approve_route_applies_the_cash_line_to_net_pay(monthly, monkeypatc
     from app.models import AuditLog
     assert 'payroll_run_approved' in [a.action for a in db.scalars(select(AuditLog))]
     assert run.status == 'approved'
-    assert item.leave_cash_amount == Decimal('28.57') and item.net_pay == net0
+    # The cash keeps its own line and it is inside the net (rules item 1, 28 Nov 2026): approval moves the net by the
+    # printed cash line, never back to the figure it had before the cash-out existed.
+    assert item.leave_cash_amount == Decimal('28.57')
+    assert item.net_pay - net0 in (Decimal('28'), Decimal('29')), (net0, item.net_pay)

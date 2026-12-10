@@ -33,7 +33,8 @@ PROOF_KEYS = {'version', 'employee_id', 'leave_type_id', 'source_year', 'base', 
               'net_amount', 'held_annual'}
 ALLOCATION_KEYS = {'kind', 'ledger_id', 'receipt_id', 'amount', 'annual_id', 'source_digest', 'result_digest'}
 _HEX = '[0-9a-f]{64}'
-PREFIX = {'cash': 'leave_cashout:', 'zero': 'leave_zero:', 'zero_reversal': 'leave_zero_reversal:'}
+PREFIX = {'cash': 'leave_cashout:', 'cash_reversal': 'leave_cashout_reversal:', 'zero': 'leave_zero:',
+          'zero_reversal': 'leave_zero_reversal:'}
 # Longest prefix first: 'leave_zero:' is a prefix of 'leave_zero_reversal:', so trusting the dict order read every
 # reversal as a zero decision and the balance sheet printed a zeroed year that had been reversed (review, 10 Dec 2026).
 PREFIX_ORDER = tuple(sorted(PREFIX.items(), key=lambda item: len(item[1]), reverse=True))
@@ -54,6 +55,13 @@ def split_allocations(own):
             raise ValueError('Selected row is missing from the recorded rows.')
         key = entry[3] or ''
         kind = next((k for k, prefix in PREFIX_ORDER if key.startswith(prefix)), None)
+        if kind == 'cash_reversal':
+            # The credit belongs to the same cash allocation as the debit it returns: same receipt, same year, netting
+            # against it. Recognising only the debit prefix refused the whole year split with "Unknown selected row
+            # kind" for any employee holding a reversed cash-out in a completed year (reviewer on 4c2caace, 10 Dec 2026).
+            allocations.append(dict(kind=kind, ledger_id=ledger_id, receipt_id=key.split(':', 1)[1], amount=entry[1],
+                                    annual_id=None, source_digest=None, result_digest=None))
+            continue
         if kind is None:
             if entry[2] in ('leave_use', 'leave_reversal'):
                 # The request's own row belongs to the year's net and is not an allocation to strip. It carries no
@@ -91,10 +99,10 @@ def _check_allocations(db, allocations, *, employee_id, leave_type_id, year):
             raise ValueError('Year allocation binding changed.')
         if (type(item['ledger_id']) is not int or not isinstance(item['receipt_id'], str)
                 or re.fullmatch(_HEX, item['receipt_id']) is None
-                or item['ledger_id'] in seen_ledger or item['receipt_id'] in seen_receipt):
+                or item['ledger_id'] in seen_ledger or (item['kind'], item['receipt_id']) in seen_receipt):
             raise ValueError('Year allocation binding changed or duplicated.')
         seen_ledger.add(item['ledger_id'])
-        seen_receipt.add(item['receipt_id'])
+        seen_receipt.add((item['kind'], item['receipt_id']))
         amount = _amount(item['amount'], 'allocation amount')
         ledger = db.get(LeaveBalanceTransaction, item['ledger_id'], populate_existing=True)
         if (ledger is None or ledger.employee_id != employee_id or ledger.leave_type_id != leave_type_id
@@ -227,6 +235,11 @@ def build_year2_recorded_source_v2(db, **selection):
             if annual is None:
                 raise ValueError('Cash allocation settlement missing.')
             item['source_digest'], item['result_digest'] = annual.source_digest, annual.result_digest
+        elif item['kind'] == 'cash_reversal':
+            cash = db.get(LeaveCashOut, item['receipt_id'], populate_existing=True)
+            if cash is None or cash.reversal_ledger_id != item['ledger_id']:
+                raise ValueError('Cash reversal receipt missing.')
+            item['source_digest'], item['result_digest'] = cash.source_digest, cash.result_digest
         elif item['kind'] == 'zero_reversal':
             reversal = db.get(LeaveConsumptionReversal, item['receipt_id'], populate_existing=True)
             if reversal is None:

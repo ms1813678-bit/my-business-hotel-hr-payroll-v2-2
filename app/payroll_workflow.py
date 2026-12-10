@@ -811,8 +811,11 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         + Decimal(item.overtime_amount)
         + Decimal(item.other_bonus)
         + Decimal(item.staff_reward_amount)
-        # Leave cash is not salary: it prints on its own line and is in neither the gross nor the net
-        # (8 Dec 2026 decisions item 11 (PROJECT_DECISIONS_NOTEBOOK_AR.md:2024): leave money stays outside the salary).
+        # Leave cash is not salary, but it is pay: it keeps its own line and it is added to the net in the month it is
+        # approved (rules item 1, Mo's explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). Leaving it out of the
+        # gross printed a figure under the net that payment_totals() then refused to pay, so the allowance had no way out
+        # of the program at all (Main, 10 Dec 2026).
+        + Decimal(item.leave_cash_amount or 0)
     )
     # A cancelled line keeps its amount on the item and leaves the total: the same helper every payslip,
     # register and report total reads, so no summation can disagree with the net.
@@ -1326,9 +1329,9 @@ def update_payroll_item(
 
 def _sync_leave_cash_amount(db: Session, item: PayrollItem) -> None:
     """Writer default (Nov 26; Mo approved the push at 19:00:57, not this choice specifically): leave cash is its own
-    payslip line for the month of the payroll item the verified cash-out receipts point to. It is not salary: since Mo's
-    decision of 8 Dec 2026 it is in neither the gross nor the net, and this comment used to say "added to net".
-    One receipt table, read once."""
+    payslip line for the month of the payroll item the verified cash-out receipts point to. It is not salary, and it is
+    added to the net in the month it is approved (rules item 1, Mo's explicit approval 28 Nov 2026 16:32,
+    wamid ...MEI0NTI0MzcA): the line stays separate and the total carries it. One receipt table, read once."""
     from app.leave_cash_payroll_view import verified_cash_liabilities
     total = Decimal(verified_cash_liabilities(db, payroll_item_id=item.id)['total_cash_egp'])
     item.leave_cash_amount = money(total)

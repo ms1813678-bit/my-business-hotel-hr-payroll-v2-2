@@ -14,6 +14,7 @@ from app.models import AdminAccount,LeavePolicyVersion
 from app.leave_policy_store import read_policy_version,canonical_policy,policy_read_guard,matching_policy_id
 from app.leave_policy_edit import prepare_policy_edit,read_policy_edit,confirm_policy_edit
 from app.refusal_messages import POLICY_SENTENCES, owner_message, sentence_for_code
+from app.restore_lock import takes_exclusive_credential_gate
 
 
 def _error_text(code):
@@ -58,6 +59,7 @@ def policy_editor_router(templates):
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='Not found') from exc
 
     @router.post('/leave/policies/preview',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()
@@ -78,6 +80,7 @@ def policy_editor_router(templates):
             return RedirectResponse('/leave/policies?error='+owner_message(exc)[0],status_code=303)
 
     @router.post('/leave/policies/confirm',dependencies=[Depends(csrf_protect)])
+    @takes_exclusive_credential_gate
     async def confirm(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()

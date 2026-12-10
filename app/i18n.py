@@ -121,6 +121,8 @@ EN = _Catalog('EN', {
 "يعمل محليًا على Windows 10 و 11 — ولا يُعرض على الإنترنت.": "Runs locally on Windows 10 and 11 — not exposed to the internet.",
 "اسم المستخدم أو كلمة المرور غير صحيحة.": "The username or password is incorrect.",
 "نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مسؤول الموارد البشرية.": "A quick overview of operations and tasks requiring an HR administrator's decision.",
+"نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مدير المالية.": "A quick overview of operations and tasks requiring the finance manager's decision.",
+"نظرة سريعة على حالة العمل والمهام التي تحتاج قرارك.": "A quick overview of operations and the tasks that need your decision.",
 "تسجيل الخروج": "Sign Out",
 "الحالة الآن": "Current Status",
 "أهلًا بك،": "Welcome,",
@@ -1257,6 +1259,8 @@ ZH = _Catalog('ZH', {
 "يعمل محليًا على Windows 10 و 11 — ولا يُعرض على الإنترنت.": "在 Windows 10 和 11 本地运行，不对互联网开放。",
 "اسم المستخدم أو كلمة المرور غير صحيحة.": "用户名或密码不正确。",
 "نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مسؤول الموارد البشرية.": "快速查看运营情况以及需要人力资源管理员处理的事项。",
+"نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مدير المالية.": "快速查看运营情况以及需要财务经理处理的事项。",
+"نظرة سريعة على حالة العمل والمهام التي تحتاج قرارك.": "快速查看运营情况以及需要你决定的事项。",
 "تسجيل الخروج": "退出登录",
 "الحالة الآن": "当前状态",
 "أهلًا بك،": "欢迎，",
@@ -3778,6 +3782,15 @@ EN.update({
     # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "No employee is in service in the requested month, so there is no payroll run to create. Check the service periods and hire dates, then try again.",
     "إلغاء المسير": "Cancel the run",
+    "حد تاني بيعمل شغل على صرف إجازات الموظف ده دلوقتي. جرّب تاني بعد لحظة.": "Someone else is working on this employee's leave cash-out right now. Try again in a moment.",
+    "إيصالات الصرف النقدي المسجلة": "Recorded cash-out receipts",
+    "مسجل غير مدفوع": "Recorded, not paid",
+    "عكس الإيصال": "Reverse the receipt",
+    "تم إلغاء الإيصال": "The receipt was reversed",
+    "الأيام الراجعة": "Days returned",
+    "القيد العكسي": "Reversing ledger row",
+    "الأيام رجعت للرصيد بقيد عكسي مسجل، والإيصال الأصلي وخصمه باقيين في السجل. السبب مكتوب في سجل المراجعة.": "The days are back in the balance through a recorded reversing entry, and the original receipt and its debit stay in the ledger. The reason is written in the audit trail.",
+    "العكس بيرجّع الأيام للرصيد بقيد عكسي، وبيتصرف كأن الإيصال ما اتعملش: بيطلع من التزامات بند الرواتب ومن سقف إنهاء الخدمة. الإيصال نفسه وخصمه مابيتمسحوش.": "Reversing puts the days back through a counter entry and the receipt stops counting: it leaves the payroll item's liabilities and the end-of-service cap. The receipt itself and its debit are never deleted.",
     "مرحَّل من الشهر السابق": "Carried from the previous month",
     "من مسير": "from the payroll run of",
     "إفراج عن الخصم المرحَّل": "Release the carried deduction",
@@ -3836,14 +3849,23 @@ ZH.update({
     # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "所请求的月份没有在职员工，因此无法生成工资单。请检查服务期和入职日期后重试。",
     "إلغاء المسير": "取消工资单",
-    "مرحَّل من الشهر السابق": "مرحّل من الشهر السابق",
-    "من مسير": "من كشف رواتب",
-    "إفراج عن الخصم المرحَّل": "الإفراج عن الخصم المرحّل",
-    "الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.": "الإفراج يزيل الخصم المرحّل من هذا الشهر لأن الشهر الذي جاء منه لم يعد مستحقًا، ويُسجَّل السبب في سجل المراجعة.",
-    "سبب الإفراج": "سبب الإفراج",
-    "إفراج": "إفراج",
-    "تعذر الإفراج عن الخصم المرحَّل: مطلوب سبب مكتوب. مفيش حاجة اتغيّرت.": "تعذّر الإفراج عن الخصم المرحّل: يجب كتابة سبب. لم يتغيّر شيء.",
-    "تعذر الإفراج عن الخصم المرحَّل. مفيش حاجة اتغيّرت.": "تعذّر الإفراج عن الخصم المرحّل. لم يتغيّر شيء.",
+    "حد تاني بيعمل شغل على صرف إجازات الموظف ده دلوقتي. جرّب تاني بعد لحظة.": "另一位用户正在处理该员工的休假兑现。请稍后再试。",
+    "إيصالات الصرف النقدي المسجلة": "已记录的现金兑现收据",
+    "مسجل غير مدفوع": "已记录，未支付",
+    "عكس الإيصال": "冲销收据",
+    "تم إلغاء الإيصال": "收据已冲销",
+    "الأيام الراجعة": "退回的天数",
+    "القيد العكسي": "冲销分录",
+    "الأيام رجعت للرصيد بقيد عكسي مسجل، والإيصال الأصلي وخصمه باقيين في السجل. السبب مكتوب في سجل المراجعة.": "天数已通过已记录的冲销分录退回余额，原始收据及其扣减仍保留在账目中。原因已写入审计日志。",
+    "العكس بيرجّع الأيام للرصيد بقيد عكسي، وبيتصرف كأن الإيصال ما اتعملش: بيطلع من التزامات بند الرواتب ومن سقف إنهاء الخدمة. الإيصال نفسه وخصمه مابيتمسحوش.": "冲销通过反向分录把天数退回余额，该收据不再计入：它从工资项的负债和离职结算上限中移除。收据本身及其扣减不会被删除。",
+    "مرحَّل من الشهر السابق": "从上月结转",
+    "من مسير": "来自工资单",
+    "إفراج عن الخصم المرحَّل": "解除结转扣款",
+    "الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.": "解除会把结转扣款从本月移除，因为其来源月份已不再欠这笔款项。原因会记录在审计日志中。",
+    "سبب الإفراج": "解除原因",
+    "إفراج": "解除",
+    "تعذر الإفراج عن الخصم المرحَّل: مطلوب سبب مكتوب. مفيش حاجة اتغيّرت.": "无法解除结转扣款：必须填写书面原因。未做任何更改。",
+    "تعذر الإفراج عن الخصم المرحَّل. مفيش حاجة اتغيّرت.": "无法解除结转扣款。未做任何更改。",
     "الإلغاء بيسيب الشهر فاضي تاني من غير ما يمسح أي سجل، وبيتسجل بسببه في سجل المراجعة. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف.": "取消后该月份重新为空，且不删除任何记录，原因会写入审计记录。若已有付款记录，请先在员工付款面板中更正。",
     "تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.": "无法取消工资单：必须填写书面原因，且只有草稿可以取消。若已有付款记录，请先在员工付款面板中更正，然后取消工资单。",
     "تعذر إلغاء المسير. مفيش حاجة اتغيّرت.": "无法取消工资单。未作任何更改。",
@@ -7952,6 +7974,39 @@ for _ar, _en, _zh in [
     ('إدراج يوم للمراجعة', 'Day listed for review', '将某日列入复核'),
     ('اعتماد بند من المراجعة', 'Review item accepted', '复核项通过'),
     ('تشغيل مراجعة المصادر الثلاثة', 'Three-source review run', '运行三源复核'),
+]:
+    EN[_ar] = _en
+    ZH[_ar] = _zh
+
+# The salary certificate's "fill this field" refusal is built at run time from the field's own Arabic name, so
+# the translate layer only ever sees the finished sentence and a missing entry left Arabic on the English and
+# Chinese screens (found 10 Dec 2026 while updating the name test). Every field's sentence is in the catalog.
+for _field_ar, _field_en, _field_zh in [
+    ('اسم الموظف', 'employee name', '员工姓名'),
+    ('رقم الهوية', 'ID number', '证件号码'),
+    ('تاريخ بداية الخدمة', 'service start date', '入职日期'),
+    ('تاريخ الشهادة', 'certificate date', '证书日期'),
+    ('إجمالي الراتب', 'total salary', '工资总额'),
+    ('الراتب بالحروف (عربي)', 'salary in words (Arabic)', '大写金额（阿拉伯语）'),
+    ('الراتب بالحروف (صيني)', 'salary in words (Chinese)', '大写金额（中文）'),
+    ('الاسم باللاتيني', 'Latin name', '拉丁字母姓名'),
+    ('البنك (عربي)', 'bank (Arabic)', '银行（阿拉伯语）'),
+    ('البنك (صيني)', 'bank (Chinese)', '银行（中文）'),
+    ('نوع رقم الهوية', 'ID kind', '证件类型'),
+]:
+    EN[f'أكمل حقل «{_field_ar}» في الشهادة.'] = f'Complete the {_field_en} field in the certificate.'
+    ZH[f'أكمل حقل «{_field_ar}» في الشهادة.'] = f'请填写证书中的{_field_zh}栏。'
+
+# The seven audit action labels the cancellation work introduced (10 Dec 2026). A label without English and
+# Chinese leaves Arabic on the English and Chinese audit screens, which is the same defect the block below fixes.
+for _ar, _en, _zh in [
+    ('عكس سداد سلفة', 'Advance payment reversed', '冲销预支还款'),
+    ('عكس سداد مديونية موظف', 'Employee debt payment reversed', '冲销员工债务还款'),
+    ('إلغاء صرف رصيد إجازات نقداً', 'Cash-out of the leave balance cancelled', '取消休假余额现金兑现'),
+    ('عكس صرف نقدي يحتاج مراجعة', 'Cash-out reversal needs review', '现金兑现冲销需要复核'),
+    ('إفراج عن خصم مرحّل', 'Carried deduction released', '解除结转扣款'),
+    ('إفراج عن خصم مرحّل بعد الاعتماد', 'Carried deduction released after approval', '审批后解除结转扣款'),
+    ('إلغاء مسير رواتب', 'Payroll run cancelled', '取消工资单'),
 ]:
     EN[_ar] = _en
     ZH[_ar] = _zh
