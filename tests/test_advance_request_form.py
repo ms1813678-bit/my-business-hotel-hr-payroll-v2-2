@@ -63,21 +63,28 @@ def test_the_printed_header_carries_the_hotel_name_once(language):
 
 
 @pytest.mark.parametrize("amount,words", [
-    ("1", "One Egyptian pound only"),
-    ("21", "Twenty-one Egyptian pounds only"),
-    ("100", "One hundred Egyptian pounds only"),
-    ("1250.50", "One thousand two hundred and fifty Egyptian pounds and 50 piastres only"),
-    ("1000000", "One million Egyptian pounds only"),
-    ("0.05", "Zero Egyptian pounds and 05 piastres only"),
+    ("1", "One Egyptian Pound only"),
+    ("21", "Twenty One Egyptian Pounds only"),
+    ("100", "One Hundred Egyptian Pounds only"),
+    ("1250.50", "One Thousand Two Hundred and Fifty Egyptian Pounds and Fifty Piastres only"),
+    ("1000000", "One Million Egyptian Pounds only"),
+    ("0.05", "Zero Egyptian Pounds and Five Piastres only"),
 ])
-def test_amount_words_en(amount, words):
-    assert forms_advance.amount_words_en(Decimal(amount)) == words
+def test_the_english_words_are_the_ones_the_payslip_uses(amount, words):
+    """Two spellings of the same amount reached the same employee: the form's own copy wrote lower case, dropped the
+    "and" and printed piastres as digits. The form now asks the payslip's function (Main, 10 Dec 2026)."""
+    from app.salary_words import currency_words_en
+
+    assert currency_words_en(Decimal(amount)) + " only" == words
 
 
-def test_amount_words_en_refuses_bad_amounts():
+def test_the_form_no_longer_carries_its_own_english_amount_words():
+    assert not hasattr(forms_advance, "amount_words_en")
     for bad in ("-1", "1.234", "NaN"):
         with pytest.raises(ValueError):
-            forms_advance.amount_words_en(Decimal(bad))
+            from app.salary_words import currency_words_en
+
+            currency_words_en(Decimal(bad))
 
 
 def test_language_picks_the_sheet():
@@ -139,7 +146,8 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
     # The words follow the figure printed beside them (Main, 7 Dec 2026, batch 50 item 1): 1,250.50 prints as 1,251,
     # so the words say fifty-one pounds and no piastres. This pin used to expect the stored amount in words beside a
     # rounded figure, which is the defect.
-    assert words == [("One thousand two hundred and fifty-one Egyptian pounds only",)]
+    # The spelling is the payslip's: Title Case, "and" inside the number, piastres in words (Main, 10 Dec 2026).
+    assert words == [("One Thousand Two Hundred and Fifty One Egyptian Pounds only",)]
 
 
 def test_unequal_installments_show_first_and_last():

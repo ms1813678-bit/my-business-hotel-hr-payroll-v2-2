@@ -880,7 +880,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # passing it (Main, 10 Dec 2026).
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
                    canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
-                                                     cell_ if language == "zh" else None))
+                                                     cell_ if language == "zh" else None, footer_y_mm=11))
     return output.getvalue()
 
 

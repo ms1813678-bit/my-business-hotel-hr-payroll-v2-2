@@ -1739,7 +1739,8 @@ class _NumberedCanvas:
     """Canvas wrapper adding «page X of Y», extraction time, and hotel name to every page."""
 
     @staticmethod
-    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None, pages_sink=None):
+    def build(font_name: str, footer_text: str, language: str = "ar", cell_renderer=None, pages_sink=None,
+              footer_y_mm: float = 7):
         from reportlab.lib.units import mm
         from reportlab.pdfgen import canvas as pdf_canvas
 
@@ -1756,8 +1757,14 @@ class _NumberedCanvas:
                 total = len(self._saved_pages)
                 if pages_sink is not None:
                     pages_sink["pages"] = total  # a caller that must fit one page reads this instead of guessing
-                for state in self._saved_pages:
+                # The page's own number comes from the position in the saved stack, not from `_pageNumber`: the
+                # register printed «صفحة 2 من 1» on its first page while the second said «2 من 2», because the
+                # counter the canvas carries had already moved on when the saved state was drawn (Main, 10 Dec 2026).
+                # A numbered official sheet cannot number itself wrong.
+                for page_index, state in enumerate(self._saved_pages, start=1):
                     self.__dict__.update(state)
+                    self._pageNumber = page_index
+                    footer_y = footer_y_mm * mm
                     self.setFont(font_name, 7)
                     self.setFillGray(0.35)
                     from app.reports import _pdf_cell as cell
@@ -1772,15 +1779,15 @@ class _NumberedCanvas:
                     else:
                         page_text = f"صفحة {self._pageNumber} من {total}"
                     if cell_renderer is None:
-                        self.drawRightString(self._pagesize[0] - 10 * mm, 7 * mm, cell(page_text))
-                        self.drawString(10 * mm, 7 * mm, cell(footer_text))
+                        self.drawRightString(self._pagesize[0] - 10 * mm, footer_y, cell(page_text))
+                        self.drawString(10 * mm, footer_y, cell(footer_text))
                     else:
                         from app.reports import _cell_paragraph as Paragraph
                         from reportlab.lib.styles import ParagraphStyle
                         for text, x in [(footer_text, 10 * mm), (page_text, self._pagesize[0] - 55 * mm)]:
                             para = Paragraph(cell_renderer(text), ParagraphStyle("monthlyFooter", fontName=font_name, fontSize=7, leading=9))
                             para.wrap(180 * mm, 10 * mm)
-                            para.drawOn(self, x, 7 * mm)
+                            para.drawOn(self, x, footer_y)
                     super().showPage()
                 super().save()
 
