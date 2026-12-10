@@ -153,7 +153,7 @@ def test_audit_search_box_translates_and_search_filters(client):
 
 
 def test_language_control_is_consistent_between_login_and_settings(client):
-    """The header picker names each language in the page's own language (Mo through Main, 5 Dec 01:37; he
+    """The header picker names each language in the page's own language (Mo, 5 Dec 01:37; he
     re-confirmed it on 6 Dec 2026). So the Arabic login shows العربية / الإنجليزية / الصينية, never a second
     script, and login and settings carry the same picker. This replaces the assertion that every page carried
     the native names English and 中文."""

@@ -1,6 +1,6 @@
 """What the sync screen says about a row this device could not use.
 
-Main, 9 Dec 2026: the skipped-rows table printed the refusal code itself (`record_deleted_on_main`,
+9 Dec 2026: the skipped-rows table printed the refusal code itself (`record_deleted_on_main`,
 `parent_not_found`, `unsupported_row`...). The manager reads that screen; a code is not a sentence. Each code gets one
 sentence in his language here, and the English and Chinese entries live in app/i18n.py keyed by the Arabic text, the
 same way every other screen sentence is translated.

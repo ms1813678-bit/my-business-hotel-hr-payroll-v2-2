@@ -12,7 +12,7 @@ from __future__ import annotations
 from app.sync_visibility import ROLES, derive_branch_name, visible_columns
 
 # `op` travels with every row: the device needs to know whether a row sets a field, creates a record, or deletes one.
-# Without it the device read a default `set` for every row and a delete marker could never be applied (Main, 9 Dec 2026).
+# Without it the device read a default `set` for every row and a delete marker could never be applied (9 Dec 2026).
 _OUT_KEYS = ("entity", "uid", "field", "value", "op", "main_seq", "origin_device_id", "origin_counter", "restore_epoch")
 BRANCH_REF = "branch_id"
 BRANCH_NAME = "branch_name"

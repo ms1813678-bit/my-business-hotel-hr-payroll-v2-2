@@ -1,6 +1,6 @@
 """Payroll carry of excess deductions: two exact amounts on each payroll item.
 
-Carry design (relayed via Main; this docstring is not an approval record): when a month's
+Carry design (relayed; this docstring is not an approval record): when a month's
 deductions exceed its earnings, net pay is 0 and the excess is carried to the same employee's next
 month as a separate deduction line. carried_in_deduction is that incoming line; carried_out_amount is
 the excess this item could not absorb. Existing rows get 0 for both (no past month changes).

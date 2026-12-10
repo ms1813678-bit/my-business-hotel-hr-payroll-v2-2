@@ -48,7 +48,7 @@ def test_the_certificate_month_refuses_what_is_not_a_month():
     """A figure that is not a month is refused, not printed blank.
 
     `month_label` used to answer "" for a Decimal, an int and any string it could not parse, so a page could print an
-    empty cell where a month belongs and the guard that was taught to trust this filter said nothing (Main, 10 Dec 2026).
+    empty cell where a month belongs and the guard that was taught to trust this filter said nothing (10 Dec 2026).
     """
     import pytest
 

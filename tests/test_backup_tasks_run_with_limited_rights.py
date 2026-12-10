@@ -43,7 +43,7 @@ def test_backup_page_text_matches_script_defaults_in_all_languages():
 def test_install_doc_says_backup_drive_must_be_connected_at_backup_time():
     root = Path(__file__).resolve().parents[1]
     text = (root / "docs" / "WINDOWS_INSTALL.md").read_text(encoding="utf-8")
-    # Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so nothing waits on a drive being connected.
+    # Mo, 7 Dec 2026: the machine's own disk is the target, so nothing waits on a drive being connected.
     assert "no external drive has to be connected" in text and "14:00" in text
     assert "no external drive has to be connected" in SCRIPT
 

@@ -33,7 +33,7 @@ def annual_release_preview(*, hire_date: date, as_of: date,
         raise TypeError('Explicit calendar dates required.')
     if full_calendar_month_worked is not None and type(full_calendar_month_worked) is not bool:
         raise TypeError('Full-month employment evidence must be boolean or unknown.')
-    # Mo 4 Dec 2026 20:55 (through Main, by voice): release on the first day of the next calendar month after the hire
+    # Mo 4 Dec 2026 20:55 (by voice): release on the first day of the next calendar month after the hire
     # date, and from the hire date itself when the hire date is the 1st. The earlier rule waited for a complete calendar
     # month first, which released a 15 March hire on 1 May instead of 1 April.
     earliest = hire_date if hire_date.day == 1 else _next_month(hire_date)

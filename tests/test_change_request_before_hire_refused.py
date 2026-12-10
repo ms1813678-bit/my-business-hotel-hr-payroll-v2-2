@@ -1,5 +1,5 @@
 """Approving an employee data change request with an effective date before the hire date is refused,
-like the edit form and the transfer (Mo, 28 Nov 2026 18:32:42 on WhatsApp, "1-1", as relayed by Main)."""
+like the edit form and the transfer (Mo, 28 Nov 2026 18:32:42 on WhatsApp, "1-1", as)."""
 from datetime import date
 
 from sqlalchemy import select

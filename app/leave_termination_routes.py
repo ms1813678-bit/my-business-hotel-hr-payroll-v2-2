@@ -26,12 +26,12 @@ ISSUE_ALERTS = {
 
 
 # A refusal names the person, the day and the next step, in the hotel's language. The engine's own sentence is
-# kept underneath as the detail, so nothing is hidden and a reviewer can still find it (Main, 9 Dec 2026).
+# kept underneath as the detail, so nothing is hidden and a reviewer can still find it (9 Dec 2026).
 OUTSIDE_SERVICE = re.compile(r'employee (\d+), day (\d{4}-\d{2}-\d{2})')
 
 
 # The sentence is authored in Arabic and localized at the moment it is shown: an English or Chinese page printed an
-# Arabic refusal under an English page (Main, 10 Dec 2026). The engine's own words stay as the detail underneath.
+# Arabic refusal under an English page (10 Dec 2026). The engine's own words stay as the detail underneath.
 OUTSIDE_SERVICE_SENTENCE = ('الموظف رقم %s: فيه كود حضور على %s بعد نهاية الخدمة أو في يوم مش داخل الخدمة. '
                             'شيل الكود من اليوم ده أو صحّح فترة الخدمة، وبعدها اعرض الإثبات تاني.')
 NO_MONTHLY_EARNING_SENTENCE = ('مفيش استحقاق شهري محفوظ للموظف %s على المصدر المختار، فمش ممكن نعرض أدلة الإنهاء. '
@@ -100,7 +100,7 @@ def termination_router(templates):
                 # The reading of the saved evidence sits inside the same handler as the evidence read itself. A
                 # refusal raised before it (no recorded monthly earning, an unreadable saved source) used to escape to
                 # the outer 400, so the page answered "check the source and date" while this page has a place to show
-                # the real reason and a place to show "unavailable" (Main, 10 Dec 2026).
+                # the real reason and a place to show "unavailable" (10 Dec 2026).
                 try:
                     monthly = db.scalars(select(LeaveMonthEarning).where(
                         LeaveMonthEarning.employee_id == employee.id,
@@ -124,7 +124,7 @@ def termination_router(templates):
                 except ValueError as exc:
                     # Decision 17: only a real date disagreement is a mismatch. Every other refusal is shown
                     # with its own reason: "the evidence is unavailable, and it is not a date difference" told
-                    # HR nothing about which day to fix or what to do (Main, 9 Dec 2026).
+                    # HR nothing about which day to fix or what to do (9 Dec 2026).
                     if 'matching final recorded service end' in str(exc):
                         return render(request, admin.username, selection_id=selection_id,
                             employee=employee, end_work_date=end.isoformat(), mismatch=True)

@@ -2,7 +2,7 @@
 
 The reviewer could not run the approval end to end: the payroll month refuses to build without a confirmed opening
 balance, a day-by-day leave register from 1 January, a birth date, insurance inputs for each month and a service
-period, and there is no way to fake those through the screens (reviewer's user journey, 10 Dec 2026, through Main).
+period, and there is no way to fake those through the screens (reviewer's user journey, 10 Dec 2026).
 This is a script, not hand-made files, and it is the only supported way to prepare that data.
 
 It writes leave records and insurance entries, so it refuses to run on anything that does not say it is a test

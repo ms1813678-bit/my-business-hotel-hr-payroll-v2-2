@@ -1,8 +1,8 @@
 """Verified local PostgreSQL backups, on the machine's own disk.
 
-Mo, 7 Dec 2026 through Main: there is no always-connected external drive. Backups go to a folder on the internal
+Mo, 7 Dec 2026: there is no always-connected external drive. Backups go to a folder on the internal
 disk, the page shows the free space and warns when it runs low, and he copies a backup onto a flash drive himself
-when he wants one. Nothing is deleted automatically: a cleanup happens only when he confirms it (Main, 7 Dec 2026
+when he wants one. Nothing is deleted automatically: a cleanup happens only when he confirms it (7 Dec 2026
 2:50 PM).
 """
 from __future__ import annotations
@@ -67,7 +67,7 @@ logger = logging.getLogger(__name__)
 BACKUP_SETTING_KEY = "backup_root"
 KEY_FILE_NAME = "backup_encryption_key.json"
 
-# Mo, 7 Dec 2026 through Main: the internal disk is the target, so a fresh install can back up without anyone
+# Mo, 7 Dec 2026: the internal disk is the target, so a fresh install can back up without anyone
 # configuring a drive first. The folder sits under the user's local application data on Windows, and under the home
 # directory elsewhere, so it survives a reinstall of the program itself.
 DEFAULT_BACKUP_FOLDER_NAME = "M.Y. Business Hotel Backups"
@@ -340,7 +340,7 @@ def validate_backup_root(path_value: str, *, require_external: bool = False) -> 
     """Check a backup folder and create it.
 
     require_external defaults to False: the machine's own disk is a valid target, and that is the owner's answer today
-    (Mo, 7 Dec 2026 through Main). This supersedes the earlier rule that refused the application's or the system drive.
+    (Mo, 7 Dec 2026). This supersedes the earlier rule that refused the application's or the system drive.
     The refusal is kept behind require_external for the case where he does point the target at a separate drive, so
     the option stays available; it is no longer the default and nothing waits on removable media being present.
     """
@@ -399,7 +399,7 @@ def default_backup_root() -> Path:
 
     The local-data folder is only a fallback for a machine where that folder cannot be written, and the page says so
     plainly instead of backing up somewhere else in silence (Mo's C:\HotelHR decision, 22 Nov 2026 19:27, through
-    Main 8 Dec 2026).
+    8 Dec 2026).
     """
     if IS_WINDOWS:
         preferred = HOTEL_FOLDER / BACKUP_FOLDER_NAME_IN_HOTEL_FOLDER
@@ -433,7 +433,7 @@ def database_outside_hotel_folder(db: Session) -> bool:
 
     Mo's 22 Nov 2026 decision puts the program, the database and the backups in C:\\HotelHR. The program does not
     install PostgreSQL, so this only reports: the install guide says where to put the data directory, and this check
-    shows plainly when a running install sits somewhere else (Main, 8 Dec 2026).
+    shows plainly when a running install sits somewhere else (8 Dec 2026).
     """
     if not IS_WINDOWS:
         return False
@@ -486,7 +486,7 @@ def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
 
     The archive on its own cannot be restored: the key file is what opens it, and a clerk who copies only the archive
     finds that out at restore time. So both travel together into one folder, and the page then tells him plainly to
-    keep the folder and remember the passphrase (Mo, 7 Dec 2026 through Main).
+    keep the folder and remember the passphrase (Mo, 7 Dec 2026).
     """
     run = db.get(BackupRun, backup_id)
     if run is None or run.status != "success" or not run.archive_path:
@@ -510,7 +510,7 @@ def export_backup_folder(db: Session, backup_id: int, destination: str) -> Path:
         raise ValueError("key_file_missing")
     # A current key that does not open this archive is not a reason to refuse. The records kept in the folder are what
     # the restore path tries, and one of them opens an archive written before the data key changed; refusing took away
-    # his only off-site copy, and restoring in place is no replacement for a machine that is lost (Main, 8 Dec 2026,
+    # his only off-site copy, and restoring in place is no replacement for a machine that is lost (8 Dec 2026,
     # correcting the refusal reviewer3 reported). The page says the archive was made with an older key.
     stamp = (run.created_at or datetime.now(timezone.utc)).strftime("%Y-%m-%d-%H%M")
     folder = target / f"backup-{stamp}"
@@ -554,7 +554,7 @@ def _existing_success_runs(db: Session) -> list[BackupRun]:
 def delete_backup_archive(db: Session, backup_id: int, confirmation: str) -> Path:
     """Delete one archive after the user types its file name. Never the newest verified backup.
 
-    Nothing deletes a backup automatically (Main, 7 Dec 2026 2:50 PM, on Mo's answer): the page warns when space runs
+    Nothing deletes a backup automatically (7 Dec 2026 2:50 PM, on Mo's answer): the page warns when space runs
     low and offers this cleanup, and it happens only on an explicit confirmation naming the exact file.
     """
     run = db.get(BackupRun, backup_id)
@@ -821,7 +821,7 @@ def create_backup(db: Session, backup_type: str, actor: str) -> BackupRun:
         db.add(run)
         db.flush()
         return run
-    # Mo, 7 Dec 2026 through Main: the machine's own disk is the target, and an install nobody configured backs up
+    # Mo, 7 Dec 2026: the machine's own disk is the target, and an install nobody configured backs up
     # into the default folder instead of refusing. Nothing here waits on a removable drive.
     backup_root = effective_backup_root(db)
 
@@ -1549,7 +1549,7 @@ def _finalize_restored_security(
         # signing secret is unchanged). Drop every live session record so all
         # accounts sign in again on the restored state.
 
-        # Mo, 5 Dec 2026 00:46 (through Main): a restored secondary device stops syncing and is paired with the main
+        # Mo, 5 Dec 2026 00:46 : a restored secondary device stops syncing and is paired with the main
         # device again. The epoch bump above already refuses its next push and pull; this row is what says why, and it
         # keeps the device from retrying as if nothing happened.
         if settings.sync_enabled and settings.sync_device_role == "secondary":

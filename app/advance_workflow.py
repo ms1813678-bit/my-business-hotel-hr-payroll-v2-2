@@ -16,20 +16,20 @@ RESERVING_STATUSES = ("pending", "approved", "paid")
 # Mo (29 Nov 2026, 12:42:42 AM): the cap exception is for the HR manager (system_admin) and the finance manager only.
 CAP_EXCEPTION_ROLES = ("system_admin", "finance")
 # Window exception (item 4, letter j): the day 15-22 window stays the rule. Roles that may grant the exception: system admin and finance
-# manager (answer to Q4.1 relayed by Main on 30 Nov 2026 17:56, option 2). Change this one line to change the roles.
+# manager (answer to Q4.1 on 30 Nov 2026 17:56, option 2). Change this one line to change the roles.
 WINDOW_EXCEPTION_ROLES = ("system_admin", "finance")
 # Mo (29 Nov 2026 1:22:48 AM, "توصيتك", reply to the question whether the exception has an upper limit): the exception HAS an upper limit.
 # The number is Mo's decision: Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM). The month's total of regular advances, exception included, may not
 # exceed 100% of the same basis the 25% cap uses (four times the cap). Mo set it at 50% on 29 Nov 2026 and the ceiling
 # became 100% of basic on 5 Dec 2026 (migration 0123_advance_exception_100, "Move the stored default of the exception
 # ceiling to 100% of basic").
-# Mo's decision, 5 Dec 2026 through Main: the exception ceiling is 100% of the cap basis (it was 50%).
+# Mo's decision, 5 Dec 2026: the exception ceiling is 100% of the cap basis (it was 50%).
 # This replaces the 29 Nov figure above; the exception still needs a reason and one of the two roles above.
 CAP_EXCEPTION_MAX_RATE = Decimal("1.00")
 # Screen choice (Mo, 29 Nov 2026 1:58:45 AM, text "1", a native reply to the assistant's 1:27:49 AM mockup image, answering the 1:27:51 AM question
-# "1 = تظهر دايمًا لمدير الموارد ومدير المالية، زي الصورة (توصيتي، الأبسط) / 2 = تظهر بس لما المبلغ يعدّي 25%"; relayed by Main, the reply link
+# "1 = تظهر دايمًا لمدير الموارد ومدير المالية، زي الصورة (توصيتي، الأبسط) / 2 = تظهر بس لما المبلغ يعدّي 25%";, the reply link
 # matches the same message as his 50% reply): the exception tick-box is ALWAYS visible to the HR manager and the finance manager, as in the mockup
-# (mockup-advances-cap-exception.png). The template is NOT changed yet: it is built when Main says start.
+# (mockup-advances-cap-exception.png). The template is NOT changed yet: it is built when Instinct says start.
 
 
 class CapExceptionError(ValueError):
@@ -74,7 +74,7 @@ def reserved_amount(db: Session, employee_id: int, payroll_month: date, exclude_
     Item 4 of the payroll rules the owner approved (26-28 Nov 2026, «موافق» on all twelve items at 16:32) reads
     "Installment advances (1-36 months, outside the 25% cap) stay": an installment advance is outside the cap, so it
     neither counts against the month's room nor is refused by it. A change on 10 Dec 2026 that put both kinds under
-    the cap was withdrawn by Main the same day, after the decision log was checked (Main, 10 Dec 2026).
+    the cap was withdrawn the same day, after the decision log was checked (10 Dec 2026).
     """
     statement = select(func.coalesce(func.sum(AdvanceRequest.amount), 0)).where(
         AdvanceRequest.employee_id == employee_id,
@@ -186,7 +186,7 @@ def create_advance(
     if advance_type not in {"regular", "installment"}:
         raise AdvanceError("request_type", "Invalid advance type.")
     # The typed figure is parsed once: more than two decimals is refused instead of rounded by the column, and a huge
-    # amount is refused with the amount code instead of overflowing Numeric(12, 2) into a failure page (AMT-1, Main
+    # amount is refused with the amount code instead of overflowing Numeric(12, 2) into a failure page (AMT-1, Instinct
     # 10 Dec 2026). The parsed amount is what the cap compares and what is stored.
     try:
         amount = exact_amount(amount)
@@ -403,7 +403,7 @@ def reverse_advance_payment(db: Session, request: AdvanceRequest, actor: str, *,
 
     A paid advance is what payroll deducts from, and nothing reversed it: HR confirming a payment that never happened
     left the employee paying an installment every month for good, and the wrong payment date moved the first deduction
-    to the wrong month with no way to correct it (Main, 10 Dec 2026).
+    to the wrong month with no way to correct it (10 Dec 2026).
 
     The request goes back to approved and its schedule is free again, so marking it paid a second time with the right
     date is the correction. It is refused once an installment has been applied by payroll: the money is in a run, and
@@ -496,12 +496,12 @@ def mark_advance_paid(
 ) -> date:
     """Confirm the payment. The month of the REAL payment date decides the first installment month.
 
-    Rule (Mo's text of 27 Nov 2026 23:51:32, read in meaning, relayed by Main): HR enters the real payment
+    Rule (Mo's text of 27 Nov 2026 23:51:32, read in meaning): HR enters the real payment
     date; it is accepted for its own month until the 5th of the next month (the whole 5th). After that, or
     when that month's payroll run is already approved or closed, the first installment goes into the current
     open month with the written reason and a "retroactive for <month>" label. The date is HR's claim and is
     audited. For an installment advance HR may start deducting later than that month (start_delay_months, 0 to
-    2; Mo's text of 28 Nov 2026 03:46:24, read in meaning, relayed by Main); never earlier. Returns the
+    2; Mo's text of 28 Nov 2026 03:46:24, read in meaning); never earlier. Returns the
     first deduction month."""
     request = _lock_request(db, request)
     if request.status != "approved":
@@ -522,7 +522,7 @@ def mark_advance_paid(
     reason = (reason or "").strip()
     if retroactive_for is not None and not reason:
         raise AdvanceError("paid_reason", "A reason is required when the payment month is already closed.")
-    # Mo, 2 Dec 2026 18:45 (relayed by Main; replaces the 28 Nov "next run" behavior): the first installment is deducted
+    # Mo, 2 Dec 2026 18:45 (relayed; replaces the 28 Nov "next run" behavior): the first installment is deducted
     # in the payroll month of the payment date, even when that month's draft is already prepared (the draft is
     # refreshed below). Approved or closed months were already handled by place_month.
     if first_month != request.payroll_month and request.advance_type == "regular" and request.cap_exception:

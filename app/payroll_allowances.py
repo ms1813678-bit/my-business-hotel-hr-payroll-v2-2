@@ -17,7 +17,7 @@ from app.department_workbook_guard import bounded_workbook_operation
 class AllowanceError(ValueError):
     """A refusal that carries the code the page reports, so each failure shows its own sentence.
 
-    One generic code for every failure told HR nothing about which field to fix (Main, 8 Dec 2026).
+    One generic code for every failure told HR nothing about which field to fix (8 Dec 2026).
     """
 
     def __init__(self, code, message):
@@ -59,7 +59,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         raise AllowanceError('allowance_locked', 'لا يمكن تعديل بدلات مسير معتمد أو مقفول أو له دفعة مسجلة.')
     # An allowance edit changes this month's net, and with it the amount this month carries into a later month. A
     # later month that already exists depends on that figure, so the edit is refused here instead of surfacing at
-    # approval (Main, 8 Dec 2026).
+    # approval (8 Dec 2026).
     if Decimal(item.carried_out_amount or 0) > 0:
         later_month = db.execute(
             select(PayrollItem.id, PayrollRun.status, PayrollRun.period_start)
@@ -70,7 +70,7 @@ def save_allowances(db, *, item_id, amounts, other_note, identity):
         ).first()
         if later_month is not None:
             # The refusal used to say "edit the carry first", and no screen edits the carry: it is computed from this
-            # month's net. Name the step that exists instead (Main, 10 Dec 2026). A draft later month can be cancelled,
+            # month's net. Name the step that exists instead (10 Dec 2026). A draft later month can be cancelled,
             # which frees the edit; a committed one cannot, and then the truth is that the figure is already carried.
             later_status = later_month.status
             month_label = later_month.period_start.strftime('%Y-%m')
@@ -119,7 +119,7 @@ def employees_without_this_month_allowances(db, run, items):
 
     Allowances are not carried automatically, so a month where they were simply not recorded looks exactly like a
     month where they are zero. The sheet and the run screen name those employees as a warning, not a refusal
-    (Main, 8 Dec 2026).
+    (8 Dec 2026).
     """
     from app.allowance_catalog import total as allowance_total
     previous_start = (run.period_start.replace(day=1) - timedelta(days=1)).replace(day=1)

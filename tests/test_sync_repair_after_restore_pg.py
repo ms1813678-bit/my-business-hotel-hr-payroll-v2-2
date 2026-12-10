@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:46 (through Main, item 51): a secondary device that has been restored stops syncing until it is
+"""Mo, 5 Dec 2026 00:46 (item 51): a secondary device that has been restored stops syncing until it is
 paired with the main device again."""
 from app.sync_repair import mark_repair_required, repair_required
 from tests.test_backup_routes import backup_client  # noqa: F401

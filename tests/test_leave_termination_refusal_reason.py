@@ -1,4 +1,4 @@
-"""A refusal raised before the evidence read still reaches the page that shows a reason (Main, 10 Dec 2026)."""
+"""A refusal raised before the evidence read still reaches the page that shows a reason (10 Dec 2026)."""
 from pathlib import Path
 from types import SimpleNamespace
 

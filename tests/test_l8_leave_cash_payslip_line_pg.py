@@ -2,7 +2,7 @@
 
 It is not salary and it keeps its own line, and it is added to the net in the month it is approved (rules item 1, Mo's
 explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). It used to sit outside the net, which printed a figure under
-the net that payment_totals() then refused to pay (Main, 10 Dec 2026). Real PG, synthetic, source amounts."""
+the net that payment_totals() then refused to pay (10 Dec 2026). Real PG, synthetic, source amounts."""
 from datetime import date
 from decimal import Decimal
 import pytest

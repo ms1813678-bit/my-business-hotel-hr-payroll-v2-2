@@ -1,7 +1,7 @@
 """The monthly lateness ladder Mo confirmed on 4 Dec 2026 01:00, and the counters that hang off it.
 
 Bands: late 1-3 min ignored; late 4-8 min counted with six allowed per month; late 9+ deducted at once and
-NEVER counted, with a permission on the day or without one (Main, 10 Dec 2026, restoring Mo's 4 Dec 2026 01:03
+NEVER counted, with a permission on the day or without one (10 Dec 2026, restoring Mo's 4 Dec 2026 01:03
 example - it supersedes the 4 Dec line that counted it and the 10 Dec line that counted only a covered one); early
 departure 1-6 min ignored; early departure over 6 min deducted at once and never counted; the counter
 above 8 cancels every exception except the 1-3 minute lates; the warning is its own counter and never
@@ -53,7 +53,7 @@ def test_late_four_to_eight_minutes_counts_and_is_tolerated_six_times(minutes):
 
 
 def test_late_nine_minutes_and_over_is_deducted_at_once_and_never_counted():
-    """Main, 10 Dec 2026, on Mo's own example: the minutes are charged, the counter does not move. This supersedes
+    """10 Dec 2026, on Mo's own example: the minutes are charged, the counter does not move. This supersedes
     both the 4 Dec 2026 line that counted the 9+ late and the 10 Dec line that counted it when a permission covered
     it."""
     for minutes in (9, 10, 45):
@@ -139,7 +139,7 @@ def test_a_permission_on_a_four_to_eight_minute_late_still_counts_because_that_b
 
 def test_a_nine_minute_late_never_enters_the_counter_with_or_without_a_permission():
     """The permission covers minutes only: the same month and the same 9 minutes, once with a P15 on the day and
-    once without. The counter reads the same; only the money differs (Main, 10 Dec 2026)."""
+    once without. The counter reads the same; only the money differs (10 Dec 2026)."""
     six = [(d, LATE, 5) for d in range(1, 7)]
     plain = run(*six, (7, LATE, 9))
     covered = run(*six, (7, LATE, 9, P15))

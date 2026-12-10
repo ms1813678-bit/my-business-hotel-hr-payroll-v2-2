@@ -1,6 +1,6 @@
 """The answer a request gets once its session is gone (batch 45 item 3).
 
-Main, 6 Dec 2026 (batch 45 item 3): a browser form POST after the session ended used to land on a dead 403 page
+6 Dec 2026 (batch 45 item 3): a browser form POST after the session ended used to land on a dead 403 page
 and lose everything typed. The form now goes to /login?expired=1&next=<screen>, an API/scripted call keeps the 401
 it already relied on, and the next= screen is used after sign-in only when it is a safe same-site path.
 reviewer3 flagged the behaviour as uncovered; this file covers it. Tests only: no app change.

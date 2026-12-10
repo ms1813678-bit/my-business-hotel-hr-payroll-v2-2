@@ -95,17 +95,17 @@ def _refuse_stale_epoch(db, expected_epoch) -> None:
 # The request the current call is serving declared the exclusive gate on its route, or it did not.
 #
 # One name takes the exclusive credential gate (take_exclusive_credential_gate), so the declaration can be checked where
-# the lock is actually taken instead of being inferred from a scan of function names (Main, 10 Dec 2026: rename the
+# the lock is actually taken instead of being inferred from a scan of function names (10 Dec 2026: rename the
 # acquisition, do not rename the read guard). An undeclared write route is not a style problem: the middleware already
 # holds the shared gate on another connection, so the request waits on itself and answers a busy error after the
 # three-second lock timeout on every retry. Failing here names the route instead.
 _REQUEST_DECLARATION: ContextVar[bool | None] = ContextVar("restore_gate_request_declared", default=None)
 # The gate is re-entrant inside one transaction: the leave confirmation reaches it through five helpers and the
 # shift-evidence review through seven, and each nested call used to ask for a lock the same transaction already held
-# (Main, 10 Dec 2026). The record lives on the session and names the TRANSACTION that took it, so it cannot outlive the
+# (10 Dec 2026). The record lives on the session and names the TRANSACTION that took it, so it cannot outlive the
 # lock: a commit or rollback starts a new transaction and the next call takes the gate again. A plain flag that only the
 # middleware cleared was the bug - outside an HTTP request nothing cleared it, so every later call in that context
-# skipped the exclusive gate silently (Main, 10 Dec 2026).
+# skipped the exclusive gate silently (10 Dec 2026).
 _GATE_TRANSACTION_KEY = "exclusive_credential_gate_transaction"
 
 
@@ -227,7 +227,7 @@ STATIC_EXEMPT_PREFIXES = ("/static", "/language")
 # remembered here, and a forgotten one waits on its own exclusive credential upgrade and answers a busy error after the
 # three-second lock timeout - on every retry (the cash-out cancellation, 10 Dec 2026). A route whose transaction takes
 # the exclusive credential/restore gate now says so on itself, and the middleware reads the flag from the matched route
-# instead of matching URLs (Main, 10 Dec 2026).
+# instead of matching URLs (10 Dec 2026).
 EXCLUSIVE_GATE_ATTR = "takes_exclusive_credential_gate"
 
 
@@ -268,7 +268,7 @@ def _matched_endpoint(route, scope, depth: int = 0):
 
 # Names and shapes that mean a handler's transaction takes the exclusive gate. `writing=True` is how the leave
 # readers switch from the shared gate to the exclusive one, and it was the route the declaration scan missed: the
-# review form posted to a route that reached the gate through it and answered 500 (Main, 10 Dec 2026).
+# review form posted to a route that reached the gate through it and answered 500 (10 Dec 2026).
 _GATE_REACH_MARKERS = (
     "take_exclusive_credential_gate",
     "credential_write_guard",
@@ -322,7 +322,7 @@ def assert_gate_routes_declared(application) -> None:
     """Refuse to start when a route reaches the exclusive credential gate without declaring it.
 
     A request-time refusal is a production defect - the user sees a 500 - while the same finding at startup is a build
-    defect, caught before anyone uses the screen (Main, 10 Dec 2026). The scan reads each handler's own source and the
+    defect, caught before anyone uses the screen (10 Dec 2026). The scan reads each handler's own source and the
     helpers defined beside it, which is what caught nothing until `writing=True` was named: the route reached the gate
     through a keyword, not through a guard it called by name.
     """

@@ -739,14 +739,13 @@ def test_the_month_warning_reads_the_cairo_calendar_not_the_host_clock(payroll_c
     00:30 Cairo on 1 January (23:30 UTC on 31 December), a host clock puts December 2025 inside that window and the
     Cairo clock leaves it out, so a review item from that month says which clock the screen read.
     """
-    from datetime import timezone
-    from zoneinfo import ZoneInfo
+    from datetime import UTC
 
     import app.main as main_module
-    import app.open_month as open_month
+    from app import open_month
     from app.threeway_review_store import NOTE_SOURCE, _list_day
 
-    frozen = datetime(2026, 12, 31, 23, 30, tzinfo=timezone.utc)   # 2027-01-01 01:30 Africa/Cairo
+    frozen = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)   # 2027-01-01 01:30 Africa/Cairo
 
     class FrozenDatetime(datetime):
         @classmethod

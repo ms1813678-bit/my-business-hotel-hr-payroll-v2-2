@@ -117,7 +117,7 @@ def test_grouping_modifier_merges_department_groups(db_session):
     assert set(grouped_departments) == {"قسم أ", "قسم ب"}
     flat = _flatten_groups(result.groups)
     # The merged group carries the approved "كل الأقسام" label, translated where it prints: the bare Arabic "الكل"
-    # printed on the English and Chinese monthly workbooks (Main, 7 Dec 2026).
+    # printed on the English and Chinese monthly workbooks (7 Dec 2026).
     assert len(flat) == 1 and flat[0]["department"] == "كل الأقسام"
     assert len(flat[0]["rows"]) == sum(len(g["rows"]) for g in result.groups)
 
@@ -245,7 +245,7 @@ def test_custom_full_month_previous_period_unchanged_base_semantics(db_session):
         period_choice="custom", compare_like_for_like=True,
     )
     result = build_report(db_session, selection, today=date(2026, 11, 15))
-    # Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
+    # Mo, 6 Dec 2026 22:17 (item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
     # whole calendar month immediately before - September alone. The equal-length shift (31/08-30/09) overlapped
     # the August run as well and read about double, which is the defect the reviewer found.
     assert result.comparison["period_label"] == "01/09/2026 – 30/09/2026"
@@ -419,7 +419,7 @@ def test_previous_period_custom_range_unchanged(db_session):
     assert _comparison_period(date(2026, 10, 5), date(2026, 10, 19)) == (date(2026, 9, 20), date(2026, 10, 4))
     # The plain shift itself is unchanged - a 31-day month still lands across two months.
     assert _previous_period(date(2026, 10, 1), date(2026, 10, 31)) == (date(2026, 8, 31), date(2026, 9, 30))
-    # Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): every report compares
+    # Mo, 6 Dec 2026 22:17 (item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): every report compares
     # against the whole calendar months immediately before, exactly, so a 31-day month no longer adds the two
     # months the plain shift landed on. This replaces the earlier note that the custom report kept the shift.
     assert _comparison_period(date(2026, 10, 1), date(2026, 10, 31)) == (date(2026, 9, 1), date(2026, 9, 30))
@@ -604,7 +604,7 @@ def test_monthly_route_finance_gets_advances_and_staff_actions(client_factory):
 
 def test_the_payroll_chart_sheet_prints_whole_pounds(db_session):
     """The chart's own table was the last money cell outside the printed rule: it held 5999.6 with a General number
-    format while the PDF printed 6000 for the same month (reviewer through Main, 9 Dec 2026)."""
+    format while the PDF printed 6000 for the same month (reviewer, 9 Dec 2026)."""
     from io import BytesIO
 
     from openpyxl import load_workbook

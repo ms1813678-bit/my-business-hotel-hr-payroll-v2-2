@@ -1,7 +1,7 @@
 """Every test file carries a weight in the CI timing map, on the head, not after the push.
 
 `scripts/run_ci_suite.py` refuses to plan a Linux run when a tracked test file has no measured weight, and that refusal
-killed two CI runs in a row in the first minute: two files the first time, six the next (Main, 10 Dec 2026). The check
+killed two CI runs in a row in the first minute: two files the first time, six the next (10 Dec 2026). The check
 lived inside the planner, so it only showed up after the push. This test runs the same check at the head.
 """
 import json

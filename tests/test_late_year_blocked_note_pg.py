@@ -1,6 +1,6 @@
 """The late-year screen's blocked row on a real migrated database, in a database of its own.
 
-Main, 9 Dec 2026: «رسالة ضايعة معناها الموظف مش فاهم ليه العملية رفضت». The screen blocked a row per employee and printed
+9 Dec 2026: «رسالة ضايعة معناها الموظف مش فاهم ليه العملية رفضت». The screen blocked a row per employee and printed
 one generic badge for every cause. The SQLite harness could not show the row at all (zero rows), so this runs against a
 migrated PostgreSQL database that the test creates and drops.
 """

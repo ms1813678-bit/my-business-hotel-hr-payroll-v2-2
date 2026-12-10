@@ -64,9 +64,9 @@ def _with_snapshot(conflict, values):
 
 
 def test_accept_of_edit_on_deleted_is_an_explicit_undelete():
-    """Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Main deleted the row and keeps no values, so the
+    """Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Instinct deleted the row and keeps no values, so the
     record comes back from the device's own copy, and the marked create is what tells every device to drop its
-    tombstone (Main, 9 Dec 2026, decision (ج))."""
+    tombstone (9 Dec 2026, decision (ج))."""
     e = conflicts_for(mk([("set", "employees", EMP, "full_name", "A", "B")]), deleted={("employees", EMP)})[0]
     ops = resolve_conflict(_with_snapshot(e, {"full_name": "A", "nationality": "Egyptian"}), ACCEPT)
     assert [o.kind for o in ops] == ["create", "set", "set"]

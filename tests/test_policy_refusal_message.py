@@ -1,6 +1,6 @@
 """A refused policy save says why, on the screen the owner is looking at.
 
-Main, 9 Dec 2026: «رسالة ضايعة معناها الموظف مش فاهم ليه العملية رفضت». The preview and confirm routes used to redirect
+9 Dec 2026: «رسالة ضايعة معناها الموظف مش فاهم ليه العملية رفضت». The preview and confirm routes used to redirect
 to one blanket sentence whatever the engine refused. The refusal now carries a code and the screen prints the sentence
 for that code. The blanket sentence stays for a refusal the engine has no sentence for yet.
 """
@@ -169,7 +169,7 @@ def test_the_department_screen_prints_the_compare_sentence(code, expected, absen
 
 
 def test_an_unmapped_refusal_leaves_the_sentence_to_the_screen_and_the_generic_line_is_the_screen_s_own():
-    """Main's decision (9 Dec 2026), corrected the same day: it used to pin that the unmapped code `1` always gets the
+    """the decision (9 Dec 2026), corrected the same day: it used to pin that the unmapped code `1` always gets the
     generic line. That made the screen's own sentence dead code - every refusal read "unexpected error" even where the
     screen knew what to tell the manager. It pins the other way round now: an unmapped code returns no sentence, so the
     screen prints its own, and the generic line is what a screen prints when it has nothing better.

@@ -1,6 +1,6 @@
 """The manager reads an owner sentence for a refusal, never the engine's English text.
 
-Main, 9 Dec 2026: POST /review answered one blanket 400 for every refusal, so the manager could not tell which check
+9 Dec 2026: POST /review answered one blanket 400 for every refusal, so the manager could not tell which check
 failed, and the sentence was the same when nothing was wrong. The engine's own messages are English and written for a
 developer, so they are mapped to Arabic sentences here and the raw text goes to the log.
 

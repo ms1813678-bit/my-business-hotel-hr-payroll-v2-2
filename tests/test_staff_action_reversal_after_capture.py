@@ -2,7 +2,7 @@
 
 The run captures a financial entry before anyone approves the month, and cancelling refused any entry with a run or an
 applied timestamp. So an entry carried into a draft month could not be withdrawn: the money sat in a month nobody
-wanted it in, and the only exit was cancelling the whole run (Main, 10 Dec 2026). The cancellation now releases it from
+wanted it in, and the only exit was cancelling the whole run (10 Dec 2026). The cancellation now releases it from
 the draft, audits the release, and rebuilds the draft without it. Once the month is approved the money is committed and
 the refusal names the step that exists: an opposite entry in next month's run.
 

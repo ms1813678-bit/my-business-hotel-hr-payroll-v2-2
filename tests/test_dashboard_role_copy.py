@@ -2,7 +2,7 @@
 
 The subtitle told every role that the page lists «المهام التي تحتاج قرار مسؤول الموارد البشرية»: the finance manager
 was handed the HR manager's queue and their own went unnamed (reviewer's user journey on the paid head, 10 Dec 2026,
-through Main). The task cards follow the same rule: a card opens a screen, and the role that cannot save on that screen
+through Instinct). The task cards follow the same rule: a card opens a screen, and the role that cannot save on that screen
 is not given the card.
 """
 
@@ -103,7 +103,7 @@ def test_a_count_on_the_dashboard_is_never_printed_as_money(client):
     """The advances card counted right and printed wrong.
 
     It showed «1.00» for one pending request, because the count went through fmt_money (always two decimals). The number
-    was correct in the database and unreadable on the owner's morning screen (Main, 10 Dec 2026). Counts go through
+    was correct in the database and unreadable on the owner's morning screen (10 Dec 2026). Counts go through
     fmtcount, and this pins it: no card on the dashboard prints a count with a decimal part.
     """
     import re as _re

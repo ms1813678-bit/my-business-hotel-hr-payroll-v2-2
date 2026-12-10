@@ -363,7 +363,7 @@ def test_explicit_amount_is_rejected_when_dates_are_given(db):
 
 
 def test_stored_refund_refuses_a_cancelled_absence_line(db):
-    """A cancelled absence line took no money out of the pay, so there is nothing to refund (Main, 4 Dec 2026)."""
+    """A cancelled absence line took no money out of the pay, so there is nothing to refund (4 Dec 2026)."""
     import json
     from app.models import PayrollItem
     from app.staff_actions_workflow import stored_absence_refund

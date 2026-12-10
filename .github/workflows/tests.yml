@@ -12,7 +12,7 @@ on:
 permissions:
   contents: read
 
-# The branch group is back, without the sha, and this is the measurement that decided it (Main, 10 Dec 2026). With the
+# The branch group is back, without the sha, and this is the measurement that decided it (10 Dec 2026). With the
 # sha in the group a new push queues its own whole run behind the one already going, so the newest head never gets a run
 # of its own: from c362436b to eb06584c no run started for the newest head at all, because the branch moved faster than
 # a run takes. Without the sha a push cancels the run it supersedes. Neither line of YAML protects a run; the protection
@@ -25,7 +25,7 @@ concurrency:
   # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
   # own siblings. The event name is in the group so a manual run is not in the same group as a push: a push
   # still cancels the push it supersedes, and a second manual run still cancels the first, but a push no
-  # longer cancels a manual run that is collecting evidence (Main, 10 Dec 2026).
+  # longer cancels a manual run that is collecting evidence (10 Dec 2026).
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
@@ -36,7 +36,7 @@ jobs:
     # cancelled run reports nothing about the commit it was testing. The event name is in the group for the
     # same reason as the workflow level: a push and a manual dispatch on the same sha are not one group, so a
     # dispatch cannot cancel the push's shards (measured on cf5f1670: the three push shards were cancelled
-    # 11:51:02-07 and the dispatch started 11:51:04; Main, 10 Dec 2026).
+    # 11:51:02-07 and the dispatch started 11:51:04; 10 Dec 2026).
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-pytest-${{ github.sha }}-${{ github.event_name }}
       cancel-in-progress: false

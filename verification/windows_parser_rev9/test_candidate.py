@@ -956,7 +956,7 @@ def test_win_wall_kill():
 def test_win_cpu_limit_kills_busy_loop_before_wall():
     t = time.monotonic()
     # The wall budget stays far above the assertion so a pass still proves the CPU limit killed the loop and not the
-    # clock: a busy runner took 8.03 s to do it once, which said nothing about the product (Main, 8 Dec 2026).
+    # clock: a busy runner took 8.03 s to do it once, which said nothing about the product (8 Dec 2026).
     with pytest.raises(w.IsolationError): _real('while True: pass', wall=20, cpu_seconds=1)
     assert time.monotonic() - t < 12
 

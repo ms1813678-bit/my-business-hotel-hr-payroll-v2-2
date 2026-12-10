@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import app.main  # noqa: F401  (registers the route-level TEXT dicts at import, so this guard does not depend on
-# another test module importing app.main first; on its own it reported nine false leaks — Main, 7 Dec 2026, item W2)
+# another test module importing app.main first; on its own it reported nine false leaks — 7 Dec 2026, item W2)
 from app.i18n import _translate_value, translate_html
 from scripts.i18n_audit import AR, Extractor, TEMPLATES
 
@@ -83,7 +83,7 @@ def test_every_arabic_failure_message_raised_in_the_app_translates():
 def test_every_template_compiles():
     """A template that will not compile 500s every page that renders it, and only the pages some test happens to render
     would notice. leave_cash_out.html carried an unclosed {% if %} around the article 125 block and nothing caught it
-    until a PostgreSQL cash-out test rendered the page (reviewer 3 through Main, 8 Dec 2026)."""
+    until a PostgreSQL cash-out test rendered the page (reviewer 3, 8 Dec 2026)."""
     broken = []
     for tpl in sorted(TEMPLATES.glob('*.html')):
         try:

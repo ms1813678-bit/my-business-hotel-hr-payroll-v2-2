@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:38 (through Main, option 1): a hire date after today is rejected with a clear message.
+"""Mo, 5 Dec 2026 00:38 (option 1): a hire date after today is rejected with a clear message.
 
 The wording is his, approved 00:40 in Arabic, English and Chinese. Every write path that takes a hire date uses the same
 check: the employee form, the AI create/rehire plans and the rehire form.

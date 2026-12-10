@@ -1,4 +1,4 @@
-"""The experience certificate paragraph is Mo's final text (relayed by Main, 5 Dec 2026): exact in each language."""
+"""The experience certificate paragraph is Mo's final text (5 Dec 2026): exact in each language."""
 from datetime import date
 
 import pytest
@@ -31,7 +31,7 @@ def test_chinese_is_exact():
 def test_no_reason_for_leaving_and_hotel_name_is_english_everywhere():
     for language, text in t.TEXT.items():
         assert "{reason}" not in text and "reason" not in text.lower()
-        assert "{hotel}" in text  # the hotel name is English in every language (Main, 5 Dec 2026)
+        assert "{hotel}" in text  # the hotel name is English in every language (5 Dec 2026)
     assert t.HOTEL_NAME == "M.Y. Business Hotel"
 
 

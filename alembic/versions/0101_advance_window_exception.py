@@ -1,6 +1,6 @@
 """Advance request-window exception (item 4, letter j). Depends on 0100_insurance_entries. Adds four columns and one check to advance_requests.
 
-Mo (28 Nov 2026 20:11:44, read in meaning, relayed by Main): advance requests stay allowed only on days 15-22 of the month, and an
+Mo (28 Nov 2026 20:11:44, read in meaning): advance requests stay allowed only on days 15-22 of the month, and an
 exception to that window exists. The mandatory written reason mirrors the cap-exception decision (29 Nov 2026 00:44:47); the roles that
 may grant it are an OPEN QUESTION to Mo (sent 30 Nov 2026 16:58), parameterised in app.advance_workflow.WINDOW_EXCEPTION_ROLES."""
 from alembic import op

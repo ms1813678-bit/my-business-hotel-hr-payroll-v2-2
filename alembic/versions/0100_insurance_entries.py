@@ -64,7 +64,7 @@ def upgrade():
     END; $$ LANGUAGE plpgsql""")
     op.execute('CREATE TRIGGER trg_insurance_entry_insert BEFORE INSERT ON employee_insurance_entries '
                'FOR EACH ROW EXECUTE FUNCTION check_insurance_entry_insert()')
-    # Main-only commit invariant: an employee that HAS an HR entry carries the latest entry in its mirror columns. Both
+    # Instinct-only commit invariant: an employee that HAS an HR entry carries the latest entry in its mirror columns. Both
     # sides are checked at commit. A secondary device has an empty entries table, so it still accepts normal mirror pulls.
     op.execute("""CREATE FUNCTION check_insurance_mirror(emp integer) RETURNS void AS $$
     DECLARE latest employee_insurance_entries%ROWTYPE; mirror employees%ROWTYPE;

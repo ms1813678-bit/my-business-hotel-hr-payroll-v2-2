@@ -134,10 +134,10 @@ def _make_before_commit(device_id, stamp_now=False):
                     old, new = (_parent_uid(session, entity, column, v) for v in (old, new))
                 written.append(record_change(session, device_id=device_id, entity=entity, uid=uid, field=field,
                                              old=old, new=new, restore_epoch=epoch))
-        # Main numbers its own edits as it writes them, in this transaction, in this order. Leaving them unnumbered
+        # Instinct numbers its own edits as it writes them, in this transaction, in this order. Leaving them unnumbered
         # until the next GET /sync/pull let a row written later take a lower main_seq than one written earlier: a main
         # row written at 06.403 waited for a pull while the correction row written 1.5 s later took its number in the
-        # push, so the newer row exported first (Main, 9 Dec 2026, rows id=34 and id=36). A device chains on its own
+        # push, so the newer row exported first (9 Dec 2026, rows id=34 and id=36). A device chains on its own
         # origin_counter, so the swap never lost a change, but the export order no longer matched the write order.
         if stamp_now and written:
             stamp_main_seq(session, written)

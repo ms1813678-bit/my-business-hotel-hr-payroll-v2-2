@@ -38,7 +38,7 @@ from app.sync_change_log import SyncLogError
 
 PENDING = "pending"          # redeem() result: a re-pairing waits for the administrator
 ID_IN_USE = "device_id_in_use"
-# Main, 9 Dec 2026, verbatim. The device id was already used by a device that pushed to main, so a device starting at
+# 9 Dec 2026, verbatim. The device id was already used by a device that pushed to main, so a device starting at
 # counter 1 would replay counters main has applied: its pushes become conflict rows while the device says "applied".
 ID_IN_USE_SENTENCE = "المعرّف ده مستخدم على جهاز قديم. استخدم معرّف جديد للجهاز الجديد."
 
@@ -183,7 +183,7 @@ def approve_repair(db, *, slot, now, device_id=None):
     state.role = pending["role"]
     state.status = "active"
     state.paired_at = now.astimezone(timezone.utc)
-    # The counters are NOT reset. Main keeps this device's old change-log rows 1..N (unique per device and counter), so
+    # The counters are NOT reset. Instinct keeps this device's old change-log rows 1..N (unique per device and counter), so
     # restarting at 0 would make every resend a duplicate and every new row a gap: the device would be stuck. The device
     # keeps its chain and continues at N+1; the old pull position is kept too, so the device resyncs from main on its
     # next pull. WRITER DEFAULT (not an owner decision; the sync design agent agrees, as relayed).

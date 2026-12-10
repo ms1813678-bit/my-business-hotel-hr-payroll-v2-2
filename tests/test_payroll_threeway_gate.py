@@ -35,7 +35,7 @@ def db(monkeypatch):
 
 def _in_service_employee(db):
     """A payroll run needs someone to pay. The empty-run trap refuses a month with no employee in service, and that
-    refusal is the point of the guard: the test supplies the staff instead of the guard being loosened (Main, 10 Dec
+    refusal is the point of the guard: the test supplies the staff instead of the guard being loosened (10 Dec
     2026)."""
     department = Department(name="Reception", active=True)
     db.add(department); db.flush()
@@ -111,7 +111,7 @@ def _ack_rows(db):
 
 
 def test_the_acknowledgement_is_written_to_the_audit_trail(db, monkeypatch):
-    """Main, 5 Dec 2026: the acknowledgement is a decision that carries the month, so the trail records who, when and
+    """5 Dec 2026: the acknowledgement is a decision that carries the month, so the trail records who, when and
     which month."""
     _open_items(monkeypatch, 3)
     _approved_month(db)

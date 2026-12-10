@@ -55,8 +55,8 @@ def words_from_amount(salary):
     from app.salary_words import currency_words
 
     # No currency name inside the words: the sentence around them already says «جنيه مصري فقط» / "Egyptian Pounds" /
-    # «埃及镑», and printing it twice is the defect the review called CERT-F (Mo through Main, 9 Dec 2026). `unit=False`
-    # is asked for by name because the complete form is the default (Main, 10 Dec 2026).
+    # «埃及镑», and printing it twice is the defect the review called CERT-F (Mo, 9 Dec 2026). `unit=False`
+    # is asked for by name because the complete form is the default (10 Dec 2026).
     return currency_words(printed_pounds(Decimal(salary)), unit=False)
 
 
@@ -66,7 +66,7 @@ def validate(values):
         value = values.get(key, '')
         # The Latin name is the one field that may be empty: printing never waits on it. The Arabic block prints the
         # Arabic name; the English and Chinese blocks print the Latin one, spelled from the Arabic name when HR left
-        # the box empty, and a hand-typed Latin box wins over the spelling (Main, 10 Dec 2026 2:06pm).
+        # the box empty, and a hand-typed Latin box wins over the spelling (10 Dec 2026 2:06pm).
         # The document kind is optional and defaults to the national ID, so every existing caller keeps working.
         # The two words fields are display only: the printed words are computed from the number, so an empty box must
         # never stop a certificate (review item CERT-2).
@@ -103,13 +103,13 @@ def validate(values):
         raise ValueError('أدخل إجمالي راتب صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.') from exc
     # The approved ceiling is a BASIC-salary limit (app/employee_limits.py, Mo 6 Dec 2026), so it is applied to the
     # basic the certificate reads, not to this total: a total above it can be a normal basic plus allowances
-    # (CERT-2, Main, 9 Dec 2026). The issue route compares this number with the month's own total and refuses any
+    # (CERT-2, 9 Dec 2026). The issue route compares this number with the month's own total and refuses any
     # difference, which is what stops a request that never went through the form (CERT-H).
     return result
 
 
 # A blank printed certificate keeps every approved sentence and puts a writing line where the value was
-# (Mo through Main, 5 Dec 2026: approved text verbatim, an inline value becomes a line inside the sentence).
+# (Mo, 5 Dec 2026: approved text verbatim, an inline value becomes a line inside the sentence).
 BLANK = '________________'
 
 
@@ -134,7 +134,7 @@ def paragraphs(values, blank=False):
     kind = (v.get('id_kind') or 'national') if not blank else 'national'
     id_label = ID_LABELS.get(kind, ID_LABELS['national'])
     from app.ar_translit import LatinNameRequired, latin_spelling
-    # The block speaks its own language (Main, 10 Dec 2026): the Arabic block keeps the Arabic name, and the English
+    # The block speaks its own language (10 Dec 2026): the Arabic block keeps the Arabic name, and the English
     # and Chinese blocks carry the Latin spelling. The generator writes it, what HR typed wins over it, and only when
     # there is nothing to spell does printing stop and ask for the Latin name - it used to print the Arabic name in
     # both blocks instead. The certificate is Arabic + Chinese by decision, and that is not an exception to the rule.
@@ -157,7 +157,7 @@ def paragraphs(values, blank=False):
     ]
     zh = [
         f"日期：{zd(issued)}", f"致：{v['bank_zh']}", '您好！',
-        # No honorific before the name (Mo through Main, 10 Dec 2026): the sentence wrote 先生, which is "Mr.", so a
+        # No honorific before the name (Mo, 10 Dec 2026): the sentence wrote 先生, which is "Mr.", so a
         # female employee was certified to her bank as a man. The record holds no gender, and a new field is a new
         # question for Mo, so the name stands alone - the usual shape in a Chinese certificate and never wrong.
         f"兹证明，{named_zh}（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
@@ -180,7 +180,7 @@ def paragraphs(values, blank=False):
 
 
 # The certificate is printed on one A4 page. The old gate counted characters, including the English sheet that is not
-# printed at all in the Arabic and Chinese UIs, so it could refuse a certificate that fits (Main, 7 Dec 2026, batch 50
+# printed at all in the Arabic and Chinese UIs, so it could refuse a certificate that fits (7 Dec 2026, batch 50
 # item 13). The height is now estimated from the layout the page actually uses: A4 portrait, 17 mm side margins,
 # 14 mm top and bottom, 10 pt body at 1.55 line height.
 _PAGE_TEXT_WIDTH_PT = 499.0    # 210 mm - 2 x 17 mm

@@ -64,7 +64,7 @@ def test_a_leave_draft_in_a_later_year_is_refused(draft_db):
 
 
 def test_a_leave_draft_may_end_in_the_next_year(draft_db):
-    """Main, 9 Dec 2026: a hotel cannot refuse 29 December to 3 January, so the end may leave the draft year.
+    """9 Dec 2026: a hotel cannot refuse 29 December to 3 January, so the end may leave the draft year.
 
     This replaces the earlier pin that refused it: HR would have filed two invented requests for one real absence,
     and the ledger could not say which year the days came from.

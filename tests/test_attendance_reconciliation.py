@@ -565,7 +565,7 @@ def test_day_with_a_fingerprint_punch_and_no_schedule_appears_for_review():
 
 
 def test_program_and_fingerprint_clock_within_a_minute_are_the_same_event():
-    """Mo approved the one-minute tolerance on 6 Dec 2026 (through Main): 60 seconds is a match, not a mismatch."""
+    """Mo approved the one-minute tolerance on 6 Dec 2026 : 60 seconds is a match, not a mismatch."""
     result = reconcile_attendance_day(
         work_date=date(2026, 11, 1),
         shift_pattern=pattern("day", "08:00", "16:00"),

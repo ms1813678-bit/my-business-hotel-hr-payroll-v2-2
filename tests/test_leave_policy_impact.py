@@ -38,7 +38,7 @@ def test_sick_no_longer_moves_annual_and_nothing_is_posted(history_context):
     before=snapshot()
     result=preview_earned_policy_impact(db,**args)
     annual=next(r for r in result.rows if r.code=='A')
-    # Mo 4 Dec 2026 22:04 (through Main): a policy that switches sick deduction on changes nothing, because sickness never
+    # Mo 4 Dec 2026 22:04 : a policy that switches sick deduction on changes nothing, because sickness never
     # reduces the annual accrual any more.
     assert annual.before_earned==annual.after_earned and annual.earned_delta==0
     assert next(r for r in result.rows if r.code=='W').earned_delta==0

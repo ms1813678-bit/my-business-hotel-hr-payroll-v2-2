@@ -174,7 +174,7 @@ def test_command_disables_background_mode():
 
 
 def test_login_base_and_recover_link_the_hotel_icon():
-    """The tab icon is the hotel's own icon since Mo, 10 Dec 2026, through Main: the vendor logo left the product."""
+    """The tab icon is the hotel's own icon since Mo, 10 Dec 2026: the vendor logo left the product."""
     root = Path(__file__).resolve().parents[1]
     assert (root / "app" / "static" / "hotel.ico").is_file()
     for name in ("base", "login", "recover"):
@@ -431,7 +431,7 @@ def test_stop_script_closes_only_the_own_profile_window():
 
 def test_installer_puts_the_program_and_the_backups_under_the_hotel_folder():
     # Mo, 22 Nov 2026 19:27: program, database and backups live in C:\HotelHR, admin-only from Windows. Writing
-    # under C:\ needs elevation, so the per-user install is gone on purpose (Main, 8 Dec 2026).
+    # under C:\ needs elevation, so the per-user install is gone on purpose (8 Dec 2026).
     root = Path(__file__).resolve().parents[1]
     iss = (root / "installer" / "MYBusinessHotelHR.iss").read_text(encoding="utf-8")
     assert "DefaultDirName=C:\\HotelHR\\program" in iss

@@ -213,7 +213,7 @@ def test_the_hr_managers_edit_screen_writes_a_notice_only_when_the_salary_change
 
 
 def test_a_finance_device_edits_employee_fields_like_hr_and_salary_still_goes_through_a_notice(env):
-    """Parity (Mo, 3 Dec 2026 22:58:13, relayed by Main): a finance device writes like the HR device. Salary still travels
+    """Parity (Mo, 3 Dec 2026 22:58:13): a finance device writes like the HR device. Salary still travels
     as one notice record, never as a direct set."""
     assert may_edit("finance", "employees", "full_name") is True
     assert may_edit("finance", "employees", "phone") is True
@@ -236,7 +236,7 @@ def test_a_missing_effective_date_or_hire_date_is_named_not_crashed():
 
 
 def test_an_amount_outside_the_printable_range_is_named_not_crashed():
-    """SAL-1, Claude review through Main, 9 Dec 2026: the two-decimal check ran before the range check, so
+    """SAL-1, Claude review, 9 Dec 2026: the two-decimal check ran before the range check, so
     Decimal("1E+40"), Decimal("1e400") and a 29-digit entry made quantize() raise InvalidOperation and the request
     answered 500 instead of saying the amount is invalid."""
     from app.salary_notices import salary_change_problem

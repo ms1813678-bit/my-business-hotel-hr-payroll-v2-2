@@ -3,7 +3,7 @@
 GET /forms/clearance and POST /forms/clearance/print answered 500 for any employee with a saved leave decision and a
 carried month, in every language: read_termination_evidence took the EXCLUSIVE restore gate inside a request that
 already held the SHARED one on the same key from the middleware connection, so the request waited on itself until the
-3-second lock_timeout raised LockNotAvailable (log and pg_stat_activity, Main 10 Dec 2026).
+3-second lock_timeout raised LockNotAvailable (log and pg_stat_activity, 10 Dec 2026).
 
 Only a real server can prove this: the deadlock is between two connections, and on SQLite both gates are no-ops. This
 module creates one isolated, freshly migrated database, points BOTH the app session and the middleware gate at it,

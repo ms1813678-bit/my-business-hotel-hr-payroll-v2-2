@@ -27,7 +27,7 @@ def test_pinned_files_are_protected_from_line_ending_conversion():
 
 
 def test_the_pin_refresh_script_is_the_only_door(tmp_path, monkeypatch):
-    """Main, 9 Dec 2026: the pin is refreshed by the script, never by hand. It refuses a stale pin in --check mode and a
+    """9 Dec 2026: the pin is refreshed by the script, never by hand. It refuses a stale pin in --check mode and a
     listed file that no longer exists, so a hand edit cannot quietly leave the pin pointing at bytes that moved."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(

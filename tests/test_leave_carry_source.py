@@ -1,7 +1,7 @@
 """Actual source-year boundary tests, not authority from arbitrary ledger tags."""
 
 # Released annual rows written before 4 Dec 2026 20:55 are handled defensively in carry expiry and cash-out;
-# the product no longer produces that state, so no test builds it here (Main, 8 Dec 2026).
+# the product no longer produces that state, so no test builds it here (8 Dec 2026).
 from datetime import date
 from decimal import Decimal
 import json

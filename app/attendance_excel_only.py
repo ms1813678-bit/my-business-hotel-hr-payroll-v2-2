@@ -1,11 +1,11 @@
 """Per-employee Excel-only attendance setting.
 
-Mo, 2 Dec 2026 18:14 and 18:17 (relayed by Main): HR can mark chosen employees whose attendance is approved from the
+Mo, 2 Dec 2026 18:14 and 18:17 : HR can mark chosen employees whose attendance is approved from the
 department Excel only. For them: no fingerprint input, no lateness, early-leave or fingerprint deduction. Who may set
 it: the HR manager and the assistant manager (Mo's yes of 18:20). A flagged person's day with no Excel entry goes to
 HR review (department_file_auto). Every change writes an audit row.
 
-ATT-1 (Main, 9 Dec 2026): the flag carries the day it took effect and the day it was cleared, so a month reads the flag
+ATT-1 (9 Dec 2026): the flag carries the day it took effect and the day it was cleared, so a month reads the flag
 that was in force in it instead of today's row. A flag set in December must not change how November priced, and a
 cleared flag keeps its history instead of deleting the row. A change that touches a month whose payroll is still open
 writes an audit line on that item, because its figures have to be re-run before it is approved; a closed month never
@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models import AuditLog, AttendanceExcelOnly, Employee, PayrollItem, PayrollRun
 
 # The Excel-only flag is decided by the HR manager and the HR assistant only. Finance keeps its attendance
-# access but does not set this flag (Mo through Main, 7 Dec 2026). The refusal message already said so.
+# access but does not set this flag (Mo, 7 Dec 2026). The refusal message already said so.
 ROLE_OK = ("system_admin", "assistant_manager")
 
 
@@ -41,7 +41,7 @@ def _month_bounds(month: date) -> tuple[date, date]:
 def flagged_ids(db, month: date | None = None) -> set:
     """Employees whose attendance comes from the Excel only, in that month when one is given (ATT-1).
 
-    A month is read on its LAST day (Main, 9 Dec 2026): it is an Excel month when the flag was in force when the month
+    A month is read on its LAST day (9 Dec 2026): it is an Excel month when the flag was in force when the month
     ended - it took effect on or before that day and was not cleared on or before it. The flag describes how the
     month's attendance was kept: if it was on as the month closed, the month is an Excel month; if it was off, the
     fingerprints are the evidence. A flag switched on and cleared inside the same month therefore leaves that month on

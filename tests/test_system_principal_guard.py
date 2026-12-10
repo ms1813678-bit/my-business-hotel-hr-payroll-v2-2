@@ -1,4 +1,4 @@
-"""The system principal is a narrow, named identity, not a second administrator (Main, 9 Dec 2026)."""
+"""The system principal is a narrow, named identity, not a second administrator (9 Dec 2026)."""
 import os
 from datetime import date
 from uuid import uuid4
@@ -26,7 +26,7 @@ def db():
 def test_the_migration_writes_no_principal_and_first_use_creates_it(db):
     """What this pins now: the identity is created at first use, not by the migration.
 
-    It used to pin the opposite - that `0143` inserted the `system:expiry` row. Main removed that write on 9 Dec 2026
+    It used to pin the opposite - that `0143` inserted the `system:expiry` row. Instinct removed that write on 9 Dec 2026
     because a fresh database holds no business rows (Mo, 27 Nov 2026), so the assertion moved to `ensure_system_principal`
     and the migration's own source is checked for the write it must not make. A static check, because this database may
     already hold the row from an earlier test in the same run.
@@ -43,7 +43,7 @@ def test_the_migration_writes_no_principal_and_first_use_creates_it(db):
 
 
 def test_the_guard_refuses_the_identity_before_it_exists_and_accepts_it_after_the_first_use(db):
-    """Main's order (9 Dec 2026): the guard refuses before `ensure_system_principal`, passes after it, and the row it
+    """the order (9 Dec 2026): the guard refuses before `ensure_system_principal`, passes after it, and the row it
     creates is active, holds the expiry purpose, and is not an administrator."""
     name = f'system:first-use-{uuid4().hex[:6]}'
     with pytest.raises(ValueError, match='Active system principal required'):

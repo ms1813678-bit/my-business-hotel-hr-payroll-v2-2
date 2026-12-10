@@ -9,7 +9,7 @@ name: Extra test groups outside tests
 
 # One Linux job per push and no shards, so the workflow-level group is the whole story: a new push cancels the
 # run it supersedes instead of leaving it queued behind the ones before it. The group carries the event name, so a
-# manual run is not cancelled by a push (Main, 10 Dec 2026).
+# manual run is not cancelled by a push (10 Dec 2026).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true

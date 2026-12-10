@@ -582,7 +582,7 @@ def test_employee_archive_and_rehire_preserve_service_history(client):
         data={
             "csrf_token": token,
             # Same-day rehire is allowed now that item 55 rejects future hire dates
-            # (Main's decision, 5 Dec 2026 01:40).
+            # (the decision, 5 Dec 2026 01:40).
             "new_hire_date": _today_cairo().isoformat(),
             "reason": "Rehired after separation",
         },

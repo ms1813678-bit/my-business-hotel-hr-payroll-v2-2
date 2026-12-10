@@ -486,7 +486,7 @@ def test_shift_touching_the_repeated_fall_back_hour_goes_to_hr_instead_of_auto_a
 
 
 def test_a_listed_p_day_gets_a_decision_form_with_present_absence_and_leave(db):
-    """HR must have a decision on a P day the fingerprint does not cover (Main, 9 Dec 2026).
+    """HR must have a decision on a P day the fingerprint does not cover (9 Dec 2026).
 
     The screen used to draw the decision form only for file codes A, S, U, H and W, so a present day with no punch
     was listed with an empty decision column: the day could never be closed, the month never approved and payroll
@@ -543,7 +543,7 @@ def test_a_day_hr_closed_is_not_counted_as_missing_coverage(db):
     """The coverage number must follow the register and HR's decisions, not only this month's import batches.
 
     After HR closed eighteen listed days by hand the month screen still said 23 employee-days had no coverage,
-    because only attendance rows carrying the month's batch ids were counted (Main, 9 Dec 2026).
+    because only attendance rows carrying the month's batch ids were counted (9 Dec 2026).
     """
     from app.attendance_workflow import summarize_attendance_month_coverage
     from app.models import AttendanceMonth

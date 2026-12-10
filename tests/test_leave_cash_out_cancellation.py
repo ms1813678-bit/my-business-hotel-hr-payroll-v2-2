@@ -2,7 +2,7 @@
 
 The receipt is immutable by design and its ledger debit is what every other module verifies, so deleting it would break
 the ledger proof. Reversing it credits the days back with its own source key, records who cancelled it and why, and
-leaves the debit in place (Main, 10 Dec 2026). A cash-out whose payroll item already carries a payment cannot be
+leaves the debit in place (10 Dec 2026). A cash-out whose payroll item already carries a payment cannot be
 reversed: the money moved.
 
 Real migrated PostgreSQL, reusing the same verified opening and month earning the cash-out suite uses.

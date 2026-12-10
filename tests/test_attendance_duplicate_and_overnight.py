@@ -73,7 +73,7 @@ from tests.test_attendance_calendar_edges import pat  # noqa: E402
     (time(23), datetime(2026, 11, 5, 11, 0), 0),     # exactly 12 h before: not "more than 12"
     (time(23), datetime(2026, 11, 5, 10, 59), -1),   # 12 h 01 before: belongs to the shift that started the day before
     # shift start 07:00: a punch AFTER the start stays on its own date up to fourteen hours, then rolls to the next
-    # day. Main, 9 Dec 2026: the shift that started keeps the punch with a two-hour margin past the twelve hours.
+    # day. 9 Dec 2026: the shift that started keeps the punch with a two-hour margin past the twelve hours.
     (time(7), datetime(2026, 11, 5, 13, 0), 0),      # 6 h after
     (time(7), datetime(2026, 11, 5, 18, 59), 0),     # 11 h 59 after
     (time(7), datetime(2026, 11, 5, 19, 0), 0),      # exactly 12 h after

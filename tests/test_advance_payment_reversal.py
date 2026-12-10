@@ -1,4 +1,4 @@
-"""A payment confirmation that never happened can be reversed (Main, 10 Dec 2026).
+"""A payment confirmation that never happened can be reversed (10 Dec 2026).
 
 mark_advance_paid moved the request to paid and fixed its installments, and nothing reversed it: HR confirming a
 payment that never happened left the employee paying an installment every month for good, and a wrong payment date put

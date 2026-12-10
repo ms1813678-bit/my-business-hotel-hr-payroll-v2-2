@@ -41,7 +41,7 @@ def test_the_month_is_written_the_way_the_page_writes_a_month():
 
 
 def test_a_month_that_cannot_be_read_is_refused_rather_than_printed_or_blanked():
-    """Main, 10 Dec 2026: a value that is not a month is refused, not answered with an empty cell.
+    """10 Dec 2026: a value that is not a month is refused, not answered with an empty cell.
 
     This used to pin the blank: the filter returned "" for anything it could not read, which kept the raw ISO date off
     the page but left a hole where a month belongs, and taught the guard to accept the name. The absence of a month

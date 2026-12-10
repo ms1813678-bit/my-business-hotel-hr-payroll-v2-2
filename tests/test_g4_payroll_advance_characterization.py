@@ -72,7 +72,7 @@ def test_reward_and_other_bonus_do_not_enter_overtime_basis():
 
 
 def test_daily_hours_no_longer_sets_the_divisor():
-    """Mo, 5 Dec 2026 through Main: one divisor for everyone, 8 (9 for the departments HR names).
+    """Mo, 5 Dec 2026: one divisor for everyone, 8 (9 for the departments HR names).
 
     Replaces the old pin (test_security_12h_divisor_changes_rate_only), which asserted that a 12-hour
     employee divided the overtime rate by 12 and got 83.33 for five hours.
@@ -89,7 +89,7 @@ def test_overtime_ledger_amount_is_not_overwritten():
 
 
 def test_deductions_above_earnings_hold_net_at_zero_and_carry_the_excess():
-    # Carry design relayed via Main (not an approval record): net never below zero, excess carried out.
+    # Carry design (not an approval record): net never below zero, excess carried out.
     it = item(advance_deduction=D("9000"))
     recompute_payroll_item(it, NOV)
     assert it.net_pay == D("0.00") and it.carried_out_amount > 0
@@ -193,7 +193,7 @@ def test_idempotent_submission_key_returns_same_request(db):
 
 
 def test_installment_type_exists_and_shares_the_cap(db):
-    """Closed by the owner on 10 Dec 2026 (through Main): an installment advance carries a cap like the regular
+    """Closed by the owner on 10 Dec 2026 : an installment advance carries a cap like the regular
     one, so the 25% of basic is a ceiling for both kinds and the schedule only splits what is allowed."""
     r = mk(db, "1500", kind="installment")         # exactly 25% of 6000, accepted
     aw.approve_advance(db, r, "hr", installment_count=4)

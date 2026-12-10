@@ -251,7 +251,7 @@ def persist_daily_attendance_proposal(
     # against it (payroll_workflow.lateness_is_chargeable), but a note on every such row would put a sentence on
     # almost every day of the trial year and bury the days that need a person. The reason shows where it is acted on:
     # the three-source review item (ISSUE_CODES) and the month warning on the payroll screen (Instinct, 10 Dec 2026,
-    # after Main withdrew the earlier instruction to write source_missing here).
+    # after Instinct withdrew the earlier instruction to write source_missing here).
     db.add(record)
     db.flush()
     db.add(AuditLog(
@@ -273,7 +273,7 @@ def persist_daily_attendance_proposal(
 def validate_security_roster(db, *, period_start: date, period_end: date) -> None:
     """Validate daily Security coverage before attendance reconciliation."""
     security_department = resolve_security_department(db)
-    # Mo, 5 Dec 2026 (through Main, item B): these preconditions apply only when a security department exists with
+    # Mo, 5 Dec 2026 (item B): these preconditions apply only when a security department exists with
     # registered employees. A fresh install with no guards has nothing to validate and is not blocked.
     if security_department is None:
         return
@@ -1242,7 +1242,7 @@ def summarize_attendance_month_coverage(db, month: AttendanceMonth):
     # A day can be covered without a row from this month's batches: the leave register holds every day the department
     # files settled (including the days HR decided from the review list), and a review row HR closed is a decision,
     # not a hole. Counting only the batch rows left HR reading "23 days without coverage" after she had closed all
-    # eighteen of them by hand (Main, 9 Dec 2026).
+    # eighteen of them by hand (9 Dec 2026).
     register_days = db.execute(
         select(LeaveRegisterEntry.employee_id, LeaveRegisterEntry.work_date).where(
             LeaveRegisterEntry.work_date >= month.period_start,

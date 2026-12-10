@@ -20,7 +20,7 @@ Sources: Mo's decisions of 23 to 27 Nov (the desktop-app decision record; his 27
 6. All or nothing: if a sync is interrupted (network, power cut, any error) the whole sync is cancelled and redone from the start. No half-applied sync is ever left behind.
 7. Duplicate employee code created offline: the main device gives the next sequential code. The offline device receives the new code and its local row is corrected.
 8. A new employee created on an assistant device stays pending as incomplete, with an alert to the administrator, until the administrator completes it.
-9. Main restored from an older backup: sync is refused until the administrator decides. Devices that are ahead of the restored main must not silently overwrite it or be overwritten.
+9. Instinct restored from an older backup: sync is refused until the administrator decides. Devices that are ahead of the restored main must not silently overwrite it or be overwritten.
 10. The main device shows when it received each change.
 
 ## 3. Mechanism (proposed, to be confirmed in review)
@@ -59,7 +59,7 @@ What needs the real hotel PCs: real network behavior (Wi-Fi, router and Windows 
 
 ## 6. Build order (each item is a separate reviewed change)
 
-1. This note, reviewed. 2. Change log and per-device counters on every device. 3. Main-side session apply with the merge rules and the conflict table, tested alone. 4. HTTP session and device credentials. 5. Device-side pull and apply. 6. Screens (after mockups). 7. The multi-instance CI harness with the scenarios above, growing alongside items 3 to 5, not after them.
+1. This note, reviewed. 2. Change log and per-device counters on every device. 3. Instinct-side session apply with the merge rules and the conflict table, tested alone. 4. HTTP session and device credentials. 5. Device-side pull and apply. 6. Screens (after mockups). 7. The multi-instance CI harness with the scenarios above, growing alongside items 3 to 5, not after them.
 
 ## 7. Questions for Mo (answered 2026-11-27 18:57)
 
@@ -271,9 +271,9 @@ Design (writer default until reviewed):
   administrator), `sync_device_repaired` (device, "old>new" role). Arabic labels first, EN and ZH in app/i18n.py.
 
 ## Rebaseline after a restore (writer default, not a Mo decision)
-Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/rebaseline` (device token, JSON only, SYNC_ENABLED).
+Command: `python -m app.sync_device_cli rebaseline`. Instinct route: `POST /sync/rebaseline` (device token, JSON only, SYNC_ENABLED).
 
-1. How the device learns the epoch, counter and prev_hash. Main answers `{protocol_version, main_epoch, known_counter, tail_hash}`:
+1. How the device learns the epoch, counter and prev_hash. Instinct answers `{protocol_version, main_epoch, known_counter, tail_hash}`:
    main's restore epoch text, the highest counter main holds for THIS device, and the row hash of main's row at that counter (null
    when 0). Names and numbers only. One audit row (`sync_device_rebaseline_asked`). The 409 refusals carry no epoch, so this call is
    the only discovery path. prev_hash is not sent: the device already holds its own rows, and `tail_hash` proves both logs agree.
@@ -285,7 +285,7 @@ Command: `python -m app.sync_device_cli rebaseline`. Main route: `POST /sync/reb
    `device_has_edits_main_lacks`. For the last, up to 200 rows are listed by entity, uid, field and counter, never values, so the
    administrator can re-enter them by hand (writer default: discarded, re-entered by hand). `discarded_count` is exact.
 4. Not restored (same epoch and our counter not ahead of main's): `not_needed`, no change.
-5. Old log rows on main are kept (append-only). Main drops nothing. The old device id should be revoked.
+5. Old log rows on main are kept (append-only). Instinct drops nothing. The old device id should be revoked.
 6. What can remain after adopt. The device log holds only the device's OWN rows: rows pulled from main are applied with the journal
    hook suppressed and are never in it, so the comparison is exact for own rows and says nothing about pulled data. After adopt the
    device may still hold pulled values that main lost in the restore (main rows from after the backup). They are not removed.
@@ -384,13 +384,13 @@ mockup. The migration number is the writer's to re-chain at assembly.
 ## Salary edits and notices (Q5, Mo, 30 Nov 2026, option 1; migration 0103)
 - The HR manager (main screens) and the finance manager (main screens or a finance device) may edit a salary. It applies at once with an effective date and a reason, same history (`employee_changes`) and audit (`audit_logs`) as the existing edit screen. There is no approval step.
 - The OTHER manager gets a notice: table `salary_change_notices` (employee, old and new salary, effective date, reason, actor role, actor label, status, time, plus read marks). The page `/salary-notices` lists them, with a red counter in the menu for the notices the other role made and this role has not read. The assistant never sees any of it (403 on the page, no rows in its pull).
-- Sync: the notice is a synced entity (`salary_change_notices`), readable by the admin and finance device roles only. A finance device sends its edit as ONE new notice record (employee, new salary, effective date, reason; status pending). A bare `basic_salary` set from any device is still refused. Main validates with the screen's rules (`app/salary_notices.salary_change_problem`: reason, amount with two decimals, date not in the future, not before hire, not in a closed payroll month, employee complete, a real change), then applies the salary, history and audit rows, and stamps old salary, actor role, the device name and status `applied`. The device's own values for those are replaced and main answers with its own change rows, so the device gets the new salary and the completed notice at its next pull. A refusal names the rule (`salary_notice_*`) and applies nothing.
+- Sync: the notice is a synced entity (`salary_change_notices`), readable by the admin and finance device roles only. A finance device sends its edit as ONE new notice record (employee, new salary, effective date, reason; status pending). A bare `basic_salary` set from any device is still refused. Instinct validates with the screen's rules (`app/salary_notices.salary_change_problem`: reason, amount with two decimals, date not in the future, not before hire, not in a closed payroll month, employee complete, a real change), then applies the salary, history and audit rows, and stamps old salary, actor role, the device name and status `applied`. The device's own values for those are replaced and main answers with its own change rows, so the device gets the new salary and the completed notice at its next pull. A refusal names the rule (`salary_notice_*`) and applies nothing.
 - A finance device does not change its local salary when the form is saved; the notice shows "waiting for sync" until main answers.
 - Read marks (`hr_seen_*`, `finance_seen_*`) are local to each database and never sync. A finance device user's read mark does not reach main (writer default).
 - Offline finance edit: the notice reaches the HR manager only at the device's next sync (Mo, 30 Nov 2026: fine).
 - Nobody edits a notice after it exists (refused `salary_notice_not_editable`). Only a finance device may create one; admin and assistant devices cannot.
 
-## Changing the permission definition (Main, 9 Dec 2026)
+## Changing the permission definition (9 Dec 2026)
 
 What a role may receive is defined in two places: `app/sync_visibility.visible_columns` (the columns) and
 `app/sync_device_export.marker_entities` (the entities whose create/delete markers travel). Changing either changes

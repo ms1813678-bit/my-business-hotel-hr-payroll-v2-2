@@ -1,4 +1,4 @@
-"""The resolved tier and the tier the month is earned from must be the same number (Main, 9 Dec 2026).
+"""The resolved tier and the tier the month is earned from must be the same number (9 Dec 2026).
 
 They are computed in two places, `leave_tier_preview.annual_tier_preview` and `department_workbook_tiers.day_tier`.
 When they disagree the workbook prints one figure and the accrual pays another, which is how the 45-day category and

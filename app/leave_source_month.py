@@ -2,7 +2,7 @@
 
 The screen took the newest month earning for the selection and required it to be December. That reads as "the source
 is complete" only while December is the newest month posted: posting January of the next year pushed the completed
-December out of sight and the screen answered 400 for a grant that was fine (review D8, Main 10 Dec 2026). The
+December out of sight and the screen answered 400 for a grant that was fine (review D8, 10 Dec 2026). The
 December that exists is the source, whatever months were posted after it.
 """
 from sqlalchemy import extract, select

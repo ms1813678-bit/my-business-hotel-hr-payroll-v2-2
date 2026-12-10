@@ -1,4 +1,4 @@
-"""A basic-salary change dated in a closed payroll month is refused (Mo, 28 Nov 2026 11:51:19, "منع", via Main).
+"""A basic-salary change dated in a closed payroll month is refused (Mo, 28 Nov 2026 11:51:19, "منع").
 
 Closed means the same as for entries: after the whole 5th of the next month, or the month's run is approved or
 closed. The current month is never blocked, so HR always has a valid date."""

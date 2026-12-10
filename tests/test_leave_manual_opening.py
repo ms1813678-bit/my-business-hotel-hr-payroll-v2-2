@@ -159,7 +159,7 @@ def test_malformed_selfhashed_manual_source_refuses_cleanly(history_context,corr
 
 
 def test_an_opening_basis_before_the_window_is_projected_from_the_window_start(history_context):  # noqa: F811
-    """Main, 9 Dec 2026: an opening entered on 25 Nov 2025 for a month prepared in 2026 is the ordinary case. It used to
+    """9 Dec 2026: an opening entered on 25 Nov 2025 for a month prepared in 2026 is the ordinary case. It used to
     be refused, and that refusal closed six readers of the same projection: the export, the return register, the leave
     register, policy impact, the balance explanation, reconciliation and the termination settlement."""
     import json

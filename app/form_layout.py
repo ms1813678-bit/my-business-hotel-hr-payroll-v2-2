@@ -5,7 +5,7 @@ One A4 PDF page. Two sheet kinds:
   * "en" (English UI): English only, left to right.
 The caller builds a FormDoc (pure data, no database) and calls render_form. Nothing here reads or writes any record.
 The hotel name is the only text allowed outside the sheet's language. The hotel logo sits in the header beside the
-hotel name (Mo's pick of the three mockups, 5 Dec 2026, through Main 19:34); the vertical band keeps its shape.
+hotel name (Mo's pick of the three mockups, 5 Dec 2026, 19:34); the vertical band keeps its shape.
 """
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from io import BytesIO
 
 # Mo, 30 Nov 2026: the hotel name stays English on every page in every language, and it prints once in the header of
-# every sheet (Main, 6 Dec 2026: the AR+ZH header carried it twice). The casing is the one the rest of the app and
-# the approved screen sheet use (Main, 6 Dec 2026: it was upper case only in this module).
+# every sheet (6 Dec 2026: the AR+ZH header carried it twice). The casing is the one the rest of the app and
+# the approved screen sheet use (6 Dec 2026: it was upper case only in this module).
 HOTEL_EN = "M.Y. Business Hotel"
 
 NAVY = "#13203F"
@@ -148,7 +148,7 @@ def _visual(text: str) -> str:
 
 
 # The generic refusal, kept for callers that only need a fallback. A form that does not fit one sheet now names the
-# field, in the language of the page that asked (Main, 10 Dec 2026, who wrote the sentence himself: the old one said
+# field, in the language of the page that asked (10 Dec 2026, who wrote the sentence himself: the old one said
 # «تعذر إكمال العملية.» and left the user with nothing to act on).
 ONE_SHEET_REFUSED = "تعذر إكمال العملية."
 
@@ -175,7 +175,7 @@ def _longest_text(doc: FormDoc, language: str = "ar") -> str:
     """The field whose text pushes the sheet past one page, named the way the sheet labels it.
 
     A box section has no field of its own, so it is named by its section title once rather than twice
-    (Main, 6 Dec 2026: the refusal read 'field "X" in section "X"').
+    (6 Dec 2026: the refusal read 'field "X" in section "X"').
     """
     worst = ("", None, 0)
 
@@ -390,7 +390,7 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
 
     story = []
     # Header: the logo drawing (no white box, no plate) beside the hotel name, then the sheet title on the other
-    # side. Rule (Main, 5 Dec 2026 19:35, on Mo's word): the transparent logo sits straight on white paper; the
+    # side. Rule (5 Dec 2026 19:35, on Mo's word): the transparent logo sits straight on white paper; the
     # rounded white plate is only for a logo that falls inside the navy bar, as on the other three forms.
 
     def header_logo(height_mm=13.0):
@@ -489,7 +489,7 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
     def decorate(canvas, document):
         canvas.saveState()
         page_w, page_h = A4
-        # The paper is white, not the cream of the label cells (Mo, 5 Dec 2026, through Main 19:37): paint it
+        # The paper is white, not the cream of the label cells (Mo, 5 Dec 2026, 19:37): paint it
         # explicitly so no viewer or printer tint shows through. The label cells keep CREAM.
         canvas.setFillColor(colors.white)
         canvas.rect(0, 0, page_w, page_h, stroke=0, fill=1)
@@ -501,11 +501,11 @@ def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:
         canvas.setLineWidth(0.6)
         canvas.line(12 * mm, 14 * mm, 12 * mm + content_w, 14 * mm)
         # The header already carries the hotel name, and a form is one sheet: printing it again at the foot put the
-        # name on the same page twice (Main, 7 Dec 2026, batch 50 item 16, L2). The rule line stays.
+        # name on the same page twice (7 Dec 2026, batch 50 item 16, L2). The rule line stays.
         canvas.restoreState()
 
     # A table wider than the sheet used to pass the one-page check: it spilled sideways and printed clipped instead of
-    # being refused (Main, 7 Dec 2026, batch 50 item 16, L5). A flowable that cannot fit the width counts as not
+    # being refused (7 Dec 2026, batch 50 item 16, L5). A flowable that cannot fit the width counts as not
     # fitting, so the renderer steps the font down and then refuses, exactly as it does for a second page.
     from reportlab.platypus.doctemplate import LayoutError
     for flowable in story:

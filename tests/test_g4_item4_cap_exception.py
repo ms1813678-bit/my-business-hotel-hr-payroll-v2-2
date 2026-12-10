@@ -1,6 +1,6 @@
 """Item 4 letter z, step 1: the advance cap exception (synthetic data, SQLite stand-in like test_advance_routes).
 Mo, 29 Nov 2026 12:42:42 AM: an exception above the 25% cap exists for the HR manager and the finance manager only; 12:44:47 AM ("1", reply to
-Main's 12:44:02 question): the reason is mandatory and recorded. Mo 1:22:48 AM ("توصيتك"): the exception HAS an upper limit; the number is Mo's decision (Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM)): the month's regular advances may not exceed 50%
+the 12:44:02 question): the reason is mandatory and recorded. Mo 1:22:48 AM ("توصيتك"): the exception HAS an upper limit; the number is Mo's decision (Mo, 29 Nov 2026 1:57:32 AM, text "جوبتك 50%" (exact spelling), a native reply to the assistant's 1:27:49 AM mockup message that said the 50% was provisional (Mo wrote only the 50%; "of basic, twice the 25% cap" is the assistant's reading, as the cap is on basic per Mo 12:41:54 AM)): the month's regular advances may not exceed 50%
 of the cap basis (2500.00 here). WRITER DEFAULTS (questions open for Mo): the exception covers ONE advance, no second approver, only the part over the cap is kept for reports. Employee basic 5000, cap 1250.00 (the cap basis for the month has no
 bonus item, so the cap is the same with or without the basic-only change)."""
 from datetime import date
@@ -161,7 +161,7 @@ def test_paid_guard_in_a_moved_month_honours_the_exception(advance_client):
 
 
 def test_exception_has_an_upper_limit_100_percent_of_basis(advance_client):
-    """Mo, 5 Dec 2026 through Main: the ceiling is 100% of the cap basis (it was 50% on 29 Nov)."""
+    """Mo, 5 Dec 2026: the ceiling is 100% of the cap basis (it was 50% on 29 Nov)."""
     c = advance_client; emp = _emp(c)
     with c.test_session_factory() as db:
         with pytest.raises(aw.CapExceptionError, match="cannot take the month's advances above 5000.00"):

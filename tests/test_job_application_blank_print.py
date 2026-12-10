@@ -23,7 +23,7 @@ from app.forms_job_application import (
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 _ARABIC = re.compile(r"[\u0600-\u06ff]")
 _LATIN = re.compile(r"[A-Za-z]{3,}")
-_BRAND = "M.Y. Business Hotel"  # item N (Main, 7 Dec 2026): one spelling of the hotel name everywhere
+_BRAND = "M.Y. Business Hotel"  # item N (7 Dec 2026): one spelling of the hotel name everywhere
 MODULE = Path(fja.__file__)
 
 

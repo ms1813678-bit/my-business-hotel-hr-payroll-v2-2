@@ -95,7 +95,7 @@ def display_exact_text(value):
     """The exact day value without padding zeros, for print.
 
     The ledger keeps its stored scale as evidence (``exact_text``); a printed sheet shows
-    "2.5" where the stored Decimal carries ten trailing zeros (Main, 5 Dec 2026). The value
+    "2.5" where the stored Decimal carries ten trailing zeros (5 Dec 2026). The value
     is never rounded: only zeros to the right of the decimal point are dropped.
     """
     text = exact_text(value)

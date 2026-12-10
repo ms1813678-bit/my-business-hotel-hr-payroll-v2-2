@@ -1,6 +1,6 @@
 """The two annual-entitlement facts on the employee file: the disability category and hazardous work.
 
-Main's queue item 3 (8 Dec 2026). Both default to false, so every employee without them keeps exactly the tier the
+the queue item 3 (8 Dec 2026). Both default to false, so every employee without them keeps exactly the tier the
 existing rules give. A separate migration because a migration already applied is never edited.
 """
 from alembic import op

@@ -1,4 +1,4 @@
-"""A leave request may end in the coming year, and the draft is created through the real service (Main, 9 Dec 2026).
+"""A leave request may end in the coming year, and the draft is created through the real service (9 Dec 2026).
 
 Every earlier test of the year split built its own LeaveRecord, so none of them noticed that `create_leave_draft`
 refused any request whose end date left the draft year: the split code could never run from the screen. These tests

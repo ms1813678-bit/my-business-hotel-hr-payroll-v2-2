@@ -1,4 +1,4 @@
-"""The reserved system account is not a way in (Main, 9 Dec 2026).
+"""The reserved system account is not a way in (9 Dec 2026).
 
 It exists so an automatic ledger write has an actor the audit can name, and it must never be a login.
 """

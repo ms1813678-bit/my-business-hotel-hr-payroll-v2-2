@@ -1,6 +1,6 @@
 """The payslip, employee card and payroll register workbooks carry the logo, and the register is one landscape sheet.
 
-Decision: Main, 5 Dec 2026 (relaying the owner's defect list) - the payslip, employee card and payroll
+Decision: 5 Dec 2026 (relaying the owner's defect list) - the payslip, employee card and payroll
 register .xlsx had no logo, and the register printed on two pages; it must print on one page, landscape.
 Synthetic data only (payslip factory).
 """
@@ -72,7 +72,7 @@ def test_the_print_area_holds_the_whole_sheet_on_one_column(book, name, language
 
 
 def test_the_payslip_prints_one_page_wide_on_portrait_paper(book):
-    """Batch 50 item 8 (Main, 7 Dec 2026): no Excel path is fitted onto one page tall. A single payslip still fits
+    """Batch 50 item 8 (7 Dec 2026): no Excel path is fitted onto one page tall. A single payslip still fits
     one page because its rows fit, not because the sheet is squeezed to make them."""
     sheet = book("payslip", "ar")
     assert (sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight) == (1, 0)

@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:43 and 00:52 (through Main): before a restore the screen shows the newest closed month, approved run
+"""Mo, 5 Dec 2026 00:43 and 00:52 : before a restore the screen shows the newest closed month, approved run
 and recorded payment the selected copy would take back, and the second confirmation is a checkbox, not a typed word."""
 from datetime import date, datetime, timedelta, UTC
 

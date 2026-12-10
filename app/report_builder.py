@@ -46,7 +46,7 @@ from app.models import (
 
 REPORT_TYPE_PAYROLL = "payroll"
 
-# Mo's decision, approved through Main on 7 Dec 2026: the payroll report counts draft payslip lists and attendance
+# Mo's decision, approved on 7 Dec 2026: the payroll report counts draft payslip lists and attendance
 # that was never approved, so it says so above the figures. The numbers do not change and nothing is blocked.
 PAYROLL_DRAFT_WARNING = {
     "ar": "تنبيه: التقرير يشمل مسودات قسائم رواتب أو حضورًا لم يُعتمد بعد، والأرقام المعروضة محسوبة عليها.",
@@ -89,7 +89,7 @@ EMPLOYEE_FIELD_DEFS = [
     ("emp_hire_date", "تاريخ التعيين"),
 ]
 PAYROLL_FIELD_DEFS = [
-    # Mo, 6 Dec 2026 22:17 (through Main, item 3): this column carries the base after proration, so it says so;
+    # Mo, 6 Dec 2026 22:17 (item 3): this column carries the base after proration, so it says so;
     # the plain "الأساسي" is the contracted basis the workbook's Basic column shows.
     ("pay_basic", "الأساسي بعد التناسب"),
     ("pay_allowances", "البدلات والحوافز"),
@@ -124,7 +124,7 @@ NUMERIC_FIELDS = {
     "att_late",
     "att_overtime",
 }
-# Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 6 Dec 2026 22:17-22:19, through Main).
+# Printed money: these columns carry pounds and print as whole numbers, rounded line by line (Mo, 6 Dec 2026 22:17-22:19).
 # "amount" is the money column of the advances and staff-action reports. Without it those cells printed piastres
 # while their total printed whole pounds, so 333.34 + 333.33 + 333.33 printed 1,000.00 against a total of 999
 # (reviewer, 9 Dec 2026). Each line rounds on its own and the total is the sum of the printed lines.
@@ -357,7 +357,7 @@ def _previous_period(start: date, end: date) -> tuple[date, date]:
 def _previous_whole_months(start: date, end: date) -> tuple[date, date] | None:
     """The same number of whole calendar months immediately before, or None if the period is not whole months.
 
-    Mo, 6 Dec 2026 22:17 (through Main, item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
+    Mo, 6 Dec 2026 22:17 (item 1: "اقترن بالفتره بالظبط بجميع حساباتها"): the comparison is the
     period immediately before, exactly, with its own days. An equal-length shift lands a 31-day month across two
     months (1-31 October shifted back is 31 August - 30 September), and the payroll lookup matches runs by
     overlap, so those two months were added together and the comparison read about double.
@@ -789,7 +789,7 @@ class ReportResult:
     empty: bool = False
     # What the total row calls itself. None keeps the plain «الإجمالي»; a report whose total row adds up rows the
     # reader may not want counted (drafts, for instance) names that in the label instead of leaving two figures on the
-    # page that look like they should agree (reviewer through Main, 9 Dec 2026).
+    # page that look like they should agree (reviewer, 9 Dec 2026).
     totals_label: str | None = None
 
 
@@ -1083,7 +1083,7 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
     printed_carried = sum((row["pay_carried_out"] for row in rows), Decimal(0))
     summary = [
         ("إجمالي المستحقات", f"{fmt_pounds(printed_earnings)} ج.م"),
-        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # Mo, 6 Dec 2026 22:19 (item 6): one basis everywhere on the page - advances are inside
         # this total, and the advances line right under it shows how much of it they are.
         ("إجمالي الخصومات", f"{fmt_pounds(printed_deductions)} ج.م"),
         (FIELD_LABELS["pay_advances"], f"{fmt_pounds(printed_advances)} ج.م"),
@@ -1128,12 +1128,12 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         # A "leaver" who is still active may simply lack a payroll run yet.
         still_active_leavers = sum(1 for emp_id in leavers if history_map[emp_id].status == "active")
         # The current column is the same printed figures the summary shows, so the two blocks on one page
-        # cannot disagree (Mo, 6 Dec 2026 22:19, through Main: "القيمه تخرج صحيحه 100%").
+        # cannot disagree (Mo, 6 Dec 2026 22:19: "القيمه تخرج صحيحه 100%").
         comparison = {
             "period_label": f"{prev_start.strftime('%d/%m/%Y')} – {prev_end.strftime('%d/%m/%Y')}",
             "items": [
                 # The fifth field says whether the row is money: a count printed with separators read as an amount
-                # beside the same figure printed plain in the PDF (reviewer through Main, 9 Dec 2026, REP-2).
+                # beside the same figure printed plain in the PDF (reviewer, 9 Dec 2026, REP-2).
                 # Both sides are printed figures: the current column is the sum of the printed lines, so the previous
                 # column has to be the same shape or one row shows two kinds of number.
                 ("المستحقات", printed_earnings, printed_pounds(previous["earnings"]), _pct_change(printed_earnings, previous["earnings"]), True),
@@ -1450,7 +1450,7 @@ def _build_staff_actions_result(db: Session, selection: ReportSelection, start: 
     ]
     rows = _record_rows(employee_map, records, employee_columns, record_columns)
     # Printed money: whole pounds, each approved amount rounded on its own and the total the sum of those
-    # printed lines (Mo, 6 Dec 2026 22:17-22:19, through Main; applied to this page on 6 Dec, item 2 of his answers).
+    # printed lines (Mo, 6 Dec 2026 22:17-22:19; applied to this page on 6 Dec, item 2 of his answers).
     approved_amounts = {"reward": [], "sanction": []}
     for record in records:
         if record.status == "approved" and record.kind in approved_amounts:
@@ -1496,7 +1496,7 @@ _BUILDERS = {
 class PartialPayrollMonth(ValueError):
     """The chosen period covers part of a month, so the payroll figure would be a whole month under a partial header.
 
-    Mo, 6 Dec 2026 (option 3 of three, through Main): refuse a partial month for payroll and make HR choose whole
+    Mo, 6 Dec 2026 (option 3 of three): refuse a partial month for payroll and make HR choose whole
     months. Attendance columns are not affected: a partial period still cuts attendance to those days.
     """
 
@@ -1660,7 +1660,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     for index, (key, _label, numeric) in enumerate(result.columns, start=1):
         if not numeric:
             continue
-        # Whole pounds, the same rule the PDF and the register print (Mo's decision through Main, 7 Dec 2026).
+        # Whole pounds, the same rule the PDF and the register print (Mo's decision, 7 Dec 2026).
         column_formats[index] = "#,##0" if key in MONEY_FIELDS else "#,##0.##"
     for row_cells in sheet.iter_rows():
         for cell in row_cells:
@@ -1690,7 +1690,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     # The rows that repeat on every printed page run from the title to the header row: that range contains the
     # column header and no blank row, so a report that spills onto a second page repeats the title block and the
     # header, never a spacer. Read the header row from here, not from a fixed row number.
-    # Every sheet of the workbook gets the logo and the print setup, not only the first (Main, 7 Dec 2026, batch 50
+    # Every sheet of the workbook gets the logo and the print setup, not only the first (7 Dec 2026, batch 50
     # item 14): the summary and comparison sheets printed with no logo, no A4 and no title rows.
     from app.print_layout import place_xlsx_logo
     for workbook_sheet in workbook.worksheets:
@@ -1759,7 +1759,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
         for department, row in breakdown_rows:
             detail_sheet.append(
                 [department, row.get("emp_code", ""), row.get("emp_name", "")]
-                # Printed money is whole pounds line by line (Mo, 6 Dec 2026 22:17-22:19, through Main). The cells held the exact piastre
+                # Printed money is whole pounds line by line (Mo, 6 Dec 2026 22:17-22:19). The cells held the exact piastre
                 # figures under a #,##0 display, so a cell showed 6,000 while holding 5,999.60 and the column's own
                 # sum disagreed with what the sheet printed (reviewer, 9 Dec 2026).
                 + [float(printed_pounds(value)) for _, value, _ in row["breakdown"]]
@@ -1821,7 +1821,7 @@ class _NumberedCanvas:
                     pages_sink["pages"] = total  # a caller that must fit one page reads this instead of guessing
                 # The page's own number comes from the position in the saved stack, not from `_pageNumber`: the
                 # register printed «صفحة 2 من 1» on its first page while the second said «2 من 2», because the
-                # counter the canvas carries had already moved on when the saved state was drawn (Main, 10 Dec 2026).
+                # counter the canvas carries had already moved on when the saved state was drawn (10 Dec 2026).
                 # A numbered official sheet cannot number itself wrong.
                 for page_index, state in enumerate(self._saved_pages, start=1):
                     self.__dict__.update(state)
@@ -1829,7 +1829,7 @@ class _NumberedCanvas:
                     if header_text and page_index >= header_from_page:
                         # A sheet that is read on its own has to name itself. The hotel, the document and the period
                         # were printed in the body of page one only, so a second page arrived with no idea what it
-                        # was (reviewer, 10 Dec 2026, through Main). One place draws it: this canvas is shared by the
+                        # was (reviewer, 10 Dec 2026). One place draws it: this canvas is shared by the
                         # payslip, the payroll register, the employee card, the monthly report and the custom reports.
                         header_y = self._pagesize[1] - 9 * mm
                         self.setFillGray(0.3)
@@ -2625,8 +2625,8 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             all_rows = [row for group in groups for row in group["rows"]]
 
             def printed_or_total(key):
-                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 6 Dec 2026 22:17-22:19, through Main, and
-                # Main 7 Dec 2026: 100.50 twice printed 202 in the rows and 201 in the total).
+                # The total is the sum of the printed lines, never the exact sum rounded once (Mo, 6 Dec 2026 22:17-22:19, and
+                # 7 Dec 2026: 100.50 twice printed 202 in the rows and 201 in the total).
                 values = [row.get(key) for row in all_rows if row.get(key) is not None]
                 return _printed_total(values) if values else result.totals[key]
 
@@ -2672,7 +2672,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                     comparison_rows.append([Paragraph(cell_(L(label)), cell_style),
                                             # The report page prints money in whole pounds, the same rule the table
                                             # above this block and the Excel follow; two decimals here made the same
-                                            # figure read two ways on one page (Main, 10 Dec 2026).
+                                            # figure read two ways on one page (10 Dec 2026).
                                             Paragraph(cell_(fmt_pounds(current) if is_money else _fmt_count(current)), cell_style),
                                             Paragraph(cell_(fmt_pounds(previous) if is_money else _fmt_count(previous)), cell_style),
                                             Paragraph(cell_(change or "—"), cell_style)])
@@ -3129,7 +3129,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             money_series = report_type != REPORT_TYPE_ATTENDANCE
             for index, (label, value) in enumerate(series):
                 # The chart's own table is money on the payroll series: it printed 5999.6 with a General format
-                # while the PDF printed 6000 (reviewer through Main, 9 Dec 2026).
+                # while the PDF printed 6000 (reviewer, 9 Dec 2026).
                 row = [label, (_money_cell(value) if money_series else value) if value is not None else ""]
                 if absence_series is not None:
                     row.append(absence_series[index][1] if absence_series[index][1] is not None else "")

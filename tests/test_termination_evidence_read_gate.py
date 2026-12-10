@@ -3,7 +3,7 @@
 The clearance screen answered 500 for every employee who had a saved leave decision and a carried month: the read
 path called leave_write_guard, which takes pg_advisory_xact_lock on the restore key, while the request already held
 the SHARED gate on the same key from the middleware connection. The request waited on itself until the 3-second
-lock_timeout killed it (LockNotAvailable, measured from the log and pg_stat_activity; Main, 10 Dec 2026).
+lock_timeout killed it (LockNotAvailable, measured from the log and pg_stat_activity; 10 Dec 2026).
 
 These tests read the gate choice directly, so they fail on the old code without needing a lock to time out: the
 guard is stubbed to record which gate ran, and the first statement after it stops the call.

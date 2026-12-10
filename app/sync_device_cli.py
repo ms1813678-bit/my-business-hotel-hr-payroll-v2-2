@@ -237,7 +237,7 @@ def _pair(args, path, settings, transport_factory, stdin, out):
     except OSError:
         # The main computer is not reachable: its server is closed, or the certificate is not the pinned one. This is the
         # ordinary hotel case (the laptop tries to pair while main is off), and it must read as a network problem, not
-        # as a Python traceback (Main, 9 Dec 2026). Same shape as the --finish branch above.
+        # as a Python traceback (9 Dec 2026). Same shape as the --finish branch above.
         _say(out, cmd="pair", kind="network", reason="network_error")
         return 1
     if isinstance(result, PendingPairing):
@@ -271,7 +271,7 @@ def sync_cycle(cmd, path, state, url, pin, transport, session_factory):
         if res.kind == APPLIED and res.conflicts:
             # The session applied and the counter moved, but these edits were recorded on main as conflicts and the
             # business rows kept main's values. Saying "applied" alone tells the operator the edit landed when it did not
-            # (Main, 9 Dec 2026). Exit stays 0: re-sending the same rows would be wrong, and the pull still runs.
+            # (9 Dec 2026). Exit stays 0: re-sending the same rows would be wrong, and the pull still runs.
             results["push"]["kind"] = APPLIED_WITH_CONFLICTS
             results["push"]["waiting_for_admin"] = res.conflicts
         if res.kind != APPLIED:

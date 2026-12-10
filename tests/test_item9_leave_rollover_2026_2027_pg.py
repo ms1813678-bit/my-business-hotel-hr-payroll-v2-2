@@ -29,7 +29,7 @@ def test_nov_dec_jan_earn_across_the_year_boundary(history_context):
         apply_month_earning(db, operation_id=str(k + 1) * 64, reviewed_digest=review['reviewed_digest'],
                             human_confirmed=True, reason='Synthetic sequential post', **selection)
     nov, dec = plans
-    # Mo 4 Dec 2026 21:25, answer "1" (through Main): January is recorded normally; the 2026 close is only required before
+    # Mo 4 Dec 2026 21:25, answer "1" : January is recorded normally; the 2026 close is only required before
     # a cash-out or a carry out of 2026's balance.
     january = review_month_earning(db, **args(date(2027, 1, 1)))
     assert january['plan']['tier'] == 21

@@ -8,7 +8,7 @@ module never commits. Rules (SYNC_DESIGN 3/4, sync_rules.resolve_conflict):
   that returns the recorded outcome, never a second application;
 - accept/reject semantics come ONLY from resolve_conflict: accept exists for same_field_changed (set),
   delete_against_edit (delete) and edit_on_deleted (an explicit undelete: a marked create plus the record's values from
-  the snapshot the device sent, Main 9 Dec 2026 decision (ج)). create_on_deleted still has no accept, and an
+  the snapshot the device sent, 9 Dec 2026 decision (ج)). create_on_deleted still has no accept, and an
   edit_on_deleted conflict with no stored snapshot cannot be accepted at all -- the screen must say why;
 - an accepted op is applied with ``as_decided=True``: the executor-side
   applier must NOT re-run the base-version check against it, because the

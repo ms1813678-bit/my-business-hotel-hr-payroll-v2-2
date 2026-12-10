@@ -1,6 +1,6 @@
 """The payslip prints the installment plan beside the advance deduction, and refuses when the two disagree.
 
-Main, 10 Dec 2026: no linked schedule prints the deduction line alone (no invented plan, never «installment 1 of 1»);
+10 Dec 2026: no linked schedule prints the deduction line alone (no invented plan, never «installment 1 of 1»);
 a linked schedule prints the installment taken this month with the last one taking the remainder (333/333/334 on
 1,000); and a plan more than a pound away from `advance_deduction` refuses the page instead of printing a figure the
 employee cannot reconcile. Synthetic data only.

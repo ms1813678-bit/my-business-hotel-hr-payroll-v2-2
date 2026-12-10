@@ -45,7 +45,7 @@ def year_earned_annual_days(db, *, employee_id, source_year):
                 total += Fraction(item['signed'])
     # Days released by the standalone annual release are written only into its leave_annual_released audit and sit in
     # no receipt, so the receipt walk above cannot see them. The same verified helper the cash-out source uses proves
-    # those rows, and each counts in the year it was earned (Main, 4 Dec 2026).
+    # those rows, and each counts in the year it was earned (4 Dec 2026).
     from app.leave_month_earning import verified_annual_release_ledger_ids
     from app.models import LeaveBalanceTransaction
     released = verified_annual_release_ledger_ids(db, employee_id)
@@ -60,7 +60,7 @@ def year_earned_annual_days(db, *, employee_id, source_year):
 def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, exclude_cash_out_id=None):
     """Cash days already paid against one source year, exact.
 
-    Mo 1 Dec 2026 19:28 (through Main): the half cap is on the total cash for the source year, so a manual
+    Mo 1 Dec 2026 19:28 : the half cap is on the total cash for the source year, so a manual
     cash-out of the same year's days comes off the settlement's half. A receipt with an explicit source_year
     belongs to it. A manual receipt without one is attributed by the annual earning rows it debited, which is
     the year those days were earned, not the day the cash was paid.
@@ -71,7 +71,7 @@ def cash_paid_for_source_year(db, *, employee_id, leave_type_id, source_year, ex
     total = Fraction()
     # A reversed receipt is not cash paid: cancel_cash_out returned its days to the balance, so counting them here
     # would take them off the half cap while they sit in the balance, and the same days would be spent twice
-    # (Main, 10 Dec 2026).
+    # (10 Dec 2026).
     rows = db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id,
                                                 LeaveCashOut.leave_type_id == leave_type_id,
                                                 LeaveCashOut.cancelled_at.is_(None))).all()

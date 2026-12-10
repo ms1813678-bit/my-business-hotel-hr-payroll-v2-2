@@ -110,7 +110,7 @@ def _main_edits_base(env):
 
 def test_a_create_marker_clears_the_tombstone_so_the_record_can_come_back(env):
     """An accepted undelete on main sends a marked create; the device must forget the delete first, or its own
-    tombstone keeps the record away forever (Main, 9 Dec 2026, decision (ج))."""
+    tombstone keeps the record away forever (9 Dec 2026, decision (ج))."""
     with env.factory() as db:
         _apply_row(db, _row("*", "delete", uid=env.emp_uid), {}, None)
         db.commit()
@@ -124,7 +124,7 @@ def test_a_create_marker_clears_the_tombstone_so_the_record_can_come_back(env):
 
 
 def test_a_changed_permission_definition_is_recorded_once_and_never_stops_the_device(env):
-    """Main, 9 Dec 2026: the device keeps syncing, but the change is recorded where the sync screen shows it."""
+    """9 Dec 2026: the device keeps syncing, but the change is recorded where the sync screen shows it."""
     from app.models import AuditLog
     from app.sync_device_pull import apply_pull_page
     from app.sync_device_client import APPLIED
@@ -148,7 +148,7 @@ def test_a_changed_permission_definition_is_recorded_once_and_never_stops_the_de
 
 
 def test_an_unknown_refusal_code_leaves_the_sentence_to_the_screen():
-    """Main, 9 Dec 2026: the generic line used to be returned for the unmapped code '1', so a screen's own sentence
+    """9 Dec 2026: the generic line used to be returned for the unmapped code '1', so a screen's own sentence
     never appeared and every refusal read "unexpected error". The screen's sentence comes first; the generic line is
     for a screen that has none."""
     from app.refusal_messages import GENERIC_CODE, GENERIC_SENTENCE, sentence_for_code
@@ -160,7 +160,7 @@ def test_an_unknown_refusal_code_leaves_the_sentence_to_the_screen():
     assert sentence_for_code("leave_overdraft", {"leave_overdraft": GENERIC_SENTENCE}) == GENERIC_SENTENCE
 
 
-# ---- a delete made on a DEVICE (Main, 9 Dec 2026) ---------------------------------------------------------------
+# ---- a delete made on a DEVICE (9 Dec 2026) ---------------------------------------------------------------
 
 def test_a_delete_made_on_a_device_reaches_main_and_the_other_devices(wired):
     """From the device end: the assistant deletes a draft on its own device, main drops the record, and the marker
@@ -205,7 +205,7 @@ def test_a_delete_made_on_a_device_reaches_main_and_the_other_devices(wired):
 
 def test_an_edit_on_main_after_the_device_synced_turns_its_delete_into_a_pending_conflict(wired):
     """An edit main made after the device's last sync wins over the device's delete: nothing is deleted, the row lands
-    in the manager's pending conflicts as delete_against_edit, and the record keeps main's value (Main, 9 Dec 2026).
+    in the manager's pending conflicts as delete_against_edit, and the record keeps main's value (9 Dec 2026).
 
     What this does not prove: the rendered conflict screen. It reads the same pending rows through conflict_dict, which
     is where the accept/reject buttons come from; the HTML itself is rendered with rows in

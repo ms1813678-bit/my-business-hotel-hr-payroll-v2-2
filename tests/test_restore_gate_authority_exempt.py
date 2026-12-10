@@ -2,7 +2,7 @@
 
 The gate holds a shared advisory lock for the whole request. A handler that then asks for the exclusive lock waits on
 its own request until the three-second lock timeout, so the save fails on a real server while every test passes
-(P1, Main 10 Dec 2026: saving allowances answered a driver token instead of saving).
+(P1, 10 Dec 2026: saving allowances answered a driver token instead of saving).
 
 This test ties the two lists together instead of trusting a hand-kept one: it reads the routes that call `authority`
 without `read_only=True` and requires each to be exempt.

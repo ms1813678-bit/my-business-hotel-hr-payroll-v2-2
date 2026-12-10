@@ -1,6 +1,6 @@
 """Housekeeping for the server-side session table.
 
-Main, 6 Dec 2026 (batch 45 item 3): the session table must not grow one row per sign-in forever.
+6 Dec 2026 (batch 45 item 3): the session table must not grow one row per sign-in forever.
 
 A session row ends by being deleted — logout, an administrator terminating it, a password change or an account
 change all delete it — so the row itself is the end marker and no separate ended_at is needed. What does grow is

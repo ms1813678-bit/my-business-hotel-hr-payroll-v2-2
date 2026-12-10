@@ -157,7 +157,7 @@ def test_an_amount_that_cannot_be_a_payment_is_refused_not_crashed(payroll_clien
 def test_a_correction_must_be_whole_pounds(payroll_client):
     """A correction replaces a recorded payment, so it obeys the same whole-pound rule as the payment: a
     fractional correction put the item back above its recomputed net and the printed payslip disagreed with what
-    was paid (reviewer 3 through Main, 8 Dec 2026)."""
+    was paid (reviewer 3, 8 Dec 2026)."""
     c = payroll_client; login(c)
     run_id, item_id = _closed_item(c)
     token = csrf(c.get(f"/payroll/runs/{run_id}"))
@@ -236,7 +236,7 @@ def test_net_and_carry_stay_whole_pounds_after_close(payroll_client, scenario):
     """Whatever happens on the money path, a closed item keeps whole-pound money: the stored net is what the payslip
     and the register print, and every payment recorded against it is a whole number of pounds. The carried amount is
     whole where a payment left no room for a later deduction; the excess carried out of a month is the exact excess
-    and is deliberately not rounded (Mo, 8 Dec 2026, through Main)."""
+    and is deliberately not rounded (Mo, 8 Dec 2026)."""
     from app.models import StaffAction
     from app.print_amounts import printed_pounds
     c = payroll_client

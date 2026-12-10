@@ -78,7 +78,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
                          cast(Employee.prior_insurance_years, String).label('prior_insurance_years'),
                          Employee.insurance_years_entered_on,
                          # The leave-law flags travel with the source from version 2: the tier needs them, and a
-                         # source built without them reads as "no flag" (law 14/2025 article 124, Main, 9 Dec 2026).
+                         # source built without them reads as "no flag" (law 14/2025 article 124, 9 Dec 2026).
                          Employee.disability_category, Employee.hazardous_work)
                          .where(Employee.id.in_(ids)).order_by(Employee.id))
         entry_rows = rows(select(EmployeeInsuranceEntry.id, EmployeeInsuranceEntry.employee_id, EmployeeInsuranceEntry.kind,
@@ -128,7 +128,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
                    AbsenceDayWeight.work_date <= end).order_by(AbsenceDayWeight.employee_id, AbsenceDayWeight.work_date))
         # Usage between an opening basis and the window start is NOT clipped away: only the accrual is clipped there.
         # The register read above starts at the window, so a basis recorded in November or December would otherwise
-        # lose every usage of the rest of that year and the employee would gain those days back (Main, 9 Dec 2026).
+        # lose every usage of the rest of that year and the employee would gain those days back (9 Dec 2026).
         # Read only when the caller names the basis, and carry the key only when there is something to carry, so every
         # source built without it keeps its exact shape and digest.
         pre_window_usage = []
@@ -171,7 +171,7 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     missing = tuple(i for i in ids if not any(p['employee_id'] == i for p in periods))
     # Version 2 carries the two leave-law flags on every employee row. Version 1 sources stay readable exactly as
     # they are - every reader asks for the flags with .get(), so an old source simply has no flag - and a source is
-    # rebuilt at the new version the next time it is generated (Main, 9 Dec 2026).
+    # rebuilt at the new version the next time it is generated (9 Dec 2026).
     source = {'version': 2, 'department': department, 'employees': employees, 'service_periods': periods,
         'register': register, 'ledger': ledger, 'leave_types': kinds, 'holidays': holidays, 'closures': closures,
         'window_start': window_start, 'month_start': month_start, 'policy_digest': policy_digest}

@@ -2,7 +2,7 @@
 
 `test_the_payroll_task_card_follows_the_role` says nobody else opens the page, but it only asserts that the assistant
 is redirected away from `/` - it never asks whether the card is in the HTML. Removing the `{% if %}` around the payroll
-card left five tests green (Main, 10 Dec 2026). A description is not a test.
+card left five tests green (10 Dec 2026). A description is not a test.
 """
 import re
 from pathlib import Path

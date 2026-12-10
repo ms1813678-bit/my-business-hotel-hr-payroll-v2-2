@@ -1,6 +1,6 @@
 """A recorded leave amount owed and not paid: information for the owner, never a calculation.
 
-Main's queue item 5 (8 Dec 2026). Read-only in the program: nothing pays it, deducts it, or feeds it into a balance,
+the queue item 5 (8 Dec 2026). Read-only in the program: nothing pays it, deducts it, or feeds it into a balance,
 a payroll run or a clearance. A separate migration because a migration already applied is never edited.
 """
 from alembic import op

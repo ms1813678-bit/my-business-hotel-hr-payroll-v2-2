@@ -8,13 +8,13 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 - The device commands run only on an enabled secondary: `python -m app.sync_device_cli pair | push | pull | sync | status`. The state file is `SYNC_DEVICE_STATE` (default `./sync_device_state.json`).
 
 ## Built and tested (no screen unless noted)
-- Main: change-log journal hook, pairing issue and redeem and revoke, device credential, pull, push, executor with the rules, conflict table, incomplete-employee service, restore guard, `/sync/status` admin page.
+- Instinct: change-log journal hook, pairing issue and redeem and revoke, device credential, pull, push, executor with the rules, conflict table, incomplete-employee service, restore guard, `/sync/status` admin page.
 - Re-pairing a revoked device needs the administrator: the new device prints an 8-digit fingerprint, the admin compares it on `/sync/pairing/pending` (page built from the mockup Mo approved) and presses approve or reject. The fingerprint also binds the credential the device made.
 - Device: pair (first pairing code only, re-pairing with approval and `pair --finish`), push, pull applied in one local transaction per page, state file with 0600 mode, `status`. After a push that needs a person, `status` shows `last_push_kind` and `last_push_reason`.
 - Ids that sync (Q3: national_id and fingerprint_id to all roles) and the main-only fields (Q4: position, department, daily hours) are enforced by main.
 
 ## Not built
-- Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Main-side record of refused pushes is a separate patch and its list screen needs a mockup.
+- Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Instinct-side record of refused pushes is a separate patch and its list screen needs a mockup.
 - Screens that still need Mo's mockup: conflict list, incomplete-employee alert and completion, returned-session clear, refused-push list, restore-refusal notice, received_at display, a sync-now button.
 - LAN access setting and pinned-key TLS provisioning. The LAN listener itself serves the sync routes over TLS only (`python -m app.sync_lan_server`, `SYNC_TLS_DIR`), so a device never speaks plain http to it; what is missing is the setting screen and the pinned-key provisioning, so use it on a trusted network with fake data only.
 - A timer. Sync is a command.

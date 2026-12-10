@@ -1,6 +1,6 @@
 """Regenerate PRODUCT-SHA256.json from the files it already lists.
 
-Main, 9 Dec 2026: a pin file written by hand is a promise nobody checks. This script is the only door: it reads the pin
+9 Dec 2026: a pin file written by hand is a promise nobody checks. This script is the only door: it reads the pin
 file beside it, hashes each listed file as it stands in the repository, and writes the same keys back in the same order.
 An approved change to a listed file is then a one-command refresh, and the pin keeps meaning something.
 

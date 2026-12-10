@@ -1,4 +1,4 @@
-"""Design relayed via Main (this docstring is not an approval record): a mid-month basic-salary change is prorated by calendar days.
+"""Design (this docstring is not an approval record): a mid-month basic-salary change is prorated by calendar days.
 Oct 2026 (31 days), 9000 until Oct 15 and 12000 from Oct 16: (9000*15 + 12000*16)/31 = 10548.39.
 A mid-month daily_hours change stays blocked (no recorded policy). SQLite payroll_client route fixture."""
 from datetime import date

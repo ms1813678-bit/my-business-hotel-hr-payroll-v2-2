@@ -1,6 +1,6 @@
 """Store the overtime divisor each payroll item was priced with.
 
-Mo's decision, 5 Dec 2026 through Main (8 hours, 9 for the departments HR names), and the rule
+Mo's decision, 5 Dec 2026 (8 hours, 9 for the departments HR names), and the rule
 payroll_workflow._employee_snapshot_on_date already states: payroll must not silently use a later-effective
 department for an earlier month. The close used to read the live department for the divisor, so a transfer
 in the middle of a month priced the whole month by today's department while the payslip printed the

@@ -4,7 +4,7 @@
 #
 # Why this exists: the suite shares one database between every file. Rows left behind by an earlier file are visible to
 # the next one, and a migration guard then refuses a downgrade for a reason that has nothing to do with the test being
-# run, so the same file passes on its own and fails in the full run (Main, 7 Dec 2026, batch 50 item 18). A fresh
+# run, so the same file passes on its own and fails in the full run (7 Dec 2026, batch 50 item 18). A fresh
 # database per run removes the dirt.
 #
 # Why there are two databases and not one: two leave files refuse to run on a database that is not named for them.

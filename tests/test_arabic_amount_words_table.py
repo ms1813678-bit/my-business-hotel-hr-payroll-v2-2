@@ -1,7 +1,7 @@
 """The Arabic amount in words, over every tail a pound figure can carry.
 
 A certificate printed «مائة وجنيهان» for 102 and «خمسة آلاف وجنيهان» for 5,002: the number in digits was right and the
-words beside it named a different amount, on a document that goes to a bank (Main, 10 Dec 2026). The two paths that
+words beside it named a different amount, on a document that goes to a bank (10 Dec 2026). The two paths that
 produced it were the same function doing two jobs - counting a noun and writing a number - so the fix is a table over
 every number the job touches, not a patch on the two examples that were reported.
 

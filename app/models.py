@@ -67,7 +67,7 @@ class Employee(SyncUidMixin, Base):
     # Date HR entered the whole insurance years above; the years then grow by one per completed year (Mo, 30 Nov 2026 12:45:45 AM).
     insurance_years_entered_on: Mapped[date | None] = mapped_column(Date)
     # Service completed outside the hotel before hiring, as HR records it. Whole years plus the
-    # date they were recorded; NULL means none recorded and changes no calculation. Since Main's 9 Dec 2026 decision
+    # date they were recorded; NULL means none recorded and changes no calculation. Since the 9 Dec 2026 decision
     # it does NOT count towards the ten years that qualify for the 30-day tier: those are the hotel's own completed
     # years only, and service elsewhere enters through prior_insurance_years and nothing else.
     previous_service_years: Mapped[int | None] = mapped_column(Integer)
@@ -275,7 +275,7 @@ class SyncChangeLog(Base):
 
 
 class SyncDeviceState(Base):
-    """Main-device record of one paired sync device (sync item 6, part 1).
+    """Instinct-device record of one paired sync device (sync item 6, part 1).
 
     One row per device. ``status`` is the revocation switch checked by the
     executor at session open and again before commit. Counters are the
@@ -987,7 +987,7 @@ class AdvanceRequest(Base):
     payroll_run_id: Mapped[int | None] = mapped_column(ForeignKey("payroll_runs.id", ondelete="RESTRICT"))
     ordinary_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=25, server_default='25')
     exceptional_percent_snapshot: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=100, server_default='100')
-    # Cap exception (upper limit 100% of the cap basis is Mo's decision, 5 Dec 2026 through Main, raised from 50%; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
+    # Cap exception (upper limit 100% of the cap basis is Mo's decision, 5 Dec 2026, raised from 50%; WRITER DEFAULTS, still open for Mo: covers this one advance only, no second approver, the part above
     # the cap is kept for reports. The reason is mandatory and only the HR manager and finance manager may set it.
     cap_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     cap_exception_reason: Mapped[str | None] = mapped_column(Text)
@@ -995,7 +995,7 @@ class AdvanceRequest(Base):
     cap_exception_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cap_exception_over: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     # Window exception (item 4, letter j): Mo's request of 28 Nov 2026 20:11:44 ("اضيف للسلفة لو هعمل استثناء للقاعدة اللي هي من 15 لـ22",
-    # read in meaning, relayed by Main): the 15-22 request window stays the rule, and an exception to it exists. The mandatory written
+    # read in meaning): the 15-22 request window stays the rule, and an exception to it exists. The mandatory written
     # reason mirrors the cap-exception decision (29 Nov 2026 00:44:47); the roles that may grant it are an OPEN QUESTION to Mo (sent
     # 30 Nov 2026 16:58), so the set is parameterised in advance_workflow.WINDOW_EXCEPTION_ROLES.
     window_exception: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
@@ -1197,7 +1197,7 @@ class PayrollRun(Base):
     __tablename__ = "payroll_runs"
     __table_args__ = (
         # A cancelled run must not hold its month: the unique constraint alone made a cancelled November impossible to
-        # rebuild, which is the whole reason cancelling exists (Main, 10 Dec 2026).
+        # rebuild, which is the whole reason cancelling exists (10 Dec 2026).
         Index("uq_payroll_runs_period_start", "period_start", unique=True,
               postgresql_where=text("status != 'cancelled'"), sqlite_where=text("status != 'cancelled'")),
         CheckConstraint("period_end >= period_start", name="ck_payroll_runs_period"),
@@ -1372,7 +1372,7 @@ class PayrollReviewFigure(Base):
 
     Decision 11 refuses an approval that would change figures the reviewer looked at, so the comparison needs what was
     on the screen, not what can be inferred at approval time. Every recompute that saves figures for the reviewer also
-    records them here; approval compares against the last recorded set (reviewer3 M4, and Main's rule of 8 Dec 2026
+    records them here; approval compares against the last recorded set (reviewer3 M4, and the rule of 8 Dec 2026
     that inference at approval is what got this wrong in the first place).
     """
     __tablename__ = "payroll_review_figures"
@@ -1384,7 +1384,7 @@ class PayrollReviewFigure(Base):
     item_id: Mapped[int] = mapped_column(ForeignKey('payroll_items.id', ondelete='CASCADE'), nullable=False, index=True)
     figures: Mapped[str] = mapped_column(Text, nullable=False)
     # The entries that already existed when the screen was recorded, as `sa:<id>` and `ai:<id>`. An approval refuses a
-    # change caused by an entry that is not in this set, which is Main's rule of 8 Dec 2026 without comparing clocks:
+    # change caused by an entry that is not in this set, which is the rule of 8 Dec 2026 without comparing clocks:
     # the two sides of a clock comparison come from different columns and different drivers.
     seen_entries: Mapped[str] = mapped_column(Text, nullable=False, default='[]')
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -1436,7 +1436,7 @@ class BackupRun(Base):
         ),
         CheckConstraint(
             # 'deleted' is an archive the user confirmed removing: the run keeps its history and stops counting as a
-            # restorable copy (Mo, 7 Dec 2026 through Main; nothing is deleted automatically).
+            # restorable copy (Mo, 7 Dec 2026; nothing is deleted automatically).
             "status IN ('success', 'failed', 'deleted')",
             name="ck_backup_runs_status",
         ),
@@ -1928,7 +1928,7 @@ class LeaveCashOut(Base):
     result_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     # A cash-out that was recorded by mistake is reversed, never deleted: a counter credit puts the days back, and the
-    # receipt keeps saying what it was and who cancelled it (Main, 10 Dec 2026). The receipt is immutable except for
+    # receipt keeps saying what it was and who cancelled it (10 Dec 2026). The receipt is immutable except for
     # these four columns, and the reversal row is the money.
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by: Mapped[str | None] = mapped_column(String(80))
@@ -2158,7 +2158,7 @@ class EmployeeDebtPayment(Base):
     recorded_by: Mapped[str] = mapped_column(String(80), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     # A payment recorded by mistake is reversed, never deleted: the row keeps its amount and method, says who reversed
-    # it and why, and stops counting towards what the debt has taken (Main, 10 Dec 2026).
+    # it and why, and stops counting towards what the debt has taken (10 Dec 2026).
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reversed_by: Mapped[str | None] = mapped_column(String(80))
     reversal_reason: Mapped[str | None] = mapped_column(String(300))
@@ -2284,7 +2284,7 @@ class ScheduleCell(Base):
 
 
 class OvertimeDivisorSetting(Base):
-    """HR's list of the departments whose overtime rate divides by 9 hours (Mo, 5 Dec 2026 through Main).
+    """HR's list of the departments whose overtime rate divides by 9 hours (Mo, 5 Dec 2026).
 
     Mo's rule is one divisor for every case: 8 hours, and 9 for the maintenance department only. No row
     means HR has not chosen yet, and the departments whose name holds "صيانة" or "Maintenance" count.
@@ -2323,7 +2323,7 @@ class SystemPrincipal(Base):
 class LeaveCarryExpiryDue(Base):
     """A grant the automatic pass proved due for exclusion, waiting for HR's reviewed exclusion.
 
-    Main's decision (9 Dec 2026): the automatic pass shows, it does not record. The carry window is HR's own decision
+    the decision (9 Dec 2026): the automatic pass shows, it does not record. The carry window is HR's own decision
     for each employee, so the pass marks the grant and the day it became due, and the reviewed manual screen records
     the exclusion once. `due_on` is the first day after the grant's window closed.
     """
@@ -2362,7 +2362,7 @@ class PayrollCarryIn(Base):
     The figure on the later item used to be a bare number with no origin, so cancelling the month it came from left it
     standing on the later month and nothing could tell an applied carry from one that had been released. Each carry now
     names the item it came from and the item it lands on, and keeps a state: a released carry never applies again
-    (Main, 10 Dec 2026).
+    (10 Dec 2026).
     """
     __tablename__ = "payroll_carry_ins"
     __table_args__ = (

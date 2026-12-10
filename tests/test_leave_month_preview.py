@@ -26,7 +26,7 @@ def test_month_preview_composes_explicit_day_evidence_without_posting():
     with localcontext() as context:
         context.prec = 50
         assert result.weekly_accrued == Decimal(29) / 7
-        # Mo 4 Dec 2026 21:05 (through Main): the unpaid day no longer reduces annual, even with the policy flag on.
+        # Mo 4 Dec 2026 21:05 : the unpaid day no longer reduces annual, even with the policy flag on.
         assert result.annual_accrued == Decimal(15) * 31 / (12 * 31)
     assert result.holiday_credited == 1
     assert result.holiday_balance == 0

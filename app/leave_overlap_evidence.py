@@ -62,7 +62,7 @@ def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tr
         issues.append('fractional_charge_cannot_map_to_whole_register_days')
     # An official holiday inside the range is not charged, so the request charges the calendar days less the
     # holidays in it. The holidays come from their own source (the register's H days), never from assuming a
-    # plain calendar count: that assumption flagged every request containing a holiday (Main, 9 Dec 2026).
+    # plain calendar count: that assumption flagged every request containing a holiday (9 Dec 2026).
     chargeable = None if expected is None else count-len(expected & set(holiday_dates))
     if (not valid_charge or record['calendar_days']!=count
             or (chargeable is not None and charge!=Decimal(chargeable))):
@@ -73,14 +73,14 @@ def classify_record_overlap(*,record,ledger,register,basis,through,type_codes,tr
         issues.append('register_record_identity_or_code_mismatch')
     dates=[r['work_date'] for r in linked_register]
     # A holiday has no register row of its own, so it is not part of the days that must be covered either.
-    # Without holidays this is the plain calendar coverage it always was (Main, 9 Dec 2026).
+    # Without holidays this is the plain calendar coverage it always was (9 Dec 2026).
     required=None if expected is None else expected-set(holiday_dates)
     if required is None or set(dates)!=required or len(dates)!=len(set(dates)):
         issues.append('linked_register_coverage_incomplete_or_conflicting')
     uses=[r for r in linked_ledger if r['transaction_type']=='leave_use']
     reversals=[r for r in linked_ledger if r['transaction_type']=='leave_reversal']
     # A request that crosses the year boundary writes one leave_use per earning year, so the proof is the sum
-    # of the request's own rows against the days it charged, never a single row (Main, 9 Dec 2026).
+    # of the request's own rows against the days it charged, never a single row (9 Dec 2026).
     used_total=sum((Fraction(r['days_delta']) for r in uses),Fraction())
     if not uses or not valid_charge or used_total!=-Fraction(charge):
         issues.append('linked_use_amount_or_count_disagrees')

@@ -1,4 +1,4 @@
-"""The settings the installer writes must start the program, on both install paths (Main, 9 Dec 2026).
+"""The settings the installer writes must start the program, on both install paths (9 Dec 2026).
 
 Two installer defects reached the hotel laptop in one hour: setup.ps1 wrote SYNC_DEVICE_ID=hotel-main while the
 settings refused any main-device id but "main", and the interactive branch wrote no sync lines at all, so the program
@@ -115,7 +115,7 @@ def test_secondary_device_may_not_take_the_main_name():
 
 
 def test_a_mistyped_key_in_the_env_file_is_named_at_startup(tmp_path, capsys):
-    """extra="ignore" means a wrong name changes nothing silently. It must be said out loud instead (Main, 9 Dec 2026)."""
+    """extra="ignore" means a wrong name changes nothing silently. It must be said out loud instead (9 Dec 2026)."""
     from app.config import env_file_keys, unknown_env_keys, warn_unknown_env_keys
 
     values = dict(silent_branch())
@@ -139,7 +139,7 @@ def unknown_env_keys_for(values, tmp_path):
 
 
 def test_every_installer_step_shows_what_it_printed():
-    """Main, 9 Dec 2026: initialize_database exited non-zero with no output and the script answered with a guess about
+    """9 Dec 2026: initialize_database exited non-zero with no output and the script answered with a guess about
     the Windows service. A step's own output is the only evidence of the real cause, so every step shows it."""
     assert "& $VenvPython -m scripts.initialize_database" not in SOURCE
     for step in ("scripts.initialize_database", "scripts.seed_departments", "scripts.seed_shifts"):
@@ -171,7 +171,7 @@ def test_the_silent_install_probes_the_port_like_the_interactive_one():
 
 
 def test_the_installer_prints_the_env_it_wrote_with_the_password_masked():
-    """Main, 9 Dec 2026: whether the port and the password reached the .env is the question, and the log gets copied off
+    """9 Dec 2026: whether the port and the password reached the .env is the question, and the log gets copied off
     the machine when an install fails, so the URL is printed with the password replaced by its length."""
     assert "function Show-EnvSummary" in SOURCE
     silent = SOURCE.split("if (-not (Test-Path \".env\") -and $Silent) {", 1)[1].split("elseif (-not (Test-Path \".env\"))", 1)[0]

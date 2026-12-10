@@ -25,7 +25,7 @@ HOTEL_NAME = "M.Y. Business Hotel"
 
 
 def _count_unit(language, count, unit, dual):
-    """A count with its unit. Arabic prints the dual for two without the digit (Mo through Main, 5 Dec 2026)."""
+    """A count with its unit. Arabic prints the dual for two without the digit (Mo, 5 Dec 2026)."""
     if language == "ar" and count == 2:
         return f"({dual})"
     return f"({_fmt_count(count)} {unit})"
@@ -40,7 +40,7 @@ class PayslipAdvanceScheduleMismatch(RuntimeError):
 
     A payslip prints the plan beside the figure, so the two have to be the same money. A whole pound of difference is
     the most whole-pound rounding of one installment can produce; more than that is a disagreement between the
-    schedule and the deduction, and the page is not printed (Main, 10 Dec 2026).
+    schedule and the deduction, and the page is not printed (10 Dec 2026).
     """
 
     def __init__(self, scheduled, deducted):
@@ -160,7 +160,7 @@ def deduction_entries(item, L, language: str = "ar", zh=None) -> list:
                 plan = advance_plan_note(item, L, zh)
                 if plan:
                     # The plan travels in the same cell as the label: a figure the employee can check against the
-                    # schedule the hotel signed, printed beside the amount taken this month (Main, 10 Dec 2026).
+                    # schedule the hotel signed, printed beside the amount taken this month (10 Dec 2026).
                     entries.append({"label": f"{L(key)} ({plan[0]})",
                                     "zh": (f"{zh(key)} ({plan[1]})" if zh and plan[1] else None),
                                     "amount": effective[column]})
@@ -184,7 +184,7 @@ def deduction_day_detail(item) -> list:
 
     The rate here is the monthly basic in force on that day, not a day's price: the divisor that turns it into the
     deduction is printed with every line, so a reader can redo the arithmetic on the sheet and reach the figure
-    beside it (Mo via Main, 10 Dec 2026 — no message id: the note printed "8,000 × 1" next to a deduction of 857,
+    beside it (Mo, 10 Dec 2026 — no message id: the note printed "8,000 × 1" next to a deduction of 857,
     which reads as 24,000).
     """
     from app.payroll_workflow import _stored_day_rates
@@ -287,7 +287,7 @@ def _stored_net(item) -> Decimal:
 class PayslipDoesNotAddUpError(RuntimeError):
     """The printed lines do not reach the stored net by more than whole-pound rounding allows.
 
-    Main, 10 Dec 2026: a payslip is the page the employee holds, so a page whose lines do not sum to its own net is
+    10 Dec 2026: a payslip is the page the employee holds, so a page whose lines do not sum to its own net is
     refused instead of printed, and HR is told the record needs recomputation. A rounding difference inside the
     allowance still prints its own line: that is sound arithmetic, not a fault. The figures travel on the error and
     the screen words them, so the message itself carries no printed label.
@@ -339,7 +339,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     def L(text):
         return _L(text, language)
 
-    # Blank print (Mo through Main, 5 Dec 2026): the approved labels stay exactly as they are and every
+    # Blank print (Mo, 5 Dec 2026): the approved labels stay exactly as they are and every
     # value becomes an empty cell, so the sheet can be filled by hand.
     def _fmt(value):
         return "" if blank else fmt_pounds(value)
@@ -499,7 +499,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         """An amount cell and its item cell in the document's direction."""
         return [amount_cell, item_cell] if rtl else [item_cell, amount_cell]
 
-    # Mo, 6 Dec 2026 22:17 (through Main, item 3): the base that has been prorated carries the name the rest
+    # Mo, 6 Dec 2026 22:17 (item 3): the base that has been prorated carries the name the rest
     # of the app already gives it, so "الأساسي" alone never means two different numbers in two documents.
     earnings = [(L("الأساسي بعد التناسب"), zh_of("الأساسي بعد التناسب"), item.base_salary)]
     for key, amount in [
@@ -535,7 +535,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     deductions = [(entry["label"], entry["zh"], entry["amount"]) for entry in deduction_rows]
     total_deductions = None if blank else printed_total([entry["amount"] for entry in deduction_rows])
 
-    # The page has to add up (Mo, 7 Dec 2026 through Main): printed earnings minus printed deductions equals the
+    # The page has to add up (Mo, 7 Dec 2026): printed earnings minus printed deductions equals the
     # printed net, and the net stays the stored amount that was paid. Whole-pound rounding can leave a pound or two
     # over, so one short line carries the difference, in whichever panel makes the page add up.
     # A net that stopped at zero with money carried forward is explained by the carried line below, not by a
@@ -545,7 +545,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
         rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
-        # gap is a disagreement between the stored net and the lines, not rounding. Main, 10 Dec 2026: a rounding gap
+        # gap is a disagreement between the stored net and the lines, not rounding. 10 Dec 2026: a rounding gap
         # prints its line; anything bigger refuses the payslip, because a wrong page in an employee's hand cannot be
         # taken back while an error message to HR is corrected in a minute.
         allowance = Decimal(len(earnings) + len(deductions)) / 2
@@ -601,7 +601,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
 
     def _cell_height(cell, width):
         # Measured on the width the text actually gets, not the column's full width. Ignoring the 6-7pt of side
-        # padding made a borderline label measure as one line and print over the row below (Main, 7 Dec 2026,
+        # padding made a borderline label measure as one line and print over the row below (7 Dec 2026,
         # batch 50 item 9, L13 and L8).
         inner = max(width - cell_side_padding, 1)
         if isinstance(cell, (list, tuple)):
@@ -810,7 +810,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         # negative amount.
         words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
         # The line below is the words themselves ("فقط ... لا غير" / the Chinese line), so the currency has to be
-        # inside them: without it the sheet read «فقط ستة آلاف وسبعمائة لا غير» (Main's render, 10 Dec 2026).
+        # inside them: without it the sheet read «فقط ستة آلاف وسبعمائة لا غير» (the render, 10 Dec 2026).
         words_ar, words_zh = currency_words(words_amount, unit=True)
         if language == "ar":
             words_text = f"فقط {words_ar}"
@@ -884,7 +884,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # The footer and the page number take the page's own font, not the Arabic/Latin one: a Chinese payslip printed
     # «□□□» where its footer named the document and the page («工资条», «至», «第 1 页，共 1 页») while the Chinese
     # body and the Chinese register footer printed correctly, so the font was there and this one call was not
-    # passing it (Main, 10 Dec 2026).
+    # passing it (10 Dec 2026).
     document.build(story, onFirstPage=_cream_page, onLaterPages=_cream_page,
                    canvasmaker=_NumberedCanvas.build(font_name, footer_text, language,
                                                      cell_ if language == "zh" else None, footer_y_mm=11,
@@ -981,13 +981,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     gross = printed_total([amount for _, amount in earnings])
     deductions = deduction_lines(item, L, language)
     total_deductions = printed_total([amount for _, amount in deductions])
-    # Same line as the PDF (Mo, 7 Dec 2026 through Main): the sheet adds up to the printed net, which stays the
+    # Same line as the PDF (Mo, 7 Dec 2026): the sheet adds up to the printed net, which stays the
     # stored amount that was paid. A carried-forward shortfall is never a rounding gap (review of 8 Dec 2026).
     rounding_gap = (Decimal("0") if Decimal(str(item.carried_out_amount or 0)) > 0
                     else printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions))
     allowance = Decimal(len(earnings) + len(deductions)) / 2
     if rounding_gap and abs(rounding_gap) > allowance:
-        # The workbook refused nothing here while the PDF refused the page (Main, 10 Dec 2026): the same gap is the
+        # The workbook refused nothing here while the PDF refused the page (10 Dec 2026): the same gap is the
         # same disagreement between the stored net and the lines, and one version of a payslip cannot be stricter
         # than the other.
         raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
@@ -1030,7 +1030,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # to be built from gross minus the printed lines, which is a different number whenever the lines cannot absorb the
     # rounding difference (reviewer3 H1 on 438ce82).
     words_amount = net
-    # Same line as the PDF: the words stand alone, so they name the currency (Main's render, 10 Dec 2026).
+    # Same line as the PDF: the words stand alone, so they name the currency (the render, 10 Dec 2026).
     words_ar, words_zh = currency_words(words_amount, unit=True)
     if language == "ar":
         words_text = f"فقط {words_ar}"

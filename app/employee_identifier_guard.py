@@ -18,7 +18,7 @@ def fingerprint_clash(db, value, *, exclude_employee_id=None):
     key = canonical_key(value)
     # An incomplete record holds the same fingerprint column, so it clashes like any other. Leaving it out let the
     # guard accept a number that the create form itself refuses and that fails every attendance upload once the record
-    # is completed (reviewer 3 through Main, 8 Dec 2026).
+    # is completed (reviewer 3, 8 Dec 2026).
     rows = db.execute(select(Employee.id, Employee.code, Employee.fingerprint_id, Employee.full_name)).all()
     for employee_id, code, fingerprint_id, full_name in rows:
         if employee_id == exclude_employee_id:

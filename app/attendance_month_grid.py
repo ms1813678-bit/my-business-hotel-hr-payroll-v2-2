@@ -1,6 +1,6 @@
 """Read the hotel's own monthly attendance sheet: one letter per day, a blank day cell means worked.
 
-The owner settled the meaning of the blank cell on 10 Dec 2026 13:30 (through Main): «يوم شغل ومتجمعين في
+The owner settled the meaning of the blank cell on 10 Dec 2026 13:30 : «يوم شغل ومتجمعين في
 الاخر» — the blank cell is a working day, the letters are the exceptions (W weekly rest, A annual, S sick,
 U unpaid, H official holiday), and the counts are gathered at the end of the sheet.
 

@@ -49,15 +49,15 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("295a533cfb3ca9ef640ef219")  # 7 Dec 2026 (Main, item 5 of Mo's answers):
+    assert h.startswith("295a533cfb3ca9ef640ef219")  # 7 Dec 2026 (item 5 of Mo's answers):
     # require_excel_only_write added - the Excel-only attendance flag belongs to the HR manager and the HR assistant,
     # and finance cannot set it (see HR_ONLY_EXCEPTIONS). Was 98e00aaf22c06f0b4495ffe9.
-    # 98e00aaf22c06f0b4495ffe9 was 7 Dec 2026 (Main, batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the
+    # 98e00aaf22c06f0b4495ffe9 was 7 Dec 2026 (batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the
     # idle-session refusal added; no role bundle changes (test_bundles_match_owner_split is unchanged). Was ed15b6ab7e2ead876b08ac9b.
-    # Mo 4 Dec 18:10/18:20 (through Main, 5 Dec): require_schedule_access added for the 3 /schedules routes;
-    # 6 Dec 2026 (Main, batch 45 item 3): _session_ended added, so a POST after the session ended redirects to /login with the
+    # Mo 4 Dec 18:10/18:20 (5 Dec): require_schedule_access added for the 3 /schedules routes;
+    # 6 Dec 2026 (batch 45 item 3): _session_ended added, so a POST after the session ended redirects to /login with the
     # reason instead of a dead 403. No role bundle changes (test_bundles_match_owner_split is unchanged). Was 8063385b5610fc69c179bc39.
-    # was 4c66fc51d5e7c4ce7d119a91 before. Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave
+    # was 4c66fc51d5e7c4ce7d119a91 before. Mo 4 Dec 2026 21:47 : HR alone sets the leave
     # policy, so require_leave_policy_read (HR+Finance) and require_leave_policy_write (HR) were added.
     # was b464deb5863e9cca25019b9d after 4682cba wrote the leave write rule as a comment above require_staff_write,
     # 0dbdd93f75b943a99973 after item 25 finance write parity, and e0df96d372ebc7c3efb5 before that.
@@ -94,20 +94,20 @@ def test_assistant_never_reaches_payroll_money_routes():
 
 
 # Device pairing and enrollment stay with the system administrator: pairing a machine changes what can read the
-# hotel database, like backup/restore and accounts (Main, 3 Dec 2026 20:08). Status, refused pushes and sync-now are open.
+# hotel database, like backup/restore and accounts (3 Dec 2026 20:08). Status, refused pushes and sync-now are open.
 ADMIN_ONLY_PREFIXES = ("/settings/accounts", "/settings/telegram", "/ai", "/settings/backup",
                        "/sync/devices", "/sync/pairing")
 
-# Mo's standing rule (relayed by Main, 4 Dec 2026): finance writes wherever HR writes, EXCEPT the department file's export,
+# Mo's standing rule (4 Dec 2026): finance writes wherever HR writes, EXCEPT the department file's export,
 # return and compare, which stay with the system administrator alone. The three-source review is that compare, and the
 # weekly schedule screens are that export and return, so these two surfaces are the named exception to item 25.
 HR_ONLY_EXCEPTIONS = ("/attendance/threeway-review", "/leave/departments/export",
                       "/leave/departments/return", "/leave/departments/compare")
-# Mo through Main, 7 Dec 2026: the Excel-only attendance flag is the HR manager's and the HR assistant's decision.
+# Mo, 7 Dec 2026: the Excel-only attendance flag is the HR manager's and the HR assistant's decision.
 # Finance keeps its attendance access but does not set this flag, so these routes are the named exception to finance
 # write parity and are asserted on their own below.
 EXCEL_ONLY_SURFACES = ("/attendance/excel-only",)
-# Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
+# Mo 4 Dec 2026 21:47 : HR alone sets the leave policy; Finance reads it and cannot change it.
 POLICY_WRITE_ONLY = ("POST /leave/policies",)
 
 def test_admin_only_surfaces():
@@ -135,7 +135,7 @@ def test_finance_writes_wherever_hr_writes():
 
 
 def test_leave_policy_writes_are_hr_only_and_reads_include_finance():
-    """Mo 4 Dec 2026 21:47 (through Main): "HR alone sets it, Finance must not be able to change it"."""
+    """Mo 4 Dec 2026 21:47 : "HR alone sets it, Finance must not be able to change it"."""
     writes = [k for k in by_key if k.startswith(POLICY_WRITE_ONLY)]
     assert writes and all(roles_of(by_key[k]) == {"system_admin"} for k in writes), writes
     assert roles_of(by_key["GET /leave/policies"]) == {"system_admin", "finance"}
@@ -143,7 +143,7 @@ def test_leave_policy_writes_are_hr_only_and_reads_include_finance():
 
 
 def test_the_excel_only_flag_belongs_to_hr_and_the_assistant():
-    """Mo through Main, 7 Dec 2026: the HR manager and the HR assistant set the Excel-only flag; finance cannot."""
+    """Mo, 7 Dec 2026: the HR manager and the HR assistant set the Excel-only flag; finance cannot."""
     seen = 0
     for k, v in by_key.items():
         if k.split(" ", 1)[1].startswith(EXCEL_ONLY_SURFACES):
@@ -219,7 +219,7 @@ def test_audit_page_is_hr_and_finance_read_only_and_has_no_write_route():
 
 
 def test_assistant_prepares_leave_but_does_not_post_a_balance_or_decide():
-    """Mo 4 Dec 2026 20:57 (through Main): the assistant may create a draft leave record and review a carry consumption.
+    """Mo 4 Dec 2026 20:57 : the assistant may create a draft leave record and review a carry consumption.
     It may not add a balance, confirm or cancel a leave record, or confirm a carry consumption."""
     for key in ('POST /leave/balances', 'POST /leave/records/{record_id}/confirm',
                 'POST /leave/records/{record_id}/cancel', 'POST /leave/carry-consumption/{employee_id}/confirm'):

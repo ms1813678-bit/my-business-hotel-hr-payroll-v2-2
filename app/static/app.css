@@ -1322,7 +1322,7 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
 .deduction-table td:last-child button { width: 100%; }
 .deduction-reason { display: block; margin: 0 0 .2em; }
 
-/* Mo, 4 Dec 2026 22:40 (through Main): every printed and exported report or form sits on a white page, not beige, to
+/* Mo, 4 Dec 2026 22:40 : every printed and exported report or form sits on a white page, not beige, to
    save ink. Header fills and the cream label and total cells keep their colour, so only page and row backgrounds
    change here. */
 @media print {
@@ -1331,7 +1331,7 @@ input.tr-auto { background: #fbf4dc; border-color: #c9a227; }
   body.report-print .breakdown-row td, body.report-print .breakdown-row { background: #fff !important; }
 }
 
-/* Six-month mark (Mo, 5 Dec 2026 00:50, through Main): star plus red background on the annual balance of every employee
+/* Six-month mark (Mo, 5 Dec 2026 00:50): star plus red background on the annual balance of every employee
    under six months of service in the whole balance sheet. No legend line is added. */
 .six-month-balance { background: #fde2e2; }
 .six-month-star { color: var(--danger); font-weight: 700; }

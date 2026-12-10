@@ -1,6 +1,6 @@
 """One overtime rate divisor for every case: 8 hours, and 9 for the departments HR names.
 
-Mo's decision, 5 Dec 2026 through Main. The daily review screen and the month's arithmetic both read
+Mo's decision, 5 Dec 2026. The daily review screen and the month's arithmetic both read
 `rate_divisor` here, so the number shown and the number used can never differ. The departments are HR's
 own data and their names vary, so the choice is a saved setting on the policy screen. Until HR saves one,
 the departments whose name holds "صيانة" or "Maintenance" count; a saved row wins, even an empty one.

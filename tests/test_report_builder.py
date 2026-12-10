@@ -181,7 +181,7 @@ def test_payroll_result_groups_by_department_and_balances():
 
 
 def test_printed_payroll_summary_ties_out_after_rounding():
-    """Mo, 6 Dec 2026 22:19 (through Main, item 7: "القيمه تخرج صحيحه 100%"): every printed line is whole
+    """Mo, 6 Dec 2026 22:19 (item 7: "القيمه تخرج صحيحه 100%"): every printed line is whole
     pounds, and the printed summary still adds up - earnings minus deductions equals the printed net, and each
     row's printed columns reach its printed net. The stored net_pay is untouched; this is the page."""
     engine = _db()
@@ -230,7 +230,7 @@ def test_payroll_summary_and_comparison_like_for_like():
             result = build_report(db, _november_selection())
         summary = dict(result.summary)
         assert summary["إجمالي المستحقات"] == "21,800 ج.م"
-        # Mo, 6 Dec 2026 22:19 (through Main, item 6): one basis everywhere on the page - advances are inside
+        # Mo, 6 Dec 2026 22:19 (item 6): one basis everywhere on the page - advances are inside
         # the deductions total, and the advances line right under it says how much of it they are. This
         # replaces the 5 Dec reading in which the summary left them out while the comparison counted them.
         assert summary["إجمالي الخصومات"] == "750 ج.م"
@@ -509,7 +509,7 @@ def test_custom_excel_export_route_uses_selection(monkeypatch, tmp_path):
             assert "التقرير" in workbook.sheetnames
             sheet = workbook["التقرير"]
             # The header row is read from the sheet: a payroll report prints the draft warning above the table,
-            # so the header is not always on the same row (Main, 7 Dec 2026).
+            # so the header is not always on the same row (7 Dec 2026).
             header_row = next(row for row in range(1, sheet.max_row + 1)
                               if sheet.cell(row=row, column=1).fill.fgColor.rgb == "0024415E")
             header = [cell.value for cell in sheet[header_row] if cell.value is not None]
@@ -803,7 +803,7 @@ def test_reports_page_opens_payroll_on_the_last_complete_month(monkeypatch):
 
 
 def test_partial_month_detail_is_written_in_the_page_language():
-    """Main, 6 Dec 2026: the refusal was composed in Arabic before translation, so en and zh never translated it."""
+    """6 Dec 2026: the refusal was composed in Arabic before translation, so en and zh never translated it."""
     import re
 
     from app.main import _partial_month_detail
@@ -866,7 +866,7 @@ def test_the_advances_workbook_cells_sum_to_the_printed_total():
 
 
 def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
-    """REP-2 (reviewer through Main, 9 Dec 2026): the comparison rows printed every figure with thousands separators,
+    """REP-2 (reviewer, 9 Dec 2026): the comparison rows printed every figure with thousands separators,
     so a count read as an amount - the PDF printed "1235" for attendance days while the page printed "1,235". Each row
     carries whether it is money, and the two formatters print accordingly."""
     from app.print_amounts import printed_pounds
@@ -888,7 +888,7 @@ def test_comparison_rows_know_which_are_amounts_and_which_are_counts():
 
 
 def test_the_previous_period_column_is_a_printed_figure_too():
-    """Main, 9 Dec 2026: the current column became the sum of the printed lines while the previous column stayed raw,
+    """9 Dec 2026: the current column became the sum of the printed lines while the previous column stayed raw,
     so one comparison row showed two kinds of number. Both sides are printed pounds now."""
     from sqlalchemy import select
 
@@ -943,7 +943,7 @@ def _actions_report_with(statuses):
 
 def test_the_actions_total_row_says_it_includes_drafts():
     """The total row adds up the rows on the sheet (drafts included) while the summary counts approved money only, so
-    the page showed 202 and 101 side by side with nothing saying why (reviewer through Main, 9 Dec 2026). The numbers
+    the page showed 202 and 101 side by side with nothing saying why (reviewer, 9 Dec 2026). The numbers
     stay; the label says what it holds."""
     rb, db, selection = _actions_report_with(("approved", "draft"))
     try:

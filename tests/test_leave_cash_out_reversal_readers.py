@@ -2,7 +2,7 @@
 
 A reversed receipt has its days back in the balance, so it is not cash paid against the source-year half cap and it no
 longer consumes a grant. A settlement or a recorded year source built before the reversal keeps its frozen figure and the
-reversal is recorded as needing review, in the same transaction (Main, 10 Dec 2026). Synthetic data only.
+reversal is recorded as needing review, in the same transaction (10 Dec 2026). Synthetic data only.
 """
 from datetime import date
 from fractions import Fraction

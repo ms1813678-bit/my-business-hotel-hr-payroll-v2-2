@@ -151,7 +151,7 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
     proven.update(verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id))
     # An annual release written after the grant and a manual opening balance applied after it are proven source, not
     # an unknown late debit: the month-earning path already accepts both, and without them any employee holding either
-    # row could never exclude expired days at all (Grok through Main, 8 Dec 2026). Each is verified before it counts.
+    # row could never exclude expired days at all (Grok, 8 Dec 2026). Each is verified before it counts.
     from app.leave_month_earning import verified_annual_release_ledger_ids
     from app.leave_opening_receipt import verified_receipt_ledger_ids
     proven.update(verified_annual_release_ledger_ids(db,employee_id))

@@ -792,7 +792,7 @@ def test_correction_route_cannot_create_first_payment(guard_client):
 
 
 def test_a_stored_half_pound_is_settled_by_the_printed_net(guard_client):
-    """PS-2 (review of 9 Dec 2026), ruled by Main the same day: a payment rule, not a migration.
+    """PS-2 (review of 9 Dec 2026), ruled the same day: a payment rule, not a migration.
 
     A run closed before 8 Dec 2026 can hold a net of 6,000.50 while the payslip prints 6,001. Payments are whole
     pounds, so the half pound could never be settled and the item stayed part-paid for ever. The printed net now
@@ -855,7 +855,7 @@ def test_the_closing_payment_that_leaves_half_a_pound_is_audited_too(guard_clien
 
 def test_the_rounding_settlement_row_has_an_arabic_label_on_the_audit_page():
     """The settlement row printed its raw key next to a translated one, because it was missing from ACTION_LABELS
-    (reviewer through Main, 9 Dec 2026)."""
+    (reviewer, 9 Dec 2026)."""
     from app.audit_display import ACTION_LABELS, reason_label
 
     assert ACTION_LABELS["payroll_payment_rounding_settled"] == "تسوية فرق تقريب في دفعة راتب"
@@ -863,7 +863,7 @@ def test_the_rounding_settlement_row_has_an_arabic_label_on_the_audit_page():
 
 def test_the_rounding_settlement_reason_says_which_way_the_money_went_in_the_page_language():
     """The reason printed as one English sentence on an Arabic page, so the audit page was not pure in its language and
-    the row did not say whether the half pound was paid above or left unpaid (Muse's review of d8f8ab6 through Main,
+    the row did not say whether the half pound was paid above or left unpaid (Muse's review of d8f8ab6,
     9 Dec 2026). The Arabic source is new wording and sits in the batch the owner reviews."""
     from app.audit_display import reason_label
 

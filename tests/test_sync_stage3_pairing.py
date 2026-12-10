@@ -89,7 +89,7 @@ def _auth(device, token):
 
 
 def test_issue_is_admin_only_needs_csrf_and_valid_input(env):
-    """Pairing a device is infrastructure like backup/restore: system-admin only (Main, 3 Dec 2026 20:08)."""
+    """Pairing a device is infrastructure like backup/restore: system-admin only (3 Dec 2026 20:08)."""
     with TestClient(app) as anon:
         assert anon.post("/sync/pairing/issue", data={"slot": "s1", "intended_role": "finance"},
                          follow_redirects=False).status_code in (303, 401, 403)
@@ -366,7 +366,7 @@ ID_IN_USE = "المعرّف ده مستخدم على جهاز قديم. استخ
 
 
 def test_a_formatted_laptop_reusing_an_id_that_already_pushed_is_refused_not_parked(env):
-    """Main, 9 Dec 2026: a replacement PC with an empty log that reuses the old id restarts at counter 1 while main holds
+    """9 Dec 2026: a replacement PC with an empty log that reuses the old id restarts at counter 1 while main holds
     rows 1..N, so the first push becomes a conflict row and the device still says it succeeded. SYNC_DESIGN 249-251 says
     such a pairing is refused for good; before this test the code parked it as a repair and the admin approved it."""
     from app.models import AuditLog, SyncDeviceState
@@ -415,7 +415,7 @@ def test_a_rejected_re_pairing_activates_nothing_and_the_device_gets_the_generic
 
 
 def test_approve_reject_and_the_page_are_for_the_system_admin_only_and_odd_slots_are_404(env):
-    """Approving a pairing request enrolls a machine: system-admin only (Main, 3 Dec 2026 20:08)."""
+    """Approving a pairing request enrolls a machine: system-admin only (3 Dec 2026 20:08)."""
     with TestClient(app) as admin, TestClient(app) as dev, TestClient(app) as fin, TestClient(app) as anon:
         csrf = _login(admin, "s3-admin")
         _revoked_pair(admin, dev, csrf)

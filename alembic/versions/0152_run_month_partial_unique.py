@@ -1,7 +1,7 @@
 """a cancelled payroll run stops holding its month
 
 payroll_runs carried UNIQUE (period_start), and a cancelled run kept its row, so a cancelled November could never be
-rebuilt: the month was lost for good, which is exactly what cancelling was added to prevent (Main, 10 Dec 2026,
+rebuilt: the month was lost for good, which is exactly what cancelling was added to prevent (10 Dec 2026,
 measured). The uniqueness now applies to every run except a cancelled one, so the month is free again and the cancelled
 row keeps its history.
 

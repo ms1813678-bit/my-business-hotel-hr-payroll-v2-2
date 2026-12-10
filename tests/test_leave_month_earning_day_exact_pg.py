@@ -107,7 +107,7 @@ def test_first_of_month_anniversary_has_no_marker(history_context):
 
 
 def test_unpaid_days_no_longer_reduce_annual_inside_their_segment(history_context):
-    # Mo 4 Dec 2026 21:05 (through Main): unpaid absence does not reduce the annual accrual, so both segments carry their
+    # Mo 4 Dec 2026 21:05 : unpaid absence does not reduce the annual accrual, so both segments carry their
     # full employed days and the two U days change nothing.
     db, _actor, auth, fact = history_context
     _e, args, mark = build(db, auth, fact, date(2026, 5, 15), date(2027, 5, 1))

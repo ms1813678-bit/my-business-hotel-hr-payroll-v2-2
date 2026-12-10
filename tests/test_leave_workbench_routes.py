@@ -68,7 +68,7 @@ def test_corrected_scope_has_no_manual_request_or_day_write_endpoint(workbench_c
 
 
 def test_the_hazardous_work_flag_shows_the_manual_confirmation_notice(workbench_client, adjustment_store):
-    """Main, 9 Dec 2026: the seven days for hazardous work are never granted silently.
+    """9 Dec 2026: the seven days for hazardous work are never granted silently.
 
     Decree 49/2026 lists the sectors and hotels are not among them, so the flag stays recorded and the entitlement
     screen says a manual confirmation is needed, in the reader's language.
@@ -93,7 +93,7 @@ def test_the_hazardous_work_flag_shows_the_manual_confirmation_notice(workbench_
 
 def test_the_disability_flag_no_longer_asks_for_a_confirmation(workbench_client, adjustment_store):
     """Article 124 of law 14/2025 settles the disability entitlement at 45 days, so the notice comes off that flag
-    (Main, 9 Dec 2026) while the hazardous-work flag keeps asking."""
+    (9 Dec 2026) while the hazardous-work flag keeps asking."""
     from app.models import Employee
 
     engine, proposal, _kwargs = adjustment_store

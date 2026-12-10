@@ -71,7 +71,7 @@ def logo_run():
 def header_para(sheet):
     """The logo and the hotel name in one row, the way the approved screen sheet prints its header.
 
-    Main, 6 Dec 2026: the Word files put the logo above the name instead of beside it. One paragraph with the logo
+    6 Dec 2026: the Word files put the logo above the name instead of beside it. One paragraph with the logo
     run followed by the name run keeps them on one line without a table whose widths the word processor re-guesses.
     """
     rtl = sheet.direction == "rtl"

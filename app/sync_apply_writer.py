@@ -54,7 +54,7 @@ CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value
 LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at", "cancellation_reason"}
 NOTICES = "salary_change_notices"
 # Mo, 30 Nov 2026 (option 1): a finance device sends a salary edit as ONE notice record (employee, new salary, effective date,
-# reason). Main validates it like the screen, applies the salary with history and audit, and stamps who, which device, the
+# reason). Instinct validates it like the screen, applies the salary with history and audit, and stamps who, which device, the
 # old salary and the status; the device's own values for those are replaced (main answers with its own rows).
 NOTICE_DEVICE_FIELDS = {"employee_uid", "new_salary", "effective_date", "reason", "actor_role", "actor_label", "status", "created_at"}
 NOTICE_STAMPED = {"actor_role", "actor_label", "status", "created_at"}
@@ -117,7 +117,7 @@ def may_edit(role, entity, field):
     if (entity, field) in MAIN_ONLY_EDIT_FIELDS and role != ASSISTANT:
         return False
     if role in (ADMIN, FINANCE):
-        # Parity (Mo, 3 Dec 2026 22:58:13, relayed by Main): a finance device writes what a finance account writes on the
+        # Parity (Mo, 3 Dec 2026 22:58:13): a finance device writes what a finance account writes on the
         # main machine, which is every one of these screens. Kept as one branch so the two roles cannot drift apart.
         return True
     if role == ASSISTANT:
@@ -544,7 +544,7 @@ def validate_touched(db, rows, *, device_id):
 
 
 def take_corrections(db):
-    """Main-side corrections queued by apply_op, for the caller to write as main's own change rows after the import."""
+    """Instinct-side corrections queued by apply_op, for the caller to write as main's own change rows after the import."""
     return db.info.pop(CORRECTIONS_KEY, [])
 
 

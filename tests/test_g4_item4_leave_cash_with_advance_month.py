@@ -18,7 +18,7 @@ from tests.test_leave_cash_out import auth_of, cash, payroll
 def test_net_has_cash_line_once_with_advance_deducted_in_the_same_month(monthly):
     """The cash line is its own line and it is inside the net (rules item 1, Mo's explicit approval 28 Nov 2026 16:32,
     wamid ...MEI0NTI0MzcA). It used to sit outside the net, which left it printed under a net that payment_totals()
-    then refused to pay (Main, 10 Dec 2026)."""
+    then refused to pay (10 Dec 2026)."""
     db, e, kinds, args = monthly
     post(db, args(date(2026, 2, 1), date(2026, 2, 28)))
     auth = auth_of(args)
@@ -40,7 +40,7 @@ def test_the_article_125_warning_is_judged_on_the_year_the_cash_draws_from(month
 
     The routes passed no source year, so the warning read the payment year: a January 2027 cash-out for 2026 days was
     judged on 2027's empty year and raised both article 125 warnings with no cause, and the audit recorded
-    leave_year=2027 (reviewer 3 through Main, 8 Dec 2026).
+    leave_year=2027 (reviewer 3, 8 Dec 2026).
     """
     from app.article_125 import cash_out_year, drawn_year
     from app.leave_cash_out import drawn_source_year

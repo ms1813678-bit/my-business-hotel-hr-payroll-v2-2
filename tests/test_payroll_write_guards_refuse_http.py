@@ -1,7 +1,7 @@
 """A session without payroll rights is refused by the three write routes, and nothing changes.
 
 The golden route guards pin the name of the dependency a route declares; they cannot show that a real session is
-refused, or that a refused call leaves the run, the item and the ledger exactly as they were (Main, 10 Dec 2026).
+refused, or that a refused call leaves the run, the item and the ledger exactly as they were (10 Dec 2026).
 This drives the real routes over HTTP with the real guard: the assistant may read the leave screens and may not write
 payroll. Synthetic data only.
 """

@@ -1,7 +1,7 @@
 """Batch 50: an Arabic paragraph at a page boundary moves whole to the next page, and one that cannot fit any page is
 refused with the approved sentence instead of failing the request.
 
-The split behaviour this file first pinned was rejected (Main, 7 Dec 2026): the paragraph must move whole, and the
+The split behaviour this file first pinned was rejected (7 Dec 2026): the paragraph must move whole, and the
 LayoutError a paragraph taller than a page produces must reach the clerk as the approved refusal, not as a 500.
 """
 import subprocess

@@ -45,7 +45,7 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
     # The prior-year chain brings its own employee onto this screen (SYN-HISTORY, hired 1 Jan 2025), and a row with no
     # register entries for the shown month is blocked for unknown days - the same rule this test pins for SYN-BLOCKED.
     # Its December register is completed here so the number of blocked rows stays the one this test is about.
-    # (Main, 10 Dec 2026 12:31 AM: option B; the assertion below is not touched.)
+    # (10 Dec 2026 12:31 AM: option B; the assertion below is not touched.)
     history = db.scalar(select(Employee).where(Employee.code == 'SYN-HISTORY'))
     if history is not None:
         # The app gives every employee a service period on hire (app/main.py:6474); this fixture employee arrives
@@ -90,7 +90,7 @@ def test_real_month_preview_http_readonly(prior_year, monkeypatch):
         # The fixture employee carries no age/insurance evidence, so the annual-tier
         # warning badge is expected; computed numbers still render alongside it.
         assert 'فئة السنوي بأدلة ناقصة' in page.text
-        # Mo, 5 Dec 2026 00:50 (through Main, item 53): every employee under six months of service carries the star and the
+        # Mo, 5 Dec 2026 00:50 (item 53): every employee under six months of service carries the star and the
         # red background on the annual balance in the whole sheet, and nobody else does. Only the December hire has a
         # rendered balance here; the year-old hire is not marked, and the blocked row has no number to mark.
         # Both December hires (1 Dec and 10 Dec 2025) are under six months at the month end and are marked; the January

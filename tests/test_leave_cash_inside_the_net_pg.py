@@ -3,7 +3,7 @@
 Rules item 1, Mo's explicit approval 28 Nov 2026 16:32 (wamid ...MEI0NTI0MzcA): «Cashed leave appears on the payslip as
 its own line "بدل رصيد الإجازات", added to net in the month it is approved.» It used to be printed under the net and kept
 out of it, so the page showed a figure the employee was owed and `payment_totals()` refused to pay a piastre of it
-(Main, 10 Dec 2026).
+(10 Dec 2026).
 
 These read the page the employee gets and the payment record, not the calculator: a figure can be right in the function
 and wrong on the paper.

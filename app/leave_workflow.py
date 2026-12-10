@@ -1,6 +1,6 @@
 """Business rules for administrator-managed leave records and balance history.
 
-Rule 2 (Mo, 5 Dec 2026 01:14:23 and 01:20:26, through Main): a leave draft cannot start before the later of the hire
+Rule 2 (Mo, 5 Dec 2026 01:14:23 and 01:20:26): a leave draft cannot start before the later of the hire
 date and the start of the current leave year. The leave year stays the calendar year for everyone (1 January), and the
 policy editor states that plainly instead of converting a hire-anniversary choice silently. The floor reuses the
 existing "dates" refusal code and its approved message; no new sentence is introduced. Historical leave that predates
@@ -37,7 +37,7 @@ class LeaveDraftError(ValueError):
 def leave_draft_year(today: date | None = None) -> int:
     """The only year a leave draft may fall in: the current one.
 
-    Mo, 5 Dec 2026 through Main: 2026 is the trial year on real data and 2027 is the start of live operation, so no
+    Mo, 5 Dec 2026: 2026 is the trial year on real data and 2027 is the start of live operation, so no
     balance draft opens for a year that has not started yet."""
     return (today if today is not None else today_cairo()).year
 
@@ -77,7 +77,7 @@ def create_leave_draft(
     draft_year = leave_draft_year()
     # A leave request may end in the coming year. A hotel cannot refuse 29 December to 3 January: HR would file two
     # invented requests instead of the real one, and the ledger could not say which year the days came from
-    # (Main, 9 Dec 2026). The start still has to sit inside the draft year, and a request lying wholly in the coming
+    # (9 Dec 2026). The start still has to sit inside the draft year, and a request lying wholly in the coming
     # year is refused because that year is not open yet.
     if start_date.year != draft_year or end_date.year not in (draft_year, draft_year + 1):
         raise LeaveDraftError("year")
@@ -196,7 +196,7 @@ def leave_days_by_earning_year(record) -> list[tuple[int, Decimal]]:
     """The charged days of a request, split by the earning year each calendar day falls in.
 
     A request from 29 December to 3 January spends days out of two earning years, and the year close reads the ledger
-    by year. One row with no year left both closes unable to say what they had given away (Main, 9 Dec 2026). The split
+    by year. One row with no year left both closes unable to say what they had given away (9 Dec 2026). The split
     follows the calendar days in each year, and the last year takes the remainder so the parts always add up to the
     charged days: a split never invents or loses a day.
     """
@@ -246,7 +246,7 @@ class OverdraftApprovalRequired(ValueError):
     """A new deduction is larger than the days the employee has: HR has to approve it explicitly.
 
     Carries the two numbers so the screen can name them without re-reading the ledger. A negative balance produced by
-    reversing or adjusting days that are already recorded is a different case and never asks for approval (Main, 9 Dec 2026).
+    reversing or adjusting days that are already recorded is a different case and never asks for approval (9 Dec 2026).
     """
 
     def __init__(self, available, needed):
@@ -273,13 +273,13 @@ def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dic
     if leave_type is None or not leave_type.active:
         raise ValueError("The selected leave type is not active.")
     if leave_type.tracks_balance:
-        # Mo, 5 Dec 2026 00:51 (through Main, option 1): a leave confirmed in a new year cannot consume days the previous
+        # Mo, 5 Dec 2026 00:51 (option 1): a leave confirmed in a new year cannot consume days the previous
         # year's close has not accounted for, so the checkpoint must exist before the usage is written. Same transaction.
         from app.leave_year_transition import require_transition_before_money
         require_transition_before_money(db, employee_id=record.employee_id,
                                         month_start=record.start_date.replace(day=1), identity=identity)
         # A new deduction above the days available is HR's decision, not a silent negative balance. The check lives here,
-        # in the service, so every entry point obeys it; the screen only asks the question (Main, 9 Dec 2026).
+        # in the service, so every entry point obeys it; the screen only asks the question (9 Dec 2026).
         needed = Decimal(record.charged_days)
         available = leave_balance(db, record.employee_id, leave_type.id)
         if needed > available:

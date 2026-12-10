@@ -31,7 +31,7 @@ def _base(env):
 
 
 def _main_edits(env, name="Zed", nationality="Kenyan"):
-    """Main edits an employee through the ORM with the journal hook on, like a screen does. Returns the pull answer a
+    """Instinct edits an employee through the ORM with the journal hook on, like a screen does. Returns the pull answer a
     paired assistant device gets, then puts the local row back, so the same database can play the device."""
     hdr = {"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}
     real("GET", "/sync/pull", params={"since": _base(env), "limit": 1000}, headers=hdr)   # numbers the fixture's own journal rows
@@ -135,7 +135,7 @@ def test_a_row_that_cannot_be_applied_refuses_the_whole_page(wired):
     (lambda b: b["rows"][0].update(uid="not-a-uid"), "value_not_decodable"),
 ])
 def test_a_row_the_device_cannot_use_is_skipped_audited_and_the_page_continues(wired, mutate, reason):
-    """One unusable row no longer stops the page (Main, 9 Dec 2026, decision (ب)): it is skipped, named in the audit
+    """One unusable row no longer stops the page (9 Dec 2026, decision (ب)): it is skipped, named in the audit
     with its reason, and the counter moves past it, so the device is never wedged on the same rows for ever."""
     from app.models import AuditLog
     env = wired
@@ -261,7 +261,7 @@ def test_a_value_of_the_wrong_type_is_skipped_and_audited(wired):
 
 
 def test_a_department_change_arrives_as_a_uid_and_an_unknown_parent_is_skipped_and_audited(wired):
-    """A row whose parent the device never received is skipped, audited and the page continues (Main, 9 Dec 2026,
+    """A row whose parent the device never received is skipped, audited and the page continues (9 Dec 2026,
     decision (ب)). It used to refuse the whole page, which wedged the device on the same rows for ever."""
     from app.models import AuditLog, Department
     env = wired
@@ -362,7 +362,7 @@ def test_the_previous_suppress_flag_is_restored_not_dropped():
 
 
 def test_a_row_the_database_refuses_is_isolated_recorded_and_the_page_still_applies(wired):
-    """Decision 54, and the defect Main found on 9 Dec 2026: one rejected row must not stop the page.
+    """Decision 54, and the defect Instinct found on 9 Dec 2026: one rejected row must not stop the page.
 
     Before the per-row savepoint the whole page was refused and `last_main_seq` stayed put, so the same page came back
     forever and the device stopped syncing anything at all. Now the refused row is recorded as a pending conflict for the
@@ -585,9 +585,9 @@ def _pull_page(rows):
 def test_main_s_default_leave_types_adopt_the_row_this_device_made_for_itself(env):
     """A device that opened before it was paired has the six default leave types under its own uids.
 
-    Main's copy of the same type carries the same `code`. Matching on the code and adopting main's uid keeps one row,
+    the copy of the same type carries the same `code`. Matching on the code and adopting main's uid keeps one row,
     keeps every local reference to it valid, and lets a leave record that names main's leave-type uid arrive at all
-    (Main, 9 Dec 2026). This used to be six pending conflicts and every leave record refused `parent_not_found`.
+    (9 Dec 2026). This used to be six pending conflicts and every leave record refused `parent_not_found`.
     """
     main_uid = str(uuid.uuid4())
     local_uid = env.lt_uid
@@ -617,7 +617,7 @@ def test_main_s_default_leave_types_adopt_the_row_this_device_made_for_itself(en
 def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_the_page(env):
     """An employee whose code this device already uses cannot be inserted. The remaining field rows for it used to open
     a fresh half-built record that could never complete, so the last page always ended `new_record_incomplete` and the
-    device applied nothing, ever (Main, 9 Dec 2026, A/B on 155e5094 vs 6a409ce2)."""
+    device applied nothing, ever (9 Dec 2026, A/B on 155e5094 vs 6a409ce2)."""
     main_uid = str(uuid.uuid4())
     rows = _rows("employees", main_uid,
                  [("code", "E" + env.tag), ("full_name", "Second Ann"), ("department_uid", env.dept_uid),
@@ -637,7 +637,7 @@ def test_a_record_the_local_database_refuses_is_named_once_and_does_not_wedge_th
 
 def test_a_duplicate_leave_type_is_adopted_and_keeps_the_local_leave_record_on_it(env):
     """Same rule on the other reference table: a leave record typed before pairing stays on its type after main's record
-    takes the row's place (Main, 9 Dec 2026)."""
+    takes the row's place (9 Dec 2026)."""
     with env.factory() as db:
         local = db.scalar(select(LeaveType).where(LeaveType.code == "lt-" + env.tag))
         local_id = local.id
@@ -669,7 +669,7 @@ def test_two_rows_claiming_main_s_uid_are_a_conflict_not_an_adoption(env):
     Adopting would duplicate a record the hotel made, so nothing is touched: the page still applies and the record is
     named once, with both sides, for a person to decide. Before this, the update hit the unique name constraint as a bare
     database error, the record was counted in the audit with names only, and the row ended up half main's and half the
-    device's (Main, 9 Dec 2026: anything that cannot be fixed automatically must be named and shown).
+    device's (9 Dec 2026: anything that cannot be fixed automatically must be named and shown).
     """
     with env.factory() as db:
         dep = db.scalar(select(Department).where(Department.sync_uid == env.dept_uid))
@@ -706,7 +706,7 @@ def test_two_rows_claiming_main_s_uid_are_a_conflict_not_an_adoption(env):
 def test_a_failure_after_one_table_moved_rolls_back_and_is_named(env, monkeypatch):
     """Inject the failure at the worst moment: one reference table has already been moved onto main's row.
 
-    Main, 9 Dec 2026: prove the rollback by running it, not by reading it. The page must still apply, the counter must
+    9 Dec 2026: prove the rollback by running it, not by reading it. The page must still apply, the counter must
     move, the device's row must be exactly as it was (same id, name and uid), main's row must not exist, the leave record
     must still point at the device's row, every counter must be as before the pull, and the record must be named.
     """
@@ -756,7 +756,7 @@ def test_a_failure_after_one_table_moved_rolls_back_and_is_named(env, monkeypatc
         assert db.scalar(select(func.count()).select_from(SyncConflict)) == before["conflicts"] + 1
         conflict = db.scalar(select(SyncConflict).where(SyncConflict.uid == main_uid))
         assert conflict.reason == "unique_collision" and conflict.status == "pending"
-        # Both values, not names only: a manager who cannot see them cannot decide (Main, 9 Dec 2026).
+        # Both values, not names only: a manager who cannot see them cannot decide (9 Dec 2026).
         assert conflict.field == "code"
         assert conflict.device_old_value == ("lt-" + env.tag) and conflict.device_new_value == local_uid
         assert conflict.main_value == ("lt-" + env.tag)
@@ -768,8 +768,8 @@ def test_a_failure_after_one_table_moved_rolls_back_and_is_named(env, monkeypatc
 def test_a_reference_rename_from_main_is_written_and_recorded(env):
     """A local row already carries main's uid under a different name, and no other row holds the new one.
 
-    Main is the reference for reference data, so the value is written - but it must not happen silently: the old and new
-    values are kept, and the status screen counts the change (Main, 9 Dec 2026).
+    Instinct is the reference for reference data, so the value is written - but it must not happen silently: the old and new
+    values are kept, and the status screen counts the change (9 Dec 2026).
     """
     from app.sync_status_routes import _overwrites
     with env.factory() as db:
@@ -819,7 +819,7 @@ def test_a_record_refused_on_its_first_field_row_does_not_wedge_the_page(env):
 
     That refusal used to be missed (the page only remembered a record it had already started collecting), so the later
     rows reopened a half-built record and the last page always ended `new_record_incomplete`. The page now commits, the
-    counter moves and the record is named once (Main, 9 Dec 2026: one local record must not stop the pull for good).
+    counter moves and the record is named once (9 Dec 2026: one local record must not stop the pull for good).
     """
     main_uid = str(uuid.uuid4())
     rows = _rows("departments", main_uid,

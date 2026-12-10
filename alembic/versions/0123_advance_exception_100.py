@@ -1,6 +1,6 @@
 """Move the stored default of the exception ceiling to 100% of basic.
 
-Mo's decision, 5 Dec 2026, through Main: the exception ceiling is 100% of the cap basis (it was 50%). The
+Mo's decision, 5 Dec 2026: the exception ceiling is 100% of the cap basis (it was 50%). The
 code ceiling, the policy screen and the default policy move with this. Requests already stored keep the
 rates recorded when they were made, so only the column default changes here.
 """

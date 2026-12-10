@@ -4,7 +4,7 @@
 HR manager and finance manager (the roles that already open the advances screen). A GET with one audit row and no other
 write: printing never creates, approves, pays or changes an advance, a balance or a payroll value.
 The sheet is the one AR+ZH sheet in the Arabic and Chinese UIs and the same sheet in English in the English UI (Mo,
-5 Dec 2026 18:36, through Main); the UI language also chooses the names (Arabic UI the Arabic name, EN and ZH UIs the
+5 Dec 2026 18:36); the UI language also chooses the names (Arabic UI the Arabic name, EN and ZH UIs the
 Latin-letter name).
 """
 import logging
@@ -24,17 +24,17 @@ logger = logging.getLogger(__name__)
 
 # The approved generic refusal (already in the catalog in all three languages). Mo's own sentence for a form that
 # does not fit one sheet is not decided yet, so the page says this one; both the sentence and the field name it will
-# have to carry are built in one place, app/form_layout.one_sheet_refusal (Main, 7 Dec 2026).
+# have to carry are built in one place, app/form_layout.one_sheet_refusal (7 Dec 2026).
 ONE_SHEET_REFUSED = form_layout_one_sheet_refused
 
 
 def render_one_sheet(doc, language: str) -> bytes:
-    """Render the sheet, or refuse on the page instead of raising a server error (Main, 6 Dec 2026)."""
+    """Render the sheet, or refuse on the page instead of raising a server error (6 Dec 2026)."""
     try:
         return render_form(doc, language)
     except ValueError:
-        # The refusal answers in the language of the page that asked (Main, 7 Dec 2026, item R) and names the field
-        # that did not fit, in that same language (Main, 10 Dec 2026).
+        # The refusal answers in the language of the page that asked (7 Dec 2026, item R) and names the field
+        # that did not fit, in that same language (10 Dec 2026).
         detail, field = one_sheet_refusal(doc, language)
         logger.warning("advance form refused: %s", field)
         raise HTTPException(status_code=400, detail=detail)
@@ -44,7 +44,7 @@ def build_and_render(data, language: str) -> bytes:
     """Build the sheet and render it, refusing on the page rather than raising a server error.
 
     Building can raise before there is any sheet to lay out: a negative, over-precise or too-large amount reaches the
-    amount-in-words helper and raises ValueError, and that used to answer 500 (Main, 7 Dec 2026, batch 50 item 2).
+    amount-in-words helper and raises ValueError, and that used to answer 500 (7 Dec 2026, batch 50 item 2).
     The refusal is the same sentence and the same page as a sheet that does not fit one page.
     """
     try:

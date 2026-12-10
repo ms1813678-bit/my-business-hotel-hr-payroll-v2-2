@@ -92,7 +92,7 @@ def _header_row(sheet):
     """The header row, read from the sheet itself: the row whose cells carry the header band's fill.
 
     The row is not fixed: a payroll custom report prints the draft warning above the table, so the header sits one
-    row lower than on a report without it (Main, 7 Dec 2026).
+    row lower than on a report without it (7 Dec 2026).
     """
     for row in sheet.iter_rows():
         for cell in row:
@@ -108,7 +108,7 @@ def test_custom_workbook_default_puts_the_logo_inside_the_table_and_rows_do_not_
     sheet = wb.worksheets[0]
     assert len(sheet._images) == 1
     anchor = sheet._images[0].anchor._from
-    assert (anchor.row, anchor.col) == (0, 0)  # A1, beside the title (Main, 5 Dec 2026; was the last column)
+    assert (anchor.row, anchor.col) == (0, 0)  # A1, beside the title (5 Dec 2026; was the last column)
     ext = sheet._images[0].anchor.ext
     assert ext.height == 56 * 9525 and abs(ext.width / ext.height - 386 / 362) < 0.02
     assert sheet.row_dimensions[1].height >= 46  # tall enough for the 42 pt logo

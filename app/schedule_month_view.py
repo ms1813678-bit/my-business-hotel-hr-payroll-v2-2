@@ -6,7 +6,7 @@ that month's days. Only weekly departments (housekeeping, reception) are asked f
 (monthly roster, day 1 to month end) are not asked for weekly cells.
 
 Seams. All three are bound. CELL_LOADER and EMPLOYEE_LOADER read the U1 tables; KIND_RESOLVER carries Mo's department
-kinds of 4 Dec 2026 (relayed through Main): housekeeping and reception weekly, security monthly, every other department,
+kinds of 4 Dec 2026 (relayed): housekeeping and reception weekly, security monthly, every other department,
 management included, has no schedule. Departments are recognised by name, the way the weekly export and the security
 adapter do it.
   CELL_LOADER(db, department_id, start, end)   -> {employee_id: set[date]} of dates that have a schedule cell

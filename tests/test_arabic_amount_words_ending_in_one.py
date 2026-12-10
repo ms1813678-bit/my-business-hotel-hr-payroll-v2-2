@@ -45,12 +45,12 @@ from app.salary_words import currency_words
 ])
 def test_the_words_agree_with_the_figure(amount, expected):
     # unit=True is asked for by name here: this file is about the noun the number takes, which only the unit form
-    # prints. Printed documents leave the currency name out (Main, 10 Dec 2026).
+    # prints. Printed documents leave the currency name out (10 Dec 2026).
     assert currency_words(D(amount), unit=True)[0] == expected
 
 
 def test_no_amount_splits_into_a_head_and_a_one_pound_tail():
-    """The shape Main rejected: «... جنيه وجنيه واحد». 6,391 must keep the joined accusative it already had."""
+    """The shape Instinct rejected: «... جنيه وجنيه واحد». 6,391 must keep the joined accusative it already had."""
     rejected = 'جنيه وجنيه واحد'
     assert rejected not in currency_words(D('6391'), unit=True)[0]
     for pounds in list(range(1, 2001)) + [4001, 5001, 7401, 9001, 12345, 100001, 1000001]:

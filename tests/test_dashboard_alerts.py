@@ -16,7 +16,7 @@ from app.security import hash_password
 
 PASSWORD = "Alerts-Test-Password-123!"
 # Mo's own sentence for a stopped backup (WhatsApp 2026-11-29 18:25, option 3); the generic refusal sentence must
-# never stand in for it (Main, 7 Dec 2026, item P).
+# never stand in for it (7 Dec 2026, item P).
 STALE_BANNER = "آخر نسخة احتياطية ناجحة منذ"
 GENERIC_REFUSAL = "تعذر إكمال العملية."
 
@@ -111,7 +111,7 @@ def test_stale_backup_alert_with_days(client):
 
 
 def test_recent_backup_shows_the_days_line_and_no_warning(client):
-    """Batch 47 item B (Main, 7 Dec 2026): the days line is always shown, the warning only once it is stale."""
+    """Batch 47 item B (7 Dec 2026): the days line is always shown, the warning only once it is stale."""
     login(client)
     set_backup_root(client)
     with client.test_session_factory() as db:

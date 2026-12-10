@@ -856,7 +856,7 @@ def recompute_payroll_item(item: PayrollItem, run: PayrollRun) -> None:
         # Leave cash is not salary, but it is pay: it keeps its own line and it is added to the net in the month it is
         # approved (rules item 1, Mo's explicit approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA). Leaving it out of the
         # gross printed a figure under the net that payment_totals() then refused to pay, so the allowance had no way out
-        # of the program at all (Main, 10 Dec 2026).
+        # of the program at all (10 Dec 2026).
         + Decimal(item.leave_cash_amount or 0)
     )
     # A cancelled line keeps its amount on the item and leaves the total: the same helper every payslip,
@@ -891,7 +891,7 @@ def _carry_in_for(db: Session, employee_id: int, start: date) -> Decimal:
     """Excess deductions the same employee's most recent earlier item could not absorb (net held at zero).
 
     The rule lives in app.payroll_carry_in: an excess a recorded debt already covers is not a carry (review D10), and a
-    carry that was released never applies again (Main, 10 Dec 2026).
+    carry that was released never applies again (10 Dec 2026).
     """
     from app.payroll_carry_in import source_of
     return source_of(db, employee_id, start)[1]
@@ -912,7 +912,7 @@ def _staff_action_target(action, rewards: dict, sanctions: dict) -> dict:
 
     The table allows a reward and a sanction only, so any other kind is a row nobody classified. It used to fall to the
     sanction line by default, which took money off a pay for an entry that was never decided to be a deduction
-    (Main, 10 Dec 2026, Muse defect 2 on :981). An unknown kind now stops the month by name.
+    (10 Dec 2026, Muse defect 2 on :981). An unknown kind now stops the month by name.
     """
     if action.kind == "reward":
         return rewards
@@ -985,7 +985,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         periods_by_employee.setdefault(period.employee_id, []).append(period)
 
     if not periods_by_employee:
-        # Refused before the run row is created, so nothing is written at all (Main, 10 Dec 2026).
+        # Refused before the run row is created, so nothing is written at all (10 Dec 2026).
         raise NoEmployeeInServiceError(
             'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
         )
@@ -1214,7 +1214,7 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         # A run with no items is a trap. It can be created, but approval refuses it ("a payroll run without employee
         # items cannot be approved"), close needs an approved run, nothing deletes a run, and the later-month guard
         # then refuses every month after it: the hotel would need a database to get out, which its laptop forbids.
-        # Refusing at the door is the fix; cancel_payroll_run below is the way out of a run already created (Main,
+        # Refusing at the door is the fix; cancel_payroll_run below is the way out of a run already created (
         # 10 Dec 2026).
         raise NoEmployeeInServiceError(
             'No employee is in service in %04d-%02d, so there is no payroll run to create.' % (year, month)
@@ -1388,7 +1388,7 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
     checks.
 
     An item that already holds a payment still takes a month-charged entry (an advance is deducted in the payroll
-    month it was paid in, even when the draft already exists). The carry decision (Mo via Main, 8 Dec 2026 — no
+    month it was paid in, even when the draft already exists). The carry decision (Mo, 8 Dec 2026 — no
     message id) settles what happens to the part it cannot take, and it is never dropped or refused:
       - The month's whole charge stays on the item, its net never prints below the amount already paid, and the
         difference sits on the item's carried amount. The next month's item takes it once as its own deduction line.
@@ -1486,7 +1486,7 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         carried_advance = money(Decimal("0.00"))
         if advance_added > capacity:
             # An installment is never split: when the remainder cannot collect it whole it moves to the next month
-            # whole, stays scheduled, and is not recorded as applied (Mo via Main, 8 Dec 2026 — no message id).
+            # whole, stays scheduled, and is not recorded as applied (Mo, 8 Dec 2026 — no message id).
             carried_advance = advance_added
             _move_installments_forward(
                 db, run,
@@ -1659,7 +1659,7 @@ def _carry_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, d
     An installment changed after the payroll was approved leaves a difference behind, and a pound never lives in the
     audit log alone. Money the employee paid over goes back onto the advance's own balance: the month's installment
     records what the payroll actually deducted, the remaining balance falls by the difference, and the coming
-    installments are reduced when they would collect more than that balance (Mo via Main, 8 Dec 2026 — no message
+    installments are reduced when they would collect more than that balance (Mo, 8 Dec 2026 — no message
     id). Money still owed to the hotel becomes a draft deduction in the next month that waits for HR's approval, so
     it stays visible until someone decides.
     """
@@ -1785,7 +1785,7 @@ def _credit_advance_difference(db: Session, run: PayrollRun, item: PayrollItem, 
     The month's installment records what the payroll actually deducted, so the advance's remaining balance falls by
     the difference and the coming installments are reduced when they would collect more than that balance. A
     difference bigger than the whole remaining balance does not stop the close: the balance is taken to zero and the
-    rest waits as a draft reward for HR (Mo via Main, 8 Dec 2026 — no message id).
+    rest waits as a draft reward for HR (Mo, 8 Dec 2026 — no message id).
     """
     # The caller changed installment rows and, on a session with autoflush off (app/db.py), those changes are still
     # pending, so every read below would see the state before them.
@@ -1832,7 +1832,7 @@ def _record_carried_sanction_collection(db: Session, run: PayrollRun, items, act
 
     The carried amount arrives on the item's carried-in deduction. When this month closes, the sanction that stayed
     unapplied in the month it came from is marked applied once the two months together have deducted the whole amount,
-    and an audit row names the employee, the amount and the run that collected it (Mo via Main, 8 Dec 2026 — no
+    and an audit row names the employee, the amount and the run that collected it (Mo, 8 Dec 2026 — no
     message id).
     Idempotent: an action already marked applied is never counted twice.
     """
@@ -1955,7 +1955,7 @@ def _seen_marks(keys) -> dict:
     if isinstance(body, list):
         # ec9bcd3 stored the entries themselves ("sa:12", "ai:7"); the object shape stores the highest id of each
         # kind. Read as an empty record, every entry the reviewer had already seen looked new, and the approval
-        # refused a month nobody had changed after the screen (Main, 10 Dec 2026, Muse defect 1 on :1885). The list
+        # refused a month nobody had changed after the screen (10 Dec 2026, Muse defect 1 on :1885). The list
         # adds up to the same watermark: the highest id of each kind it names.
         marks: dict = {}
         for key in body:
@@ -2180,7 +2180,7 @@ def _refresh_item_absence_days(db: Session, items, run: PayrollRun) -> None:
         if item_has_payment(db, item.id):
             # A paid item's figures are frozen, its day rows with them: rewriting the rows alone would leave the
             # payslip's day-detail note rebuilt from days the frozen deduction was never priced on, so the note could
-            # print 857 beside a deduction line of 900. Same guard as _refresh_item_lateness (Main, 10 Dec 2026).
+            # print 857 beside a deduction line of 900. Same guard as _refresh_item_lateness (10 Dec 2026).
             continue
         item.absence_days = absence_days_for_period(db, item.employee_id, run.period_start, run.period_end)
         _rewrite_absence_day_rates(db, item, run.period_start, run.period_end)
@@ -2221,7 +2221,7 @@ def refresh_payroll_figures(db: Session, run: PayrollRun, items=None, before=Non
         # checked: a sanction or an entry approved after the month was reopened moves that figure, and a later month
         # that already holds a payment can never take the difference. Skipping the check with the recompute let the
         # amount leave the month with no debt, no applied entry and nothing on the next month's line
-        # (Main, 10 Dec 2026, from Grok's run on 0d52d2f2).
+        # (10 Dec 2026, from Grok's run on 0d52d2f2).
         later = _later_item(db, item, run)
         if later is not None and money(Decimal(later.carried_in_deduction or 0)) != money(Decimal(item.carried_out_amount or 0)):
             raise ValueError(
@@ -2255,7 +2255,7 @@ def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> l
 
     Money already follows a change made mid-month (a basic salary change is split by date), but the sheet described the
     employee as they were when the draft was created: an employee promoted on the 15th, in a run drafted on the 5th and
-    approved on the 30th, was handed a payslip carrying the old title. Main's decision of 10 Dec 2026 (a technical
+    approved on the 30th, was handed a payslip carrying the old title. the decision of 10 Dec 2026 (a technical
     decision, no owner decision covers it): the position and the department follow the employee up to the approval and
     are frozen by it, because the approval is the moment of payment and the sheet is the record of it.
 
@@ -2291,7 +2291,7 @@ def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> l
             entity_id=str(item.id),
             old_value="; ".join(f"{field}={old}" for field, (old, _new) in moved.items()),
             new_value="; ".join(f"{field}={new}" for field, (_old, new) in moved.items()),
-            reason="Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026).",
+            reason="Position and department follow the employee up to approval, which freezes them (10 Dec 2026).",
         ))
         changed.append(item.employee_code_snapshot)
     return changed
@@ -2339,7 +2339,7 @@ def cancel_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str)
         entity_id=str(run.id), old_value=old, new_value="cancelled", reason=reason,
     )
     # The month is gone, so the excess it carried is no longer owed: release it here, not by hand, or the later month
-    # keeps deducting money for a month that no longer exists (Main, 10 Dec 2026).
+    # keeps deducting money for a month that no longer exists (10 Dec 2026).
     from app.payroll_carry_in import release_for_cancelled_run
     release_for_cancelled_run(db, run, actor, reason)
 
@@ -2430,7 +2430,7 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # Every change came from entries the reviewer's screen already had, so the figures the approval brings in are
         # the figures it records.
         capture_reviewed_figures(db, run, actor)
-    # The sheet is frozen at the approval, so it must describe the employee as they are at that moment (Main,
+    # The sheet is frozen at the approval, so it must describe the employee as they are at that moment (
     # 10 Dec 2026). Runs after the reviewed-figures comparison, which measures money only, so a title change neither
     # trips it nor hides a figure change.
     refresh_identity_snapshots(db, run, actor=actor)
@@ -2584,7 +2584,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
         budget = budget_by_employee.setdefault(action.employee_id, {
             "reward": money(Decimal(item.staff_reward_amount or 0)),
             # The sanction figure holds the month's whole charge; only the part the payment actually took can settle
-            # an entry, so the carried part is not spent twice (Mo via Main, 8 Dec 2026 — no message id).
+            # an entry, so the carried part is not spent twice (Mo, 8 Dec 2026 — no message id).
             "sanction": money(max(Decimal("0.00"),
                                   Decimal(item.staff_sanction_amount or 0) - Decimal(item.carried_out_amount or 0))),
         })
@@ -2602,7 +2602,7 @@ def close_payroll_run(db: Session, run: PayrollRun, actor: str, *, reason: str |
                     f"unapplied and needs a settlement or an explicit carry."),
         )
         if action.employee_id in leavers:
-            # An employee with no future has no next month to collect the entry (Mo via Main, 9 Dec 2026 — no message
+            # An employee with no future has no next month to collect the entry (Mo, 9 Dec 2026 — no message
             # id): the shortfall becomes his debt, and create_debts_for_closed_run marks this entry settled by that
             # debt.
             _audit(

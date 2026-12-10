@@ -67,7 +67,7 @@ def test_allowances_add_once_and_survive_simulation_reports_approval_close(pgapp
         item=db.get(PayrollItem,item_id)
         delta=D('1500.25')+D('500.50')
         assert total(item)==delta
-        # The stored net is a whole pound (Mo, 8 Dec 2026, through Main).
+        # The stored net is a whole pound (Mo, 8 Dec 2026).
         assert item.net_pay==printed_pounds(original+delta)
         assert item.overtime_amount==ot
         assert total(_transient_copy(item))==delta
@@ -264,7 +264,7 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert 'Synthetic Employee (PG Employee)' in r.text
     assert 'This is to certify' not in r.text
     # The interface language picks the toolbar word and the sheet, never the direction of an Arabic sheet
-    # (Main, 5 Dec 2026 19:10). The blank route renders the same sheet and records no issue.
+    # (5 Dec 2026 19:10). The blank route renders the same sheet and records no issue.
     assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in r.text and '>طباعة</button>' in r.text
     c.get('/language/en', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
     blank_en = c.get('/forms/salary-certificate/blank').text
@@ -323,7 +323,7 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         # Five, not four: it used to pin 4 because the typed-figure issue above was still refused when this line was
         # written. That refusal is reverted (docs/OPEN_ITEMS.md) and the issue records like any other, so the five are
         # the print issue, the docx issue, the typed-figure issue, the English print and the English docx
-        # (Main, 10 Dec 2026 - the count at the earlier assertion was moved to 3 in the same revert, this one was missed).
+        # (10 Dec 2026 - the count at the earlier assertion was moved to 3 in the same revert, this one was missed).
         assert len(list(db.scalars(select(AuditLog).where(AuditLog.action=='salary_certificate_issued',
                                                           AuditLog.entity_id==str(employee_id)))))==5
     c.get('/language/ar', headers={'referer': 'http://testserver/forms'}, follow_redirects=False)
@@ -392,14 +392,14 @@ def test_database_constraints_downgrade_and_delete_audit(pgapp):
     ('101', 'مائة وواحد جنيهًا لا غير'),
     ('201', 'مائتان وواحد جنيهًا لا غير'),
     # a two-pound tail is its own counted amount: the head has no noun annexed to it, so it keeps its -ان ending
-    # (Main, 10 Dec 2026: «مائتا وجنيهان» printed a numeral in a form that needs a noun after it, and the words
+    # (10 Dec 2026: «مائتا وجنيهان» printed a numeral in a form that needs a noun after it, and the words
     # beside a correct figure named a different amount)
     ('202', 'مائتان وجنيهان لا غير'),
     ('102', 'مائة وجنيهان لا غير'),
     ('1001', 'ألف وواحد جنيهًا لا غير'),
 ])
 def test_arabic_currency_words_follow_the_counted_noun(amount, expected):
-    """Mo through Main, 8 Dec 2026: the words a bank reads must agree with the number they describe.
+    """Mo, 8 Dec 2026: the words a bank reads must agree with the number they describe.
 
     One pound is «جنيه واحد», two are «جنيهان», three to ten take the plural «جنيهات», eleven and above the singular
     «جنيهًا», and a round hundred, thousand or million takes the construct numeral with a singular noun.

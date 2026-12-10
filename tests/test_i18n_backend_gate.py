@@ -48,7 +48,7 @@ def test_every_internal_refusal_in_this_tree_is_either_worded_or_listed():
     """The real tree: an internal refusal text may not sit in neither table.
 
     The refusal *codes* follow the same rule, and the gate reports them in its own group. Nine codes in app/main.py still
-    have no sentence: their Arabic is with Main for the owner's wording, and the CI step for this gate goes in when they
+    have no sentence: their Arabic is with Instinct for the owner's wording, and the CI step for this gate goes in when they
     land. Until then this test holds the internal texts at zero, which is what makes the group meaningful.
     """
     unlisted = [p for p in check(audit()) if p[0] == "internal_texts"]

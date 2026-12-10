@@ -1,6 +1,6 @@
 import json,fitz,os,subprocess
 # The cover names the head the pack was built from, read from the repo: a literal goes stale
-# the moment the head moves and would be a false claim on a page (Main, 7 Dec 2026).
+# the moment the head moves and would be a false claim on a page (7 Dec 2026).
 HEAD=subprocess.run(['git','-C','/tmp/repo','rev-parse','--short','HEAD'],capture_output=True,text=True,check=True).stdout.strip()
 M=json.load(open('/tmp/out/manifest.json'))['items']
 by={m['slug']:m for m in M}

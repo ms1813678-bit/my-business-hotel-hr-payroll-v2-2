@@ -1,4 +1,4 @@
-"""2026 leave tier recalculation review (Mo's answer 2 to question 9, 30 Nov 2026, relayed by Main).
+"""2026 leave tier recalculation review (Mo's answer 2 to question 9, 30 Nov 2026).
 
 Three separate steps, none of which edits an existing record:
 1. preview: read-only. For every recorded month of the year posted under the earlier whole-month tier rule, the month is

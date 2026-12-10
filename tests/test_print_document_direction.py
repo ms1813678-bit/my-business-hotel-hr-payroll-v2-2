@@ -3,7 +3,7 @@
 The middleware rewrites ``<html lang dir>`` from the interface language (app/i18n.py). The salary certificate
 carries Arabic and Chinese on one sheet in the Arabic and Chinese interfaces, so it is an Arabic document there
 and must stay right to left in both; only the English interface prints a left-to-right English sheet
-(Main, 5 Dec 2026 19:10).
+(5 Dec 2026 19:10).
 """
 from pathlib import Path
 

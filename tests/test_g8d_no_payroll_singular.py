@@ -124,7 +124,7 @@ def test_view_non_english_count_one_keeps_authored_span(factory):
 
 
 def test_a_count_on_the_report_page_prints_without_thousands_separators(factory):
-    """REP-2 on the report page (Main, 9 Dec 2026): every numeric column went through the money filter, so late
+    """REP-2 on the report page (9 Dec 2026): every numeric column went through the money filter, so late
     minutes printed "1,235" on the page while the PDF printed "1235" for the same figure."""
     from app.models import PayrollItem, PayrollRun
 

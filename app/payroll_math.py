@@ -125,7 +125,7 @@ def absence_deduction(
     """Absence is charged by the month's actual days, not by 30; the hourly rate keeps the 30-day divisor.
 
     Both are recorded decisions, so this maths is not to be changed (reviewer3 PAYROLL-3, withdrawn 7 Dec 2026 through
-    Main). The month's real day count is what the deduction divides by; the 30 divisor belongs to
+    Instinct). The month's real day count is what the deduction divides by; the 30 divisor belongs to
     overtime_hourly_rate above and stays there.
     """
     if basic_salary < 0:
@@ -138,7 +138,7 @@ def absence_deduction(
 
 # NOT WIRED: nothing in app/ calls prorated_new_hire_salary (git grep, 9 Dec 2026). Fixed to the multiply-first rule
 # anyway: dividing first cut the quotient at 28 digits, so an exact half-piastre landed at x.xx4999... and rounded down
-# in 3 of 3000 measured cases - the same trap ORDER-1 removed from absence_deduction (Main 10 Dec 2026).
+# in 3 of 3000 measured cases - the same trap ORDER-1 removed from absence_deduction (10 Dec 2026).
 def prorated_new_hire_salary(basic_salary: Decimal, hire_date: date) -> Decimal:
     days_in_month = monthrange(hire_date.year, hire_date.month)[1]
     payable_days = days_in_month - hire_date.day + 1

@@ -1,6 +1,6 @@
 """Mark the grant whose window has closed, so HR records the exclusion. The pass never records it.
 
-Main's decision (9 Dec 2026): the automatic pass shows, it does not record. The carry window is HR's own decision
+the decision (9 Dec 2026): the automatic pass shows, it does not record. The carry window is HR's own decision
 for each employee (leave rules, decision 17), and the reviewed manual screen is the approved decision. A pass that
 posts the exclusion first takes the decision in the manager's place: the manual review can then only answer "this
 grant was already excluded", so the screen turns into a button that always refuses.
@@ -32,7 +32,7 @@ from app.models import LeaveAnnualSettlement, LeaveCarryAllocation, LeaveCarryEx
 
 # One pass at a time inside this process. The startup pass and the pass a screen runs for one employee are the same
 # engine over the same rows, and running them at once made the first screen opened after a start land on a lock
-# timeout and report a grant that was fine (Main, 9 Dec 2026). One lock, not two.
+# timeout and report a grant that was fine (9 Dec 2026). One lock, not two.
 _PASS_LOCK = threading.Lock()
 
 # The engine's own refusal for a grant that simply has not expired yet: not a defect, not a review item.

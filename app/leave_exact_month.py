@@ -39,7 +39,7 @@ def calculate_exact_month(*,tier,days_in_month,employed_days,unpaid_days,sick_da
         raise ValueError('Month evidence coverage conflicts.')
     if type(annual_deduct_unpaid) is not bool or type(annual_deduct_sick) is not bool:
         raise ValueError('Explicit deduction policy required.')
-    # Mo 4 Dec 2026 21:05 and 22:04 (through Main): neither unpaid absence nor sickness reduces the annual accrual. The
+    # Mo 4 Dec 2026 21:05 and 22:04 : neither unpaid absence nor sickness reduces the annual accrual. The
     # annual part is the full tier by employed days, no more and no less. Weekly rest and the holiday counter keep their
     # own rules: sickness still comes off weekly rest, and a sick day on an official holiday is not credited as a holiday.
     deductible=0

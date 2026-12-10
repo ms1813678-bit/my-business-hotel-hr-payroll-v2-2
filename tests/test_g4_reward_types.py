@@ -1,4 +1,4 @@
-"""Reward types: the 19-item list relayed via Main (this docstring is not an approval record; 13 leave-day reward and 18 real
+"""Reward types: the 19-item list (this docstring is not an approval record; 13 leave-day reward and 18 real
 promotion/raise are NOT reward categories). 1-11 are financial (money reaches payroll when approved);
 12 gift/voucher and 19 custom are non-financial by default with an optional financial flag. SQLite route fixture."""
 import pytest

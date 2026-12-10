@@ -1,7 +1,7 @@
 """The i18n gate fails the cycle when a screen sentence has no English or Chinese entry.
 
 Mo's rule (30 Nov 2026): three languages, and every page pure in its own. This was checked by eye once and the same
-defect came back with the next screen (Main, 9 Dec 2026), so it is measured mechanically instead: `scripts/i18n_audit.py
+defect came back with the next screen (9 Dec 2026), so it is measured mechanically instead: `scripts/i18n_audit.py
 --check` runs in CI next to the test suite.
 
 Scope, stated so nobody reads more into it: the audit walks the templates and the catalog `translate_html` uses for

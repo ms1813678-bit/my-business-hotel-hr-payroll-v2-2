@@ -1,6 +1,6 @@
 """Previous service outside the hotel: whole years plus the date HR recorded them.
 
-Main's queue item 1 (8 Dec 2026). Optional, and NULL means none recorded: no existing calculation changes for an
+the queue item 1 (8 Dec 2026). Optional, and NULL means none recorded: no existing calculation changes for an
 employee without it. It is a separate migration because a migration already applied is never edited.
 """
 from alembic import op

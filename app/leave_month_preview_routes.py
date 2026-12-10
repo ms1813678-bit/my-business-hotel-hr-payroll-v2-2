@@ -145,7 +145,7 @@ def month_preview_router(templates):
                     except (ArithmeticError, ValueError, TypeError, KeyError, AttributeError):
                         row.update(blocked=True,
                             note='أيام غير محسومة أو أدلة ناقصة — تُحسم المراجعة أولًا')
-                    # Mo, 5 Dec 2026 00:50 (through Main, item 53): every employee under six months of service carries
+                    # Mo, 5 Dec 2026 00:50 (item 53): every employee under six months of service carries
                     # the mark in the whole balance sheet. Service length is measured to the last day of the month being
                     # shown, by the same helper the termination screen uses.
                     row['under_six'] = is_under_six_months(employee.hire_date, end)

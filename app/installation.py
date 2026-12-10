@@ -1,6 +1,6 @@
 """Which installation a backup came from, and whether this program may restore it.
 
-Main, 6 Dec 2026 (batch 45 item 49, the option Mo's inventory recorded as decided): the backup manifest carries the
+6 Dec 2026 (batch 45 item 49, the option Mo's inventory recorded as decided): the backup manifest carries the
 installation id and the application version, and a restore refuses a backup from a different installation or one
 made by a newer program than the running one.
 

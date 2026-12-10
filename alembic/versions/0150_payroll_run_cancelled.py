@@ -1,7 +1,7 @@
 """let a payroll run be cancelled
 
 A run created for a month with nobody in service could be created but never approved, closed, reopened or deleted, and
-the later-month guard then refused every month after it: the hotel needed a database to get out (Main, 10 Dec 2026).
+the later-month guard then refused every month after it: the hotel needed a database to get out (10 Dec 2026).
 Cancelling is the way out, so the status constraint now accepts it. Nothing is deleted: the row keeps its figures and
 the audit row carries the reason.
 

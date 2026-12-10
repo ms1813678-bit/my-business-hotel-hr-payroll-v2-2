@@ -194,7 +194,7 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
     This admits monthly accrual/register accounting only. It does not grant carry
     spending, erase expired days, or enable the completed-year cash service.
 
-    Mo 4 Dec 2026 21:25, answer "1" (through Main): a new year's months are recorded without this checkpoint, so a caller
+    Mo 4 Dec 2026 21:25, answer "1" : a new year's months are recorded without this checkpoint, so a caller
     that only records a month passes require=False. Money paths keep require=True (see require_transition_before_money).
     """
     from app.models import LeaveMonthEarning, Employee
@@ -276,7 +276,7 @@ def verify_transition_for_month(db, *, employee_id, selection_id, month_start, i
 def require_transition_before_money(db, *, employee_id, month_start, identity):
     """The old year's close stays required before a cash-out or a carry from that year's balance.
 
-    Mo 4 Dec 2026 21:25, answer "1" (through Main). Recording a month in the new year no longer needs the checkpoint; using
+    Mo 4 Dec 2026 21:25, answer "1" . Recording a month in the new year no longer needs the checkpoint; using
     the old year's balance still does, and the checkpoint's own evidence is verified here, not just its presence.
     """
     from app.models import LeaveOpeningSelection

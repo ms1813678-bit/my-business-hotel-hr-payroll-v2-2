@@ -1,6 +1,6 @@
 """Item 25: finance has the HR write set on the business screens; account management
 (accounts, telegram credentials, backup passphrase/root, restore) and device pairing/enrollment
-stay system-admin only (Main, 3 Dec 2026 20:08).
+stay system-admin only (3 Dec 2026 20:08).
 Headings say 'HR والحسابات / HR and Finance only / 仅限人力资源和财务' from one template constant."""
 import re
 from pathlib import Path

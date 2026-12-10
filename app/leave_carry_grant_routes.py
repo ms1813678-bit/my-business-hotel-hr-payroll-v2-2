@@ -71,7 +71,7 @@ def carry_grant_router(templates):
         return response
     def fail(exc):
         # The screen keeps one sentence, but the reason behind it must reach the log: on the hotel's machine the owner
-        # sees only "could not save the grant" and nothing says why (Main, 10 Dec 2026 12:55 AM). Logged, not shown.
+        # sees only "could not save the grant" and nothing says why (10 Dec 2026 12:55 AM). Logged, not shown.
         logger.warning('carry grant save refused on /leave/carry-grant: %s: %s', type(exc).__name__, exc)
         code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
         raise HTTPException(503 if code == '55P03' else 400,

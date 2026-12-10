@@ -255,7 +255,7 @@ def test_a_released_held_month_counts_in_the_year_it_was_earned(history_context,
 
 
 def test_a_standalone_release_counts_in_the_earned_year_and_its_cap(history_context, monkeypatch):
-    """The standalone annual release writes only its audit, so the earned-year total has to read it (Main, 4 Dec 2026)."""
+    """The standalone annual release writes only its audit, so the earned-year total has to read it (4 Dec 2026)."""
     from app.leave_annual_settlement import annual_settlement_split
     from app.leave_annual_settlement_source import review_annual_settlement, year_earned_annual_days
     from app.leave_exact_amount import canonical_amount

@@ -6,7 +6,7 @@ from app.models import Employee
 
 
 def test_text_fingerprint_preview_and_real_write_unify_leading_zeros(synthetic):
-    """Mo, 5 Dec 2026 00:39 (through Main): one fingerprint has one number, so an all-digit "0042" is 42. This replaces the
+    """Mo, 5 Dec 2026 00:39 : one fingerprint has one number, so an all-digit "0042" is 42. This replaces the
     earlier pin test_text_fingerprint_preview_and_real_write_preserve_zeros, which required "0042" to stay "0042"."""
     with synthetic() as db:
         employee = db.scalar(select(Employee))

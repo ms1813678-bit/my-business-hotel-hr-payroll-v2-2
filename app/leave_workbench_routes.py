@@ -74,7 +74,7 @@ def leave_workbench_router(templates):
                 'employees': employees, 'employee': employee, 'rows': rows,
                 'balances': balances, 'annual_selections': annual_selections, 'latest_selection': latest_selection, 'period_start': period_start, 'period_end': period_end,
                 'valid_period': valid_period, 'csrf_token': get_csrf_token(request),
-                # A leave-law flag means the entitlement waits for a manual confirmation (Main, 9 Dec 2026).
+                # A leave-law flag means the entitlement waits for a manual confirmation (9 Dec 2026).
                 'entitlement_needs_confirmation': needs_manual_confirmation(employee) if employee else False,
                 'entitlement_notice': NOTICE})
 

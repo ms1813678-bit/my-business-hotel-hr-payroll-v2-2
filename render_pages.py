@@ -1,7 +1,7 @@
 """Render /schedules, /sync/status and /attendance/threeway-review in ar, en and zh with synthetic rows, for looking at.
 
 An inspection tool, not a test: it seeds rows marked RENDER-*, writes one HTML file per language and page, and then
-deletes what it seeded, because a row left in the test database makes an unrelated test count it and fail (Main,
+deletes what it seeded, because a row left in the test database makes an unrelated test count it and fail (
 10 Dec 2026). Screenshot with:
   google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars --window-size=1500,1400 \
       --screenshot=/downloads/en-schedules.png file:///tmp/pages/en/schedules.html

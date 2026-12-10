@@ -1,6 +1,6 @@
 """Sync transport security (B4): a self-signed key made on main, pinned by the secondary device. Writer defaults, see docs/SYNC_DESIGN.md.
 
-Main makes ONE key and certificate the first time the sync listener starts and never replaces them silently (a new key means every
+Instinct makes ONE key and certificate the first time the sync listener starts and never replaces them silently (a new key means every
 device pairs again). The administrator reads the key fingerprint on main and types it once on the secondary device at pairing.
 The device then accepts only a server whose certificate has that fingerprint. No host name or certificate authority is trusted.
 

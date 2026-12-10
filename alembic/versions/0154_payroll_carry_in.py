@@ -1,7 +1,7 @@
 """a carried-in deduction names the month it came from, and can be released
 
 The figure on the later item was a bare number. Cancelling the month it came from left the deduction standing on the
-later month, still taken, and nothing could tell an applied carry from one that had been released (Main, 10 Dec 2026).
+later month, still taken, and nothing could tell an applied carry from one that had been released (10 Dec 2026).
 Each carry now names its source item and its target item and keeps a state; a cancelled run releases what it carried.
 
 Revision ID: 0154_payroll_carry_in

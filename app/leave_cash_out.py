@@ -95,7 +95,7 @@ def _locks(db, identity, employee_id=None):
     The credential/restore gate still runs first, then a transaction-level advisory lock keyed by the employee. The
     table locks this used to take (SHARE ROW EXCLUSIVE on leave_cash_outs and audit_logs) made one employee's cash-out
     block every other employee's, and with the write gate's 3 s lock_timeout the second clerk got a busy answer for
-    work that did not even touch the same person (Main, 10 Dec 2026). Two operations on one employee still serialize;
+    work that did not even touch the same person (10 Dec 2026). Two operations on one employee still serialize;
     two on different employees never meet.
     """
     if db.get_bind().dialect.name != 'postgresql':
@@ -183,7 +183,7 @@ def _verify_cash_reversal(db, row, debit):
     """A cancelled receipt proves its own reversal: one counter credit that returns exactly the debited days.
 
     The debit is never deleted or edited, so the ledger proof the other modules rely on still holds, and the receipt
-    still refuses any read that does not show the days back (Main, 10 Dec 2026).
+    still refuses any read that does not show the days back (10 Dec 2026).
     """
     credit = db.get(LeaveBalanceTransaction, row.reversal_ledger_id, populate_existing=True) \
         if row.reversal_ledger_id is not None else None
@@ -319,7 +319,7 @@ def drawn_source_year(db, *, employee_id: int, leave_type_id: int) -> int | None
     """The leave year the released balance was earned in, when the ledger names exactly one.
 
     A cash-out paid in January against days earned in the year that just ended is judged on that year, not on January's
-    empty one (reviewer 3 through Main, 8 Dec 2026). More than one earning year in the balance cannot be named, so the
+    empty one (reviewer 3, 8 Dec 2026). More than one earning year in the balance cannot be named, so the
     caller falls back to the year of the payment.
     """
     years = {year for year in db.scalars(select(LeaveBalanceTransaction.earning_year).where(
@@ -345,7 +345,7 @@ def _basis(db, *, employee, payroll_item_id):
         PayrollPayment.payroll_item_id == item.id, PayrollPayment.superseded_by_payment_id.is_(None)))
     if Decimal(str(paid or 0)) > 0:
         # A paid item can never take a new line: the days would leave the balance and the money would never reach the
-        # payslip, so this is refused outright rather than warned about (reviewer 3, 8 Dec 2026; Main: forbidden from
+        # payslip, so this is refused outright rather than warned about (reviewer 3, 8 Dec 2026; Instinct: forbidden from
         # the start).
         raise ValueError('Leave cash-out needs a payroll item that has no recorded payment.')
     if item.employee_code_snapshot != employee.code:
@@ -382,7 +382,7 @@ def _derive(db, *, employee_id, leave_type_id, days, payroll_item_id, evaluated_
         raise ValueError('Negative or zero balance is debt/no balance, never eligible cash.')
     if exact_days > source['balance']:
         raise ValueError('Requested days exceed the verified released balance.')
-    # Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time, so an unresolved expired carry window
+    # Mo 4 Dec 2026 20:52 : a manual cash-out is allowed at any time, so an unresolved expired carry window
     # no longer refuses it. The released balance is still the verified ledger remainder, so the days cashed cannot exceed
     # what the ledger actually holds. The half-of-earned cap belongs to the year-end settlement (Mo 1 Dec 19:28), not
     # to a manual cash-out, which a mid-year employee can take against days he has already earned.
@@ -528,7 +528,7 @@ def cancel_cash_out(db, *, operation_id, reason, **identity):
         row.reversal_ledger_id = credit.id
         # A settlement or a recorded year source built before this reversal keeps its frozen figure; nothing here
         # rewrites it. The reversal is written down as needing review instead, in this same transaction, so a rolled
-        # back cancellation never leaves the note behind (Main, 10 Dec 2026).
+        # back cancellation never leaves the note behind (10 Dec 2026).
         settlement = db.scalar(select(LeaveAnnualSettlement).where(LeaveAnnualSettlement.cash_out_id == row.id))
         if settlement is not None:
             db.add(AuditLog(actor=actor.username, action='leave_cash_out_reversal_needs_review',

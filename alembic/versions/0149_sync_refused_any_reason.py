@@ -1,7 +1,7 @@
 """record a refused push whatever its reason
 
 The record's reason was limited to the four restore reasons, so a push refused for anything else wrote nothing and the
-administrator's screen stayed empty while the device sat stopped (Main, 10 Dec 2026). The constraint now refuses only a
+administrator's screen stayed empty while the device sat stopped (10 Dec 2026). The constraint now refuses only a
 blank reason; the column's 64 characters are the only length limit. Existing rows all carry one of the four reasons, so
 they satisfy the new constraint as they are.
 

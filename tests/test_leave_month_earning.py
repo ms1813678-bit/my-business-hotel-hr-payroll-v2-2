@@ -114,7 +114,7 @@ def test_receipt_immutable_all_dml(monthly,command):
 
 
 def test_the_first_month_after_release_releases_the_held_month_without_a_separate_review(monthly):
-    """Mo 4 Dec 2026 20:55 (through Main): a 25 Feb hire releases on 1 Mar, so the March receipt itself releases the days
+    """Mo 4 Dec 2026 20:55 : a 25 Feb hire releases on 1 Mar, so the March receipt itself releases the days
     and no separate release-only review is needed for the normal flow."""
     from app.leave_month_earning import review_annual_release
     db,e,kinds,args=monthly
@@ -133,7 +133,7 @@ def test_midmonth_baseline_cutoff_and_unpaid_sick_policy_are_exact(monthly):
     sick=db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id==e.id,LeaveRegisterEntry.work_date==date(2026,2,26)))
     sick.code='S';db.flush()
     review,result=post(db,args(date(2026,2,1),date(2026,2,28)))
-    # Mo 4 Dec 2026 21:05 (through Main): U no longer reduces annual; S still does not, by explicit policy.
+    # Mo 4 Dec 2026 21:05 : U no longer reduces annual; S still does not, by explicit policy.
     assert result['held_annual']=='5/28'  # 15 * 4 employed days / (12 * 28)
     assert leave_balance(db,e.id,kinds['W'])==Fraction(2,7)
 
@@ -185,7 +185,7 @@ def test_a_confirmed_leave_does_not_block_the_month_it_falls_in(monthly):
     baseline = ledger_balance(db, employee.id, kinds['A'])   # whatever the fixture's own register already spent
     record = _confirmed_leave(db, employee, kinds['A'], date(2026, 3, 10), date(2026, 3, 11), 2)
     # No opening balance in this fixture, so the deduction is above the available days: HR approves it explicitly
-    # (Main, 9 Dec 2026). What this test proves is that a confirmed leave does not block its own month.
+    # (9 Dec 2026). What this test proves is that a confirmed leave does not block its own month.
     confirm_leave(db, record, actor='synthetic',
                   identity={k: selection[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')},
                   overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
@@ -196,7 +196,7 @@ def test_a_confirmed_leave_does_not_block_the_month_it_falls_in(monthly):
     before = ledger_balance(db, employee.id, kinds['A'])
     _review, result = post(db, selection, operation='e' * 64)
     assert result is not None
-    # The number, not only the absence of an error (Main, 9 Dec 2026): March added exactly what March earned,
+    # The number, not only the absence of an error (9 Dec 2026): March added exactly what March earned,
     # and the balance is every posted earning less the two days the confirmed request spent.
     after = ledger_balance(db, employee.id, kinds['A'])
     receipt = db.scalar(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id == employee.id,

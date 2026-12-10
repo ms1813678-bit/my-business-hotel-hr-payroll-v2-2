@@ -15,7 +15,7 @@ ROLE_FINANCE = "finance"
 ROLE_ASSISTANT = "assistant_manager"
 
 # A session that sits idle this long is over, whatever the cookie says. The absolute maximum stays the 8 hours in
-# SessionMiddleware (app/main.py), which bounds a session that keeps being used (Main, 7 Dec 2026).
+# SessionMiddleware (app/main.py), which bounds a session that keeps being used (7 Dec 2026).
 SESSION_IDLE_TIMEOUT_SECONDS = 20 * 60
 
 ROLE_LABELS = {
@@ -28,7 +28,7 @@ ROLE_LABELS = {
 def _session_ended(request: Request) -> HTTPException:
     """The answer for a request whose session is gone.
 
-    Main, 6 Dec 2026 (batch 45 item 3): a form POST after the session ended used to land on a dead 403 page and
+    6 Dec 2026 (batch 45 item 3): a form POST after the session ended used to land on a dead 403 page and
     lose everything the user had typed. A browser form now goes to the login page with the reason, and the path it
     came from travels in `next` so the same screen comes back after sign-in. The typed values themselves cannot
     cross a redirect — the POST body is gone once the answer is a 303 — and the login page says so plainly.
@@ -92,7 +92,7 @@ def get_current_admin(
         if last_seen is not None and last_seen.tzinfo is None:
             last_seen = last_seen.replace(tzinfo=timezone.utc)
         # An idle session is refused before it is touched again: the 8-hour cookie alone lets an unattended
-        # browser stay signed in all day (Main, 7 Dec 2026).
+        # browser stay signed in all day (7 Dec 2026).
         if last_seen is not None and (now - last_seen).total_seconds() > SESSION_IDLE_TIMEOUT_SECONDS:
             db.delete(session_row)
             db.commit()
@@ -181,19 +181,19 @@ require_system_admin = require_roles(ROLE_SYSTEM_ADMIN)
 # app/leave_operator_permissions.py stated a narrower one and was deleted on 4 Dec 2026):
 # HR (system_admin) and finance write; the assistant prepares and reads reports. Mo's decision 25.
 require_staff_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
-# Mo 4 Dec 2026 21:47 (through Main): HR alone sets the leave policy; Finance reads it and cannot change it.
+# Mo 4 Dec 2026 21:47 : HR alone sets the leave policy; Finance reads it and cannot change it.
 require_leave_policy_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)
 require_leave_policy_write = require_roles(ROLE_SYSTEM_ADMIN)
 # Payroll screens were the first users of the HR+Finance bundle; keep the old name as an alias.
 require_payroll_access = require_staff_write
 require_attendance_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
-# Mo through Main, 7 Dec 2026: the Excel-only attendance flag is set by the HR manager and the HR assistant
+# Mo, 7 Dec 2026: the Excel-only attendance flag is set by the HR manager and the HR assistant
 # only. Finance keeps its attendance access; it does not decide whose attendance is approved from the Excel
 # alone. This is the bundle the Excel-only screen's own docstring already described.
 require_excel_only_write = require_roles(ROLE_SYSTEM_ADMIN, ROLE_ASSISTANT)
 require_leave_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_attendance_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
-# Mo 4 Dec 2026 18:10/18:20 (through Main, 5 Dec): the weekly schedule screens open to HR, finance and the assistant.
+# Mo 4 Dec 2026 18:10/18:20 (5 Dec): the weekly schedule screens open to HR, finance and the assistant.
 # A bundle of its own so require_staff_write does not open the assistant anywhere else.
 require_schedule_access = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE, ROLE_ASSISTANT)
 require_employee_read = require_roles(ROLE_SYSTEM_ADMIN, ROLE_FINANCE)

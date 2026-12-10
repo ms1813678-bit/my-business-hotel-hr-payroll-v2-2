@@ -25,7 +25,7 @@ XLSX_HOTEL_SEPARATOR = "\u2003\u00b7\u2003"
 PRINT_LOGO_URL: str | None = "/static/hotel-logo-transparent.png"
 
 # The navy band of the request forms, the clearance sheet and the work-start receipt carries the logo on its white
-# rounded plate (Mo, 5 Dec 2026, through Main 18:55): the drawing alone sinks into the dark band. The certificates
+# rounded plate (Mo, 5 Dec 2026, 18:55): the drawing alone sinks into the dark band. The certificates
 # keep PRINT_LOGO_URL.
 BAND_LOGO_URL: str | None = "/static/hotel-logo-print-approved.png"
 

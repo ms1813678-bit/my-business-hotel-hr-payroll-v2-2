@@ -242,7 +242,7 @@ def _record_refusal(env, reason):
 
 
 def test_a_refusal_for_another_reason_says_what_to_do_next(lst):
-    """Main, 10 Dec 2026: the screen used to call every refusal a restore refusal and give the restore advice. A push
+    """10 Dec 2026: the screen used to call every refusal a restore refusal and give the restore advice. A push
     refused for another reason now names its own step, in the page's own language."""
     from app.sync_refused_routes import REASON_TEXT
     assert _record_refusal(lst, "incomplete_record") is not None

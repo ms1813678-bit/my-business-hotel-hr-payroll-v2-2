@@ -32,7 +32,7 @@ def test_no_weight_gives_the_same_preview_as_before():
 def test_weight_two_day_takes_one_more_day_from_the_weekly_counter_only():
     """The weighted absence day moves the weekly counter and leaves the annual accrual full.
 
-    Mo, 4 Dec 2026 through Main, his own words: "الغياب ايا كان مسماه ايه بيتشال من العداد في الاسبوع، انما بيخش
+    Mo, 4 Dec 2026, his own words: "الغياب ايا كان مسماه ايه بيتشال من العداد في الاسبوع، انما بيخش
     في السنوي عادي" (21:49 voice) and "المرضي مش بيتخصم من عداد السنوي ولكنه يخصم من عداد الاسبوعي" (22:04).
     This pin used to assert 15 * 29 / (12 * 31); the full month is the decision, not a bug.
     """

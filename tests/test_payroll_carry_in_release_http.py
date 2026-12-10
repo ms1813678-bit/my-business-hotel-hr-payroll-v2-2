@@ -1,7 +1,7 @@
 """Releasing a carried-in deduction is a real HTTP request, not only a service call.
 
 The service is covered; the route that the screen posts to was not. It takes the monthly lock scope, finds the applied
-carry for the target item, refuses a blank reason with the page's own message and writes the audit row (Main, 10 Dec
+carry for the target item, refuses a blank reason with the page's own message and writes the audit row (10 Dec
 2026, item 6). Synthetic data only.
 """
 

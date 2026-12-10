@@ -60,7 +60,7 @@ def park(db, slot, device, role="assistant_manager", now=T0 + 5 * MIN, credentia
     code = issue_slot(db, slot=slot, intended_role=role, now=now, lifetime_minutes=10)
     # The device redeems with the counter main already holds for it. A re-pairing that arrives behind main's counter is
     # refused for good by redeem() (SYNC_DESIGN 249-251), which is the rule under test elsewhere - not the parking these
-    # tests are about (Main, 9 Dec 2026).
+    # tests are about (9 Dec 2026).
     return code, redeem(db, slot=slot, device_id=device, typed=code, now=now, max_failures=5,
                         credential_hash=credential_hash, device_counter=held_counter(db, device))
 

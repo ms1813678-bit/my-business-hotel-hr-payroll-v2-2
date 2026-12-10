@@ -50,4 +50,4 @@ def test_approval_rechecks_with_same_basis(db):
 # An installment advance (1-36 months) is deliberately outside the 25% cap and stays that way: rules item 4,
 # Mo's recorded decision 28 Nov 2026 16:32 «Installment advances (1-36 months, outside the 25% cap) stay».
 # A test here used to assert the opposite, from a general "do the right thing" answer rather than a recorded
-# decision (Main, 10 Dec 2026).
+# decision (10 Dec 2026).

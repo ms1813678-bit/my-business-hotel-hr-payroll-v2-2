@@ -3,7 +3,7 @@
 The HR user pressed "create the reconciliation draft" and the screen answered with
 ``security_roster_shift_count_invalid:2026-12-01:expected_at_least=2:actual=0`` in Arabic, so the month could not be
 created and the message named nothing the user could act on. The sentence existed in all three languages; only the
-suffix stripping was limited to a hand-kept tuple that did not include the security codes (Main, 10 Dec 2026).
+suffix stripping was limited to a hand-kept tuple that did not include the security codes (10 Dec 2026).
 
 The test runs over every code in the map rather than the six that were reported, so the next code added with a suffix
 is covered without anyone remembering this file.

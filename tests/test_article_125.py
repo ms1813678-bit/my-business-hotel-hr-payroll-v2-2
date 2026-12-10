@@ -1,4 +1,4 @@
-"""Article 125 as a warning (Main's queue item 4, 8 Dec 2026): fifteen days, six of them consecutive, never a block."""
+"""Article 125 as a warning (the queue item 4, 8 Dec 2026): fifteen days, six of them consecutive, never a block."""
 from datetime import date, timedelta
 
 from app.article_125 import (EFFECTIVE_FROM, Article125Warning, article_125, drawn_year, settled_year,
@@ -41,7 +41,7 @@ def test_the_rule_does_not_reach_back_before_its_date():
 
 def test_the_year_judged_is_the_leave_year_being_settled_not_today():
     # A clearance printed in January for someone who left in December is about that December's leave year
-    # (reviewer 3 through Main, 8 Dec 2026).
+    # (reviewer 3, 8 Dec 2026).
     assert settled_year(date(2026, 12, 31), today=date(2027, 1, 10)) == 2026
     assert settled_year(None, today=date(2027, 1, 10)) == 2027
 

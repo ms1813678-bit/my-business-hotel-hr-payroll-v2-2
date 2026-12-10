@@ -72,7 +72,7 @@ def annual_settlement_router(templates):
         return response
     def fail(exc):
         # The screen keeps one sentence, but the reason behind it must reach the log: on the hotel's machine the owner
-        # sees only "the settlement could not be done" and nothing says why (Main, 10 Dec 2026 12:55 AM, applied to the
+        # sees only "the settlement could not be done" and nothing says why (10 Dec 2026 12:55 AM, applied to the
         # carry grant then; the settlement keeps the same rule). Logged, not shown.
         logger.warning('annual settlement refused on /leave/annual-settlement: %s: %s', type(exc).__name__, exc)
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)

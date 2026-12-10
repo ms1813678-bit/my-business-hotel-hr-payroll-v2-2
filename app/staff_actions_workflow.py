@@ -16,7 +16,7 @@ SANCTION_CATEGORIES = {
     "verbal_notice", "first_warning", "final_warning",
     "salary_deduction", "suspension", "custom",
 }
-# Reward types from the 19-item list relayed via Main (comment is not an approval record); 13 leave-day
+# Reward types from the 19-item list (comment is not an approval record); 13 leave-day
 # reward and 18 real promotion/raise are deliberately NOT reward categories. Types 1-11 always carry money into payroll.
 FINANCIAL_REWARD_CATEGORIES = {
     "financial_reward",
@@ -236,7 +236,7 @@ def cancel_staff_action(db: Session, item: StaffAction, actor: str, reason: str)
     used to be impossible to cancel: the money stayed in a month nobody wanted it in, and the only way out was to
     cancel the whole run. Cancelling now releases the entry from the draft and rebuilds the draft without it. Once the
     run is approved or closed the money is committed, and the correction is an opposite entry in the next month, which
-    the refusal says out loud (Main, 10 Dec 2026).
+    the refusal says out loud (10 Dec 2026).
     """
     if item.status == "cancelled":
         raise ValueError("This action is already cancelled.")
@@ -404,7 +404,7 @@ def create_attendance_adjustment(
 
     'overpaid' = days counted as present by mistake (deduction); 'missed' = days not counted (addition).
     The entry is a normal draft staff action labelled retroactive for the attendance month (Mo, 23:52:59 on
-    27 Nov 2026 and 10:47:13 on 28 Nov 2026, read in meaning, relayed by Main).
+    27 Nov 2026 and 10:47:13 on 28 Nov 2026, read in meaning).
     """
     today = today or today_cairo()
     current = first_of_month(today)

@@ -136,7 +136,7 @@ jobs:
           "MYHOTEL_SETUP_SESSION_SECRET=$env:MYHOTEL_SETUP_SESSION_SECRET" >> $env:GITHUB_ENV
           $proc = Start-Process -FilePath $env:HONY_SETUP_FILE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
           # Print what the configuration step said BEFORE throwing: ErrorActionPreference = Stop ends the step at the
-          # throw, and the transcript is the only place the real cause appears (Main, 9 Dec 2026). A Python traceback
+          # throw, and the transcript is the only place the real cause appears (9 Dec 2026). A Python traceback
           # goes to stderr and never reaches the Inno log.
           $consoleLog = Join-Path "C:\HotelHR\program" "hony-setup-console.log"
           foreach ($file in @((Join-Path $env:RUNNER_TEMP "hony-setup-ps.log"), $consoleLog)) {
@@ -453,7 +453,7 @@ jobs:
         if: always()
         shell: powershell
         run: |
-          # Main, 9 Dec 2026: the upload refused the whole list because one entry lives under C:\HotelHR\program
+          # 9 Dec 2026: the upload refused the whole list because one entry lives under C:\HotelHR\program
           # while the tool derives its root from the workspace ("rootDirectory is not a parent directory of the
           # file: ..._temp\hony-install-first.log"). Everything is copied into one folder under the runner temp
           # and that folder alone is uploaded, so a log from any path still reaches the artifact.

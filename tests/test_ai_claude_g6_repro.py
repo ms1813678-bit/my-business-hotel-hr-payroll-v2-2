@@ -214,7 +214,7 @@ class _DB:
     def execute(self, *a, **k): return types.SimpleNamespace(all=lambda: [])
 
 
-# An all-digit fingerprint number loses its leading zeros (Mo, 5 Dec 2026 00:39, through Main: one fingerprint has one
+# An all-digit fingerprint number loses its leading zeros (Mo, 5 Dec 2026 00:39: one fingerprint has one
 # number), so "  0042  " is stored as "42".
 @pytest.mark.parametrize("raw,stored", [("  0042  ", "42"), ("FP-1001", "FP-1001"), (" " + "x" * 50 + " ", "x" * 50)])
 def test_edit_fingerprint_preview_and_execution_agree(monkeypatch, raw, stored):

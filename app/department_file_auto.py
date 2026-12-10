@@ -41,7 +41,7 @@ SHORT_DAY_MAX_WORKED_MINUTES = 300  # Mo 18:39: a P day with 5 hours or less wor
 LEAVE_CODES = ('A', 'S', 'U', 'H', 'W')
 # HR's own statement that the employee attended a day the file marks present but the fingerprint does not cover.
 # It writes an explicit present register entry (code ''), never an absence: without it the only decisions open to HR
-# on such a day were a manual attendance entry on another screen or an absence that deducts a day (Main, 9 Dec 2026).
+# on such a day were a manual attendance entry on another screen or an absence that deducts a day (9 Dec 2026).
 PRESENT_CODE = 'PRESENT'
 
 
@@ -71,7 +71,7 @@ def annual_balance_basis(db, employee_id):
     """
     annual = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
     # The raw ledger, read as it stands. The automatic pass marks the grants that are due and records nothing
-    # (app.leave_carry_expiry_auto, Main 9 Dec 2026), so an expired grant is still in the ledger here until a manager
+    # (app.leave_carry_expiry_auto, 9 Dec 2026), so an expired grant is still in the ledger here until a manager
     # records its exclusion. Running the pass on this path as well changed the import decisions of six existing cases,
     # so this path keeps its own read until that change is reviewed on its own.
     ledger = Fraction(ledger_balance(db, employee_id, annual.id)) if annual else Fraction(0)

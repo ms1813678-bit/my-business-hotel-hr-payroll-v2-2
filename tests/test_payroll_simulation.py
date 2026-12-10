@@ -91,7 +91,7 @@ def test_set_mode_replaces_value(factory):
 
 
 def test_excess_deductions_hold_net_at_zero_and_report_the_carry(factory):
-    # Carry design relayed via Main (not an approval record): net never below zero, the excess is carried.
+    # Carry design (not an approval record): net never below zero, the excess is carried.
     with factory.begin() as db:
         run = db.scalar(select(PayrollRun))
         result = simulate_run_adjustment(

@@ -203,7 +203,7 @@ def test_a_confirmed_then_cancelled_record_does_not_block_the_cash_out(monthly):
     db.add(record); db.flush()
     identity = args(date(2026, 3, 1), date(2026, 4, 1))
     # The record charges a whole day against the 3/7 the ledger holds, so HR approves the overdraft explicitly; what this
-    # test proves is that the confirmed/cancelled pair still cancels out exactly (Main, 9 Dec 2026).
+    # test proves is that the confirmed/cancelled pair still cancels out exactly (9 Dec 2026).
     confirm_leave(db, record, actor='synthetic',
                   identity={k: identity[k] for k in ('actor_id', 'session_id', 'session_version', 'expected_epoch')},
                   overdraft_approval=dict(reason='Synthetic HR approval of a one-day above-balance request', approved_by='synthetic'))

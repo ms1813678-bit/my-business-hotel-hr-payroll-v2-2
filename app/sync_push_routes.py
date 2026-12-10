@@ -65,7 +65,7 @@ class PushBody(BaseModel):
     rows: list[PushRow] = Field(max_length=MAX_ROWS)
     # uid -> the device's full copy of that record (JSON of encoded values). Sent for every record the session touches,
     # because the device cannot know which row main will refuse as an edit on a deleted record. An accepted undelete
-    # rebuilds the record from it (Main, 9 Dec 2026, decision (ج)).
+    # rebuilds the record from it (9 Dec 2026, decision (ج)).
     record_snapshots: dict[str, str] = Field(default_factory=dict)
 
 
@@ -176,7 +176,7 @@ def sync_push_router(main_device_id="main"):
                 return _json(payload)
             db.rollback()
             # Every refused session is recorded, whatever its reason: a refusal the administrator cannot see is a device
-            # that stops with no way forward (Main, 10 Dec 2026).
+            # that stops with no way forward (10 Dec 2026).
             record_refused_push(db, device_id=device.device_id, role=state.role, reason=result.reason,
                                 device_epoch=body.device_epoch, main_epoch=main_text, rows=rows)
             return _json({"outcome": result.outcome, "reason": result.reason}, 409)

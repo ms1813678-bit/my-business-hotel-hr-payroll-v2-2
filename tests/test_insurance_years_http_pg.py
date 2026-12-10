@@ -58,7 +58,7 @@ def _bind_name(factory):
     """The database a session factory points at, by name only.
 
     A name, not a dump: this exists to say whether the login route and the test are looking at the same database at
-    all, which is the one thing the row-and-password answer could not settle (Main, 10 Dec 2026).
+    all, which is the one thing the row-and-password answer could not settle (10 Dec 2026).
     """
     try:
         bind = factory.kw.get("bind") if getattr(factory, "kw", None) else getattr(factory, "bind", None)

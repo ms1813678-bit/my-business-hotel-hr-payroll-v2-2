@@ -10,7 +10,7 @@ def month_label(value, language: str) -> str:
     template can format the value where it is drawn, through the `month_label` filter.
 
     A value that is not a month is refused, not printed blank: `month_label('not a month')` and `month_label(Decimal)`
-    used to return "" and leave an empty cell on a page the guard had already been taught to trust (Main, 10 Dec 2026 -
+    used to return "" and leave an empty cell on a page the guard had already been taught to trust (10 Dec 2026 -
     protection at render time is not a substitute for protection in the guard, and a blank is not a refusal). A stored
     year-month, `2026-12`, is a month and prints like one; `None` and `""` are the absence of a month, which a page
     draws as nothing.

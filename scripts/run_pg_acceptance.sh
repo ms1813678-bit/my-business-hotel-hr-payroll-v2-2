@@ -84,10 +84,10 @@ ALLOW_DESELECT=1 run "manual opening full path" synthetic_fullpath_main "MANUAL_
 run "manual opening overtime day" synthetic_fullpath_ot "MANUAL_FULLPATH_ACCEPTANCE=1" \
   tests/test_manual_opening_fullpath.py::test_ot_day_real_main_no_award_or_source_write
 run "report presets" synth "PRESET_QUALIFICATION=1 EXPECT=patched" tests/test_report_preset_pg_qualified.py
-# The test that guards migration 0133 has to run in the gate that guards the migrations (Main, 9 Dec 2026).
+# The test that guards migration 0133 has to run in the gate that guards the migrations (9 Dec 2026).
 run "reopened installment migration" synthetic_reopened_migration "" tests/test_reopened_installment_migration_pg.py
 # Migrations 0134-0143. Any migration that changes the head must also update tests/migration_head.py in the same
-# commit, or every migration test below fails on the chain and the whole gate run is wasted (Main, 9 Dec 2026).
+# commit, or every migration test below fails on the chain and the whole gate run is wasted (9 Dec 2026).
 run "overtime divisor migration" synthetic_ovt_divisor_migration "" tests/test_overtime_divisor_migration_pg.py
 run "schedule export number migration" synthetic_sched_export_number "" tests/test_schedule_export_number_pg.py
 run "schedule export issues migration" synthetic_sched_export_issues "" tests/test_schedule_export_issues_pg.py

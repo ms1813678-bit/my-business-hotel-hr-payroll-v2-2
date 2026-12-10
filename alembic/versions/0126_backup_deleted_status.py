@@ -1,6 +1,6 @@
 """A backup archive the user deleted keeps its history but stops counting as a restorable copy.
 
-Nothing deletes a backup automatically (Mo, 7 Dec 2026 through Main; Main took automatic deletion out at 2:50 PM the
+Nothing deletes a backup automatically (Mo, 7 Dec 2026; Instinct took automatic deletion out at 2:50 PM the
 same day). When he does confirm a cleanup, the run must not keep reading "success" with a path to a file that is gone:
 the row moves to "deleted" and its archive path clears, so the page and the restore preview treat it as gone. The
 status check constraint gains that one value; nothing else about the row changes.

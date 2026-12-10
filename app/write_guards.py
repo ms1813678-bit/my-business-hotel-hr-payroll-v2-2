@@ -1,6 +1,6 @@
 """Credential and restore write gates, named by the roles that may write.
 
-Mo's rule (approved 3 Dec 2026 22:58:13, relayed by Main): on any screen, whoever can
+Mo's rule (approved 3 Dec 2026 22:58:13): on any screen, whoever can
 open it can save on it. The finance manager writes leave exactly like the HR
 manager. One separate rule stays narrower: department Excel files that carry leave
 balances are HR only (23 Nov 2026), so the department export, return and compare

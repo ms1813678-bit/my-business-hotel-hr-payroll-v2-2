@@ -2,7 +2,7 @@
 
 Each code is (Arabic, English, Chinese). The Arabic is the primary text. A code with no entry here is a gap:
 tests/test_attendance_reasons.py scans the raise sites and fails when a new code is added without one.
-Wording proposed by Instinct on 4 Dec 2026 and sent to Mo through Main for approval; Mo can change any sentence with one word.
+Wording proposed by Instinct on 4 Dec 2026 and sent to Mo for approval; Mo can change any sentence with one word.
 """
 from __future__ import annotations
 
@@ -489,7 +489,7 @@ REASONS: dict[str, tuple[str, str, str]] = {
 # A hand-kept tuple missed the security codes that carry a date and parameters
 # (security_roster_shift_count_invalid:2026-12-01:expected_at_least=2:actual=0), so the raw code reached the owner
 # instead of the sentence that already existed in all three languages: the HR user could not create the month at all
-# and was told something in a form they could not act on (Main, 10 Dec 2026). The tuple is now only the extra names
+# and was told something in a form they could not act on (10 Dec 2026). The tuple is now only the extra names
 # whose readable text comes from another map; a suffix is stripped whenever its head is a code this module knows.
 _PREFIX_CODES = ("unknown_or_mismatched_security_employee_column", "security_roster_coverage_gap_or_overlap",
                  "security_roster_invalid_interval", "invalid_shift_start_for_employee",

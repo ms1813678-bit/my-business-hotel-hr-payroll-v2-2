@@ -1,4 +1,4 @@
-"""A refusal prints in the language of the page it lands on (Main, 10 Dec 2026).
+"""A refusal prints in the language of the page it lands on (10 Dec 2026).
 
 The termination and monthly-earning pages answered in Arabic on the English and Chinese screens: the page was English
 and the refusal underneath it was Arabic. The sentences stay authored in Arabic and are localized when shown; the

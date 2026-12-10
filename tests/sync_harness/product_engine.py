@@ -1,4 +1,4 @@
-"""Main side of the product-core engine: the real sync core, harness glue marked.
+"""Instinct side of the product-core engine: the real sync core, harness glue marked.
 
 Every decision the product owns is made by product code, executed against the
 instance's real PostgreSQL database in the instance's own process:

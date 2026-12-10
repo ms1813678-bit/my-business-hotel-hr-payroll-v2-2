@@ -68,7 +68,7 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     policy_digest=sha256(json.dumps(asdict(policy),sort_keys=True,separators=(',',':')).encode()).hexdigest()
     # The opening basis is the earliest selected effective start: usage between it and the window start still counts.
     # The review carries it as text, and read_workbook_source only reads prior usage when it is given a real date, so the
-    # conversion belongs here, at the seam (Main, 9 Dec 2026: the string made the read silently do nothing).
+    # conversion belongs here, at the seam (9 Dec 2026: the string made the read silently do nothing).
     facts=read_workbook_source(db,department_id=department_id,employee_ids=ids,
         window_start=date(month_start.year,1,1),month_start=month_start,
         policy_digest=policy_digest,expected_epoch=identity['expected_epoch'],
@@ -173,7 +173,7 @@ def _confirmed_department_projection(db, *, selection_ids, department_id,
     # impact and reconciliation screens, which finance opens (Mo, 3 Dec 2026 22:58:13).
     # The gate follows the caller: a projection READ takes the shared restore gate, and only a caller that goes on
     # to write passes writing=True. The exclusive gate inside a read that the request already holds the shared gate
-    # for made the request wait on itself (clearance 500, Main 10 Dec 2026).
+    # for made the request wait on itself (clearance 500, 10 Dec 2026).
     if writing:
         leave_write_guard(db, **identity)
     else:

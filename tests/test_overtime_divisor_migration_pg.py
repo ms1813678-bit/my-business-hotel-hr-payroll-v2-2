@@ -1,6 +1,6 @@
 """Migration 0134 on real PostgreSQL, disposable schema, synthetic rows.
 
-The daily overtime award divisor is 8 or 9 (the owner's rule of 5 Dec 2026, through Main). The migration narrows the
+The daily overtime award divisor is 8 or 9 (the owner's rule of 5 Dec 2026). The migration narrows the
 constraint from (8, 9, 12) to (8, 9), and refuses to run while a stored award or receipt still carries another value,
 because awards are immutable and there is nothing to rewrite.
 """

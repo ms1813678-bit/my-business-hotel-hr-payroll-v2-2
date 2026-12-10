@@ -1,6 +1,6 @@
 """The Latin spelling of common Egyptian names, and the stored spelling winning over the generator.
 
-Main, 10 Dec 2026, from the Muse review: the generator printed «سعاد» as "Sad" on a salary certificate and a bank
+10 Dec 2026, from the Muse review: the generator printed «سعاد» as "Sad" on a salary certificate and a bank
 receipt, and got five more of thirty common names wrong. Two things are pinned here: the common names spell the way the
 hotel's documents must, and a Latin name HR typed always beats the generator, so a name this list still gets wrong can be
 fixed without touching the code.
@@ -43,7 +43,7 @@ def test_with_no_stored_spelling_the_generator_names_the_person():
     assert latin_name(employee) == "Souad Mahmoud"
 
 
-# The five the generator still spelled wrong with the name written properly (Main, 10 Dec 2026): Marua, Ihia, Tah,
+# The five the generator still spelled wrong with the name written properly (10 Dec 2026): Marua, Ihia, Tah,
 # Amana and Ataf printed on documents. Word corrections, not a wider dictionary.
 CORRECTED_TODAY = {
     "مروة": "Marwa", "يحيى": "Yehia", "طه": "Taha", "آمنة": "Amna", "عاطف": "Atef",

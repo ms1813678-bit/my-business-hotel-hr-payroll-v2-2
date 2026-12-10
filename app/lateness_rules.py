@@ -8,13 +8,13 @@ Bands (Mo, 4 Dec 2026 01:00):
   month the employee worked only partly (see month_lateness_limits), and the P15 and P120 permissions sit
   on top of that allowance (Mo 15:48:33, answer 2).
 - late arrival, 9 min and over: deducted immediately, full minutes, and NOT counted toward the counter, with a
-  permission on the day or without one (Main, 10 Dec 2026, restoring Mo's 4 Dec 2026 01:03 example). This
+  permission on the day or without one (10 Dec 2026, restoring Mo's 4 Dec 2026 01:03 example). This
   supersedes the 4 Dec 2026 line that counted the 9+ late and the 10 Dec line that counted it only when a
   permission covered it. A month at a counter of 8 that also carries a 9-minute late stays at 8 and is not
   cancelled; what it costs is the minutes really over the allowance plus the 9 minutes. Measured on a 6000 basic with an 8-hour day, eight 5-minute lates and one 9-minute late charge
   19 minutes, 7.92: the seventh and eighth tolerated lates are deducted once the counter reaches 8 (4.17),
   and the 9-minute late is 3.75. An earlier version of this comment said the month cost the 9 minutes only,
-  and that was wrong about the engine (Main, 10 Dec 2026).
+  and that was wrong about the engine (10 Dec 2026).
 - early departure, 1-6 min: never counted and never deducted.
 - early departure, over 6 min: deducted immediately, full minutes, and never counts toward the counter.
 - Permission P15 (once a month, arrival only, up to 15 min) and P120 (once a month, arrival or
@@ -198,7 +198,7 @@ def evaluate_month(
                 continue
             # A late of 9 minutes or more is deducted at once and never moves the counter, with a permission on the
             # day or without one: the permission covers the minutes only and never the counter, so it neither adds an
-            # event nor removes one (Main, 10 Dec 2026, on Mo's own 4 Dec 01:03 example: a month at a counter of 8
+            # event nor removes one (10 Dec 2026, on Mo's own 4 Dec 01:03 example: a month at a counter of 8
             # with a 9-minute late stays at 8, is not cancelled, and costs 3.75). Counting this late is what turned
             # that month into a cancel that charged 20.42 instead of 3.75, every month, for every employee at 8.
             # A covered late in the 4-8 minute band is a different case and still counts: it is the band that feeds
@@ -232,7 +232,7 @@ def evaluate_month(
         for key, minutes in pending_by_day.items():
             deducted_by_day[key] = deducted_by_day.get(key, 0) + minutes
     # Lateness stays on the employee's own daily hours, never the overtime divisor: the owner answered "2 هي صح"
-    # (Mo, 7 Dec 2026 through Main) to exactly this question, so nobody "fixes" it to 8 or 9 later.
+    # (Mo, 7 Dec 2026) to exactly this question, so nobody "fixes" it to 8 or 9 later.
     # Multiply first, divide last, round once (ORDER-1): the rounded hourly rate cut the quotient before the divide,
     # so 3.835 printed as 3.83.
     amount = money(basic_salary * Decimal(deducted) / (daily_hours * Decimal(30) * Decimal(60)))

@@ -237,7 +237,7 @@ def test_two_active_security_employees_can_prepare_and_confirm_twelve_hour_cover
 
 
 def test_three_guards_with_one_off_prepare_and_confirm_two_twelve_hour_shifts(roster_db):
-    """Mo approved this on 6 Dec 2026 (through Main): with three guards an OFF day is approvable when the two working
+    """Mo approved this on 6 Dec 2026 : with three guards an OFF day is approvable when the two working
     guards cover the 24 hours with no gap and no overlap."""
     db, employees, admin = roster_db
     parsed = {

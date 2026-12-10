@@ -4,7 +4,7 @@
 The financial manager opens the run, sees 21.88 beside an employee and has nowhere to press: the card links to the pay
 basis, the payslip, the Excel and the allowance table, and the edit panel shows the same figure in a bare number box.
 The minutes and the rate are stored (the item's late_minutes and one rate row per charged day), so the sheet can show
-the sum instead of asking for trust (Main, 10 Dec 2026: «المدير المالي بيسأل ليه ده ٢١٫٨٨ وملوش مكان يدوس فيه»).
+the sum instead of asking for trust (10 Dec 2026: «المدير المالي بيسأل ليه ده ٢١٫٨٨ وملوش مكان يدوس فيه»).
 
 Read-only. Nothing here changes a figure, approves, or pays.
 """
@@ -61,7 +61,7 @@ def deduction_lines(db, item: PayrollItem, *, days_in_month: int, daily_hours: D
 
 # Lateness and early departure are charged into one stored figure (item.lateness_deduction), so the page shows them
 # as one block with one stored amount beside them: it used to print a hard 0.00 for early leave next to early-leave
-# lines that carried money, and a financial manager reads a zero as "nothing was charged" (Main, 10 Dec 2026).
+# lines that carried money, and a financial manager reads a zero as "nothing was charged" (10 Dec 2026).
 MERGED_LABEL = ("تأخير وانصراف مبكر", "Lateness and early leave", "迟到与早退")
 
 

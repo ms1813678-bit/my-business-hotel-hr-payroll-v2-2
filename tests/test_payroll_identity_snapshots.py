@@ -2,7 +2,7 @@
 
 Money already followed a change made mid-month: a basic salary change is split by date. The sheet did not: an employee
 promoted on the 15th, in a run drafted on the 5th and approved on the 30th, was handed a payslip carrying the old title,
-and a move between departments printed the old department. Main's decision of 10 Dec 2026 (a technical decision, no
+and a move between departments printed the old department. the decision of 10 Dec 2026 (a technical decision, no
 owner decision covers it): position and department follow the employee up to the approval and are frozen by it, because
 the approval is the moment of payment and the sheet is its record.
 """

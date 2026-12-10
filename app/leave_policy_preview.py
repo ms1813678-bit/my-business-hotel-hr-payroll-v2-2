@@ -41,8 +41,8 @@ def annual_deductible_count(unpaid_days: int, sick_days: int, policy: LeavePolic
     for count in (unpaid_days, sick_days):
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError('Evidence counts must be nonnegative whole days.')
-    # Mo 4 Dec 2026 21:05 (through Main): unpaid absence never reduces the annual accrual; only sickness can.
-    # Mo 4 Dec 2026 22:04 (through Main): sickness never reduces annual, whatever the stored policy says.
+    # Mo 4 Dec 2026 21:05 : unpaid absence never reduces the annual accrual; only sickness can.
+    # Mo 4 Dec 2026 22:04 : sickness never reduces annual, whatever the stored policy says.
     return 0
 
 

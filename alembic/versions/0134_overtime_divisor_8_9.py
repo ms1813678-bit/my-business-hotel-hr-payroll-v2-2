@@ -1,6 +1,6 @@
 """Narrow the daily overtime award divisor to 8 and 9.
 
-The owner's rule (5 Dec 2026, through Main) is 8 hours for everyone and 9 for the maintenance departments, one divisor
+The owner's rule (5 Dec 2026) is 8 hours for everyone and 9 for the maintenance departments, one divisor
 on every path. The 12 in the award's CHECK was left over from an earlier rule, and no path writes it: the item column
 already allows only 8 and 9, the pay-basis preview refuses 12, and a new award must equal the divisor the item holds.
 The constraint now says what the rule says.

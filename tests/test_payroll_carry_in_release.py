@@ -2,7 +2,7 @@
 
 The later month used to keep deducting an excess from a month that no longer existed: the figure was a bare number with
 no origin, so nothing could release it. Each carry is now a record with a source, a target and a state, and cancelling
-the source run releases it automatically (Main, 10 Dec 2026). Synthetic data only.
+the source run releases it automatically (10 Dec 2026). Synthetic data only.
 """
 from datetime import date
 from decimal import Decimal as D

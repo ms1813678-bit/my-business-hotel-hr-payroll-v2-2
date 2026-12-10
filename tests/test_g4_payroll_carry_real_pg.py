@@ -1,4 +1,4 @@
-"""Carry of excess deductions on real PG (migration 0081). Design relayed via Main (this docstring is not an
+"""Carry of excess deductions on real PG (migration 0081). Design (this docstring is not an
 approval record). Oct normal (5100.00). Nov: installment 7000 on basic 6000 => net 0.00, carried_out 1000.00.
 Dec: carried_in 1000.00 shown as its own deduction => net 5000.00. Reopening Nov while Dec exists is refused.
 Real PG, py3.11."""

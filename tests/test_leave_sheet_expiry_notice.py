@@ -1,6 +1,6 @@
 """The leave sheet says when a grant the engine could not prove is waiting for HR.
 
-Item 15 (Main, 9 Dec 2026): a lower balance with no explanation is worse than the number itself, so both notice branches are
+Item 15 (9 Dec 2026): a lower balance with no explanation is worse than the number itself, so both notice branches are
 proven through the real route (GET /forms/leave) instead of by calling the helper.
 
 Scope, stated so nobody reads more into it: these tests run on the SQLite route with `expiry_aware_balance` replaced by a

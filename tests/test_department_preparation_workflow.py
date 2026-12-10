@@ -257,7 +257,7 @@ def test_actual_generated_chain_to_pending_attendance_registration(history_conte
 
 
 def test_pre_window_usage_reaches_the_export_through_the_real_entry_point(history_context):  # noqa: F811
-    """Main, 9 Dec 2026: the reviewer broke the December fix on the real path. The workflow passed the review's
+    """9 Dec 2026: the reviewer broke the December fix on the real path. The workflow passed the review's
     effective_start as text, read_workbook_source only reads prior usage for a real date, so nothing was read and the
     balance came out short while every test that called the projection directly still passed. This test enters at
     prepare_manual_department_export and reads the manifest it wrote, in both directions."""

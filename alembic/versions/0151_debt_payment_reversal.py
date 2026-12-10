@@ -1,7 +1,7 @@
 """let a recorded debt payment be reversed
 
 A payment recorded by mistake closed the month for good: the reopen refuses a debt that carries a payment, and nothing
-deleted or reversed the payment, so the debt read as settled and the employee may never have paid (Main, 10 Dec 2026).
+deleted or reversed the payment, so the debt read as settled and the employee may never have paid (10 Dec 2026).
 The payment now carries its own reversal, with a reason and an audit row; nothing is deleted.
 
 Revision ID: 0151_debt_payment_reversal

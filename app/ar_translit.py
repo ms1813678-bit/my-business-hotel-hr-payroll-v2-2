@@ -27,7 +27,7 @@ NAMES = {
     "رباب": "Rabab", "رحمن": "Rahman", "رحيم": "Rahim", "عزيز": "Aziz", "زهراء": "Zahraa", "وليد": "Waleed", "فؤاد": "Fouad", "نجيب": "Naguib", "عزة": "Ezzat", "عزه": "Ezza", "عبد": "Abd", "الله": "Allah",
 }
 # Common Egyptian names the letter rules spelled wrong. Each one was measured on the generator before it was added
-# (Main, 10 Dec 2026, from the Muse review): «سعاد» came out "Sad" on a bank document, «عبدالله» "Abadalalah",
+# (10 Dec 2026, from the Muse review): «سعاد» came out "Sad" on a bank document, «عبدالله» "Abadalalah",
 # «اسلام» "Asalam", «عمرو» "Amaru", «اشرف» "Asharaf", «مروه» "Marua". A name that prints wrong on a salary certificate
 # or a receipt is not a cosmetic defect, and the stored Latin name is what an admin uses to override this list.
 NAMES.update({
@@ -38,7 +38,7 @@ NAMES.update({
     "هاله": "Hala", "نادية": "Nadia", "ناديه": "Nadia", "سامية": "Samia", "ساميه": "Samia", "فايزة": "Fayza",
     "فايزه": "Fayza", "سوزان": "Suzan", "ميرفت": "Mervat", "عبير": "Abeer", "صفاء": "Safaa", "غادة": "Ghada",
     "غاده": "Ghada", "نيفين": "Nevin", "انجي": "Engy", "بسمة": "Basma", "بسمه": "Basma", "رشا": "Rasha",
-    # Measured on the generator again (Main, 10 Dec 2026): the same name written with its proper spelling still fell
+    # Measured on the generator again (10 Dec 2026): the same name written with its proper spelling still fell
     # through to the letter rules, so a certificate printed Marua, Ihia, Tah, Amana and Ataf. These are word
     # corrections in the right direction, not a wider dictionary: a name that is not here still goes through the rules.
     "مروة": "Marwa", "يحيى": "Yehia", "طه": "Taha", "امنة": "Amna", "امنه": "Amna", "آمنة": "Amna", "عاطف": "Atef",
@@ -148,7 +148,7 @@ def latin_name(employee) -> str:
 class LatinNameRequired(ValueError):
     """An English or Chinese document has no Latin spelling to print.
 
-    Main, 10 Dec 2026: a bank will not accept a sheet in English that carries an Arabic name, so the document stops
+    10 Dec 2026: a bank will not accept a sheet in English that carries an Arabic name, so the document stops
     instead of printing one. The generator spells every Arabic name, so this fires only when there is nothing to
     spell (an empty or symbol-only name).
     """
@@ -160,7 +160,7 @@ class LatinNameRequired(ValueError):
 def latin_spelling(full_name, typed=None) -> str:
     """The Latin name a printed English or Chinese document carries; '' when there is nothing printable.
 
-    Main, 10 Dec 2026: the Latin name HR typed wins over the generator, the generator spells the Arabic name, and a
+    10 Dec 2026: the Latin name HR typed wins over the generator, the generator spells the Arabic name, and a
     name that carries no Arabic letters to spell is already Latin and prints as it stands. The Arabic spelling is
     never returned for an English or Chinese document, which is what the old fallback did.
     """
@@ -186,7 +186,7 @@ def document_person_name(item, language: str) -> str:
         return arabic
     latin = latin_spelling(arabic, getattr(item, "employee_name_latin_snapshot", None))
     if not latin:
-        # An English or Chinese sheet never prints the Arabic name (Main, 10 Dec 2026): it stops and asks for the
+        # An English or Chinese sheet never prints the Arabic name (10 Dec 2026): it stops and asks for the
         # Latin one instead. Nothing was printed and nothing was changed when this raises.
         raise LatinNameRequired()
     return latin

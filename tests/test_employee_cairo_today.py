@@ -89,7 +89,7 @@ def test_archive_ends_the_service_period_on_the_cairo_day(client):
     with client.factory() as db:
         period = db.scalar(select(EmployeeServicePeriod))
         assert period.end_date == real_date(2026, 12, 1)
-        # The audit says which day service ended and that advances and debt were looked at (Main, 8 Dec 2026).
+        # The audit says which day service ended and that advances and debt were looked at (8 Dec 2026).
         row = db.scalar(select(AuditLog).where(AuditLog.action == "employee_archived"))
         assert "last_work_day=2026-12-01" in row.new_value
         assert "open_advance_installments=none" in row.new_value and "debt=reviewed" in row.new_value
@@ -98,7 +98,7 @@ def test_archive_ends_the_service_period_on_the_cairo_day(client):
 def test_archive_is_refused_while_an_advance_installment_is_open(client):
     """An open installment on an employee with no salary left to deduct it from would vanish, so archive refuses.
 
-    Main's decision, 8 Dec 2026: refuse only while an open advance installment exists, name the advance and the amount
+    the decision, 8 Dec 2026: refuse only while an open advance installment exists, name the advance and the amount
     left, and point at the debt/advance screens; debt on its own does not block archiving.
     """
     from decimal import Decimal

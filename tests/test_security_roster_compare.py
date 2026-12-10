@@ -194,7 +194,7 @@ def test_next_day_shift_punch_is_not_an_off_day_punch():
 
 
 def test_punches_with_seconds_are_compared_at_minute_precision():
-    """Mo, 5 Dec 2026 (through Main, item D): a device export with HH:MM:SS and a program export with HH:MM describe the
+    """Mo, 5 Dec 2026 (item D): a device export with HH:MM:SS and a program export with HH:MM describe the
     same clock-in, so seconds never send a matched day to manual review."""
     result = compare_one_assignment(
         employee_id=1,

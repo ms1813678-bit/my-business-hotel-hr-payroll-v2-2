@@ -1,6 +1,6 @@
 """An entry placed in a month whose payroll item already holds a payment: deduct what the item takes, carry the rest.
 
-The owner decided on 8 Dec 2026 (relayed through Main): the part of an entry the item cannot absorb is never
+The owner decided on 8 Dec 2026 (relayed): the part of an entry the item cannot absorb is never
 dropped and never stops the month from closing. A sanction is deducted as far as the item takes it and the rest
 carries to the next month as a named deduction; an advance installment is never split, so it moves whole and stays
 scheduled; the next month takes the carried amount once and records it applied. An installment of the month that
@@ -81,7 +81,7 @@ def _close_cleanly(db, run):
 
 def _audits(db, action):
     # Sessions run with autoflush off, the way production does: the audit the workflow just added is still in the
-    # session, so it must be flushed before a query can see it (autoflush review, Main, 9 Dec 2026).
+    # session, so it must be flushed before a query can see it (autoflush review, 9 Dec 2026).
     db.flush()
     return db.scalars(select(AuditLog).where(AuditLog.action == action)).all()
 
@@ -129,7 +129,7 @@ def test_an_installment_placed_after_the_approval_is_carried_and_the_month_close
 
 
 def test_a_reversed_installment_is_not_due(db):
-    """Main, 9 Dec 2026: a reversed installment is not due. The reversal means the money was given back, so counting
+    """9 Dec 2026: a reversed installment is not due. The reversal means the money was given back, so counting
     it again would ask the employee to pay it twice. Only a scheduled installment feeds the month's deduction."""
     run = pw.create_payroll_run(db, year=2026, month=11, actor="hr")
     item = _item(db, run)
@@ -283,7 +283,7 @@ def _run_with_scheduled_installment(db, amount="1000"):
 def test_a_late_reduced_installment_returns_the_difference_to_the_advance_balance(db):
     """1000 held, 900 scheduled after the approval: the 100 goes back onto the advance's own balance.
 
-    Mo, 8 Dec 2026, through Main: the installment records what the payroll actually took, the balance left on the
+    Mo, 8 Dec 2026: the installment records what the payroll actually took, the balance left on the
     advance falls by the difference, and no reward is approved automatically.
     """
     run, item, adv = _run_with_scheduled_installment(db)
@@ -362,7 +362,7 @@ def test_a_late_increased_installment_waits_for_hr_approval_next_month(db):
 
 
 def test_the_owner_example_a_thousand_reduced_to_eight_hundred_lowers_the_balance_by_two_hundred(db):
-    """The example Mo gave (8 Dec 2026, through Main): an installment of 1,000 deducted and adjusted to 800 leaves
+    """The example Mo gave (8 Dec 2026): an installment of 1,000 deducted and adjusted to 800 leaves
     the advance balance 200 lower, the coming installments equal to it, and no reward paid back."""
     adv = AdvanceRequest(employee_id=1, request_date=date(2026, 11, 20), payroll_month=NOV, amount=D("3000"),
                          salary_basis=D("6000"), reason="r", status="paid", created_by="t", paid_by="t",
@@ -442,7 +442,7 @@ def _three_installments(db, amounts):
 
 
 def test_the_ai_command_path_closes_the_month_with_the_same_numbers(tmp_path, monkeypatch):
-    """Main, 9 Dec 2026: close_payroll_run has three callers - the button (app/main.py), the register flow and the AI
+    """9 Dec 2026: close_payroll_run has three callers - the button (app/main.py), the register flow and the AI
     command path. Passing a session to execute_plan takes the nullcontext branch and never opens SessionLocal, so it
     proves nothing about the path it is named for. This one calls execute_plan without a session, so
     SessionLocal.begin() runs, with app.ai_agent.SessionLocal pointed at a database of this test's own, and it pins the
@@ -490,7 +490,7 @@ def test_the_ai_command_path_closes_the_month_with_the_same_numbers(tmp_path, mo
 
 
 def test_a_difference_bigger_than_the_balance_leaves_the_row_alone_on_a_production_session(production_db):
-    """Main, 9 Dec 2026: when the whole advance is already applied the difference has no room to go back onto.
+    """9 Dec 2026: when the whole advance is already applied the difference has no room to go back onto.
     Without the flush the balance reads the 1,000 the row still carries in the database instead of the 0 left after
     it was applied, so the row is raised to 1,300 on a 1,000 advance: the employee is charged money the advance never
     had. With the flush the row records the 1,000 the payroll took and the 300 waits as a draft reward for HR."""
@@ -525,7 +525,7 @@ def test_a_difference_bigger_than_the_balance_leaves_the_row_alone_on_a_producti
 
 
 def test_coming_installments_are_reduced_on_a_production_session(production_db):
-    """Main, 9 Dec 2026, measured on PostgreSQL: the difference returns to the balance but the coming installments do
+    """9 Dec 2026, measured on PostgreSQL: the difference returns to the balance but the coming installments do
     not shrink, so the employee pays it twice. A 1,000 advance on 400 / 375 / 375 closed November at 400 and left
     December at 375, so 1,150 was collected on a 1,000 advance. The session here is the production shape
     (autoflush=False): the installment status change is still pending when the loop reads the balance, so without a
@@ -559,7 +559,7 @@ def test_coming_installments_are_reduced_on_a_production_session(production_db):
 
 
 def test_an_entry_added_before_the_screen_is_recorded_is_not_a_change_on_a_production_session(production_db):
-    """Main, 9 Dec 2026: the watermark is only as good as the database's view. An entry added in the same request and
+    """9 Dec 2026: the watermark is only as good as the database's view. An entry added in the same request and
     not yet flushed is invisible to the two max() queries, so its id sits above the watermark and the approval refuses
     a change nobody made - a refusal HR cannot get past. The flush lives inside _seen_entry_keys for that reason, and
     this test adds the entry without flushing it."""
@@ -631,7 +631,7 @@ def test_an_unapplied_entry_leaves_the_locked_month_and_is_collected_next_month(
 
 
 def test_a_sanction_entered_after_a_reopen_cannot_vanish_into_a_paid_next_month(db):
-    """Main, 10 Dec 2026, from Grok's run on 0d52d2f2: the money must not disappear.
+    """10 Dec 2026, from Grok's run on 0d52d2f2: the money must not disappear.
 
     November is paid 5900 of its 6000, December opens on a carry of 0.00 and is paid too, November is reopened, and a
     250 sanction is then approved in November, which leaves 150 carried out. The paid December item can never take that

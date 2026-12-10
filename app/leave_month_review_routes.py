@@ -107,7 +107,7 @@ def monthly_review_router(templates):
                         department=manifest.department,previous=bool(previous),selection_id=selected.get(e.employee_id)))
                     if len(rows)>500:raise ValueError('Narrow monthly review scope required.')
         policy_read_guard(db,**auth)
-        # Recorded «مستحق غير مصروف» lines for the year being reviewed (Main, 8 Dec 2026): read here and shown as
+        # Recorded «مستحق غير مصروف» lines for the year being reviewed (8 Dec 2026): read here and shown as
         # information. Nothing on this page pays, deducts or moves a balance with them.
         unpaid = []
         if month:

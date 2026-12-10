@@ -168,7 +168,7 @@ def _totals_row(html):
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
 def test_totals_row_carries_the_drafts_label_when_the_sheet_shows_a_draft(factory, language):
     """The label reached the PDF and both workbooks but the page printed a fixed «الإجمالي», so the total row stood
-    with nothing saying what it was (Muse's review of d8f8ab6 through Main, 9 Dec 2026)."""
+    with nothing saying what it was (Muse's review of d8f8ab6, 9 Dec 2026)."""
     response = _view(factory, "staff_actions", language)
     assert response.status_code == 200
     assert TOTALS_DRAFT_LABEL[language] in _totals_row(response.text)

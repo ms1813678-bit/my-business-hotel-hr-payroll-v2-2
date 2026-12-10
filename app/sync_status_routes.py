@@ -65,7 +65,7 @@ def _skipped_rows(db, limit=50):
 def _overwrites(db, limit=50):
     """Reference values main changed on rows this device already had, with both values.
 
-    Main is the reference for reference data, so these are not decisions waiting for the manager - but he has to be able
+    Instinct is the reference for reference data, so these are not decisions waiting for the manager - but he has to be able
     to see that the value he typed was replaced, and by what.
     """
     rows = db.scalars(select(AuditLog).where(AuditLog.action == OVERWRITE_ACTION)

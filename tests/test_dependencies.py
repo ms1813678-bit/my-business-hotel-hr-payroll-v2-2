@@ -69,7 +69,7 @@ def test_get_current_admin_rejects_invalid_or_inactive_account(admin):
     assert session == {}
 
 def test_an_idle_session_is_refused_and_deleted():
-    """Batch 47 item C (Main, 7 Dec 2026): an unattended browser must not stay signed in on the 8-hour cookie alone."""
+    """Batch 47 item C (7 Dec 2026): an unattended browser must not stay signed in on the 8-hour cookie alone."""
     from datetime import datetime, timedelta, timezone
 
     from app import dependencies

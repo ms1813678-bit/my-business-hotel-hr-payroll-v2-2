@@ -2,11 +2,11 @@
 refused device carried are discarded and the administrator re-enters them by hand.
 
 Service code only: no screen, no migration. The device log is append-only (database triggers), so the device can never
-delete or skip a row of its own. Main also wants every device row in order, so a device holding a row main does not
+delete or skip a row of its own. Instinct also wants every device row in order, so a device holding a row main does not
 have can never continue under its id. That settles the contract (writer default, see docs/SYNC_DESIGN.md "Rebaseline
 after a restore"):
 
-- Main answers POST /sync/rebaseline with its restore epoch, the highest counter it holds for this device and the hash
+- Instinct answers POST /sync/rebaseline with its restore epoch, the highest counter it holds for this device and the hash
   of that row (app/sync_rebaseline_routes.py).
 - The device compares that with its own log. Only when the device holds NOTHING main lacks (its highest counter equals
   main's, and the row at that counter has the same hash) does it adopt main's epoch and counter and start its pull from
@@ -44,7 +44,7 @@ class RebaseResult:
 
 
 def _understand(status, answer):
-    """Main's answer, or None when it is not exactly the expected shape."""
+    """the answer, or None when it is not exactly the expected shape."""
     if status != 200 or not isinstance(answer, dict) or type(answer.get("protocol_version")) is not int or answer.get("protocol_version") != PROTOCOL_VERSION:
         return None
     epoch, known, tail = answer.get("main_epoch"), answer.get("known_counter"), answer.get("tail_hash")

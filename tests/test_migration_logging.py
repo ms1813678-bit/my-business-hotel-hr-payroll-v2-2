@@ -32,7 +32,7 @@ def test_inprocess_migration_does_not_disable_existing_application_warning():
 
 
 # The expected migration head lives in tests/migration_head.py, and these three checks are what make a new migration
-# fail once, here, instead of leaving five stale literals behind (Main, 8 Dec 2026: adding 0128_review_figures left
+# fail once, here, instead of leaving five stale literals behind (8 Dec 2026: adding 0128_review_figures left
 # five migration tests asserting 0127).
 def test_the_expected_migration_head_is_the_single_head():
     from tests.migration_head import HEAD, heads

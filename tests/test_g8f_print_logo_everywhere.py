@@ -24,7 +24,7 @@ from test_forms_screens import (  # noqa: F401
 )
 
 LOGO_URL = "/static/hotel-logo-transparent.png"
-# The navy band of the print forms carries the same drawing on its white rounded plate (Mo, 5 Dec 2026, through Main
+# The navy band of the print forms carries the same drawing on its white rounded plate (Mo, 5 Dec 2026
 # 18:56): the drawing alone sinks into the dark band. The certificates keep LOGO_URL.
 BAND_LOGO_URL = "/static/hotel-logo-print-approved.png"
 
@@ -35,7 +35,7 @@ CLEARANCE = {**GOOD, "employee_id": "1"}
 
 
 def _linked_leaver(client, monkeypatch):
-    """A clearance sheet is refused without a linked employee whose dues and debt can be verified (F-O2, Main 9 Dec
+    """A clearance sheet is refused without a linked employee whose dues and debt can be verified (F-O2, Instinct 9 Dec
     2026), so these cases seed the same leaver the forms tests use and mark the leave decision fresh. The dues are
     computed from that employee; nothing about the sheet's layout changes."""
     _seed_leaver(client)
@@ -157,7 +157,7 @@ def test_print_forms_show_no_logo_when_slot_is_empty(forms_client, monkeypatch):
     assert page.status_code == 200 and "data-print-logo" not in page.text
 
 def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatch):  # noqa: F811
-    """Main, 5 Dec 2026 19:04: the band guarded on PRINT_LOGO_URL while its src came from band_logo_url(), so a missing
+    """5 Dec 2026 19:04: the band guarded on PRINT_LOGO_URL while its src came from band_logo_url(), so a missing
     file printed src="None". The guard now asks the helper that supplies the src."""
     monkeypatch.setattr(print_layout, "BAND_LOGO_URL", "/static/does-not-exist.png")
     client = forms_client
@@ -172,7 +172,7 @@ def test_a_missing_band_logo_file_leaves_no_empty_image(forms_client, monkeypatc
 
 
 def test_the_reason_label_keeps_one_line_while_the_reason_wraps(forms_client, monkeypatch):  # noqa: F811
-    """Main, 5 Dec 2026 19:04: with a long «other» reason the «آخر» label split over two lines."""
+    """5 Dec 2026 19:04: with a long «other» reason the «آخر» label split over two lines."""
     client = forms_client
     login(client)
     _linked_leaver(client, monkeypatch)

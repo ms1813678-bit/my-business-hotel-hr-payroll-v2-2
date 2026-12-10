@@ -2575,7 +2575,7 @@ class _Translator(HTMLParser):
             self.skip_depth += 1
         # A sheet whose own language is fixed (Arabic and Chinese on one document) declares its lang and direction:
         # data-fixed-direction keeps them, so the interface language cannot turn an Arabic document left to right
-        # (Main, 5 Dec 2026 19:10).
+        # (5 Dec 2026 19:10).
         if tag == "html" and not any(name.lower() == "data-fixed-direction" for name, _ in attrs):
             lang = "ar" if self.language == "ar" else "en" if self.language == "en" else "zh-CN"
             direction = "rtl" if self.language == "ar" else "ltr"
@@ -3759,14 +3759,14 @@ ZH.update({
 })
 EN.update({
     "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "The action could not be cancelled. Write a clear reason. An action already carried into an approved or closed run is not removed from here: record an opposite entry for the same amount in next month's run.",
-    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    # The advance payment reversal, on the advances page (10 Dec 2026).
     "إلغاء تأكيد الصرف": "Reverse the payment confirmation",
     "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "Only a paid advance can have its payment confirmation reversed.",
     "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "Write the reason for reversing the payment confirmation (300 characters or fewer).",
     "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "The payment confirmation could not be reversed. Nothing was changed.",
     "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "The payment confirmation cannot be reversed: an installment of this advance has already been deducted by payroll. That deduction stands, and reversing here would not remove it.",
     "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "Use this when the payment was recorded by mistake or the money was never handed over. The advance goes back to approved, its installment schedule is free again, and you can record the payment with the right date. It is refused once an installment has been deducted by payroll.",
-    # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
+    # Screen sentences the translation gate found missing or stale (10 Dec 2026).
     "أيام هذا الموظف أكثر من %(limit)s: المعروض أحدث %(limit)s يومًا فقط، وما قبلها مش داخل القائمة.": "This employee has more days than the limit shown: only the latest days are listed, and anything before them is not in the list.",
     "إلغاء الدفعة": "Reverse the payment",
     "الإلغاء": "Reversal",
@@ -3776,10 +3776,10 @@ EN.update({
     "مسير أُعيد فتحه بعد النسخة:": "Payroll run reopened after the restore:",
     "نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل. ولو كانت النافذتان متلاصقتين (نهاية واحدة هي بداية التالية) فهما تتشاركان لحظة واحدة، والبصمة الواقعة على هذه اللحظة لا تُنسب إلى واحدة منهما؛ افصل بين النافذتين بدقيقة على الأقل.": "The selected configured windows overlap, even if there is no punch in the overlap. If the two windows touch (one ends where the next begins) they share one instant, and a punch on that instant belongs to neither of them; leave at least one minute between the two windows.",
     "يعرض أحدث %(limit)s سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.": "Shows the selected employee's latest attendance records. A missing record does not mean zero hours.",
-    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    # The allowance refusal names the step that exists: cancelling a draft later month (10 Dec 2026).
     "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "This month carries an amount into a later month that is still a draft. Cancel that later run from its page (a written reason, no payments), then edit the allowances, then create the later run again.",
     "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "This month carries an amount into a later month that is already approved or closed. That figure is committed and cannot be changed from here; approve this month as it stands.",
-    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    # Payroll run cancellation, and the refusal that stops an empty run being created (10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "No employee is in service in the requested month, so there is no payroll run to create. Check the service periods and hire dates, then try again.",
     "إلغاء المسير": "Cancel the run",
     "حد تاني بيعمل شغل على صرف إجازات الموظف ده دلوقتي. جرّب تاني بعد لحظة.": "Someone else is working on this employee's leave cash-out right now. Try again in a moment.",
@@ -3826,14 +3826,14 @@ EN.update({
 })
 ZH.update({
     "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "无法取消该操作。请填写明确原因。已进入已批准或已关闭工资单的操作不能在此撤销：请在下一个月的工资单中录入同金额的反向操作。",
-    # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
+    # The advance payment reversal, on the advances page (10 Dec 2026).
     "إلغاء تأكيد الصرف": "撤销付款确认",
     "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "只有已支付的预支款才能撤销付款确认。",
     "اكتب سبب إلغاء تأكيد الصرف (٣٠٠ حرف أو أقل).": "请填写撤销付款确认的原因（不超过 300 个字符）。",
     "تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.": "无法撤销付款确认。未作任何更改。",
     "مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.": "无法撤销付款确认：该预支款的一期已由工资单扣除。该扣款继续有效，在此撤销不会删除它。",
     "يستخدم لو الصرف اتسجل بالغلط أو الفلوس مااتسلّمتش. السلفة بترجع «معتمدة» وجدول الأقساط يبقى حر تاني، وتقدر تسجّل الصرف بالتاريخ الصح. ممنوع لو قسط منها اتخصم في مسير.": "用于付款记录有误或款项未交付的情况。预支款将回到「已批准」，分期计划重新可用，可按正确日期重新记录付款。若某期已由工资单扣除，则不允许撤销。",
-    # Screen sentences the translation gate found missing or stale (Main, 10 Dec 2026).
+    # Screen sentences the translation gate found missing or stale (10 Dec 2026).
     "أيام هذا الموظف أكثر من %(limit)s: المعروض أحدث %(limit)s يومًا فقط، وما قبلها مش داخل القائمة.": "该员工的记录超过显示上限：仅列出最近的记录，之前的记录不在列表中。",
     "إلغاء الدفعة": "撤销付款",
     "الإلغاء": "撤销",
@@ -3843,10 +3843,10 @@ ZH.update({
     "مسير أُعيد فتحه بعد النسخة:": "恢复后重新打开的工资单：",
     "نوافذ الإعداد المختارة متداخلة، حتى لو لم تقع بصمة في منطقة التداخل. ولو كانت النافذتان متلاصقتين (نهاية واحدة هي بداية التالية) فهما تتشاركان لحظة واحدة، والبصمة الواقعة على هذه اللحظة لا تُنسب إلى واحدة منهما؛ افصل بين النافذتين بدقيقة على الأقل.": "所选配置时间窗口重叠，即使重叠区没有打卡。若两个窗口相接（一个结束即另一个开始），它们共享同一瞬间，该瞬间的打卡不归属任一窗口；请在两窗口之间至少留出一分钟。",
     "يعرض أحدث %(limit)s سجل حضور للموظف المحدد. عدم وجود سجل لا يعني صفر ساعات.": "显示所选员工最近的考勤记录。缺少记录并不代表零工时。",
-    # The allowance refusal names the step that exists: cancelling a draft later month (Main, 10 Dec 2026).
+    # The allowance refusal names the step that exists: cancelling a draft later month (10 Dec 2026).
     "الشهر ده بيرحّل مبلغاً إلى شهر لاحق لسه مسودة. الغِ مسير الشهر اللاحق من صفحته (سبب مكتوب، ومفيش دفعات)، وبعدها عدّل البدلات، وبعدها اعمل مسير الشهر اللاحق تاني.": "本月将金额结转至仍为草稿的后续月份。请在该页面取消后续工资单（需填写书面原因且无付款记录），然后修改津贴，再重新生成后续月份的工资单。",
     "الشهر ده بيرحّل مبلغاً إلى شهر لاحق معتمد أو مقفول. المبلغ اترحّل خلاص ومش بيتعدّل من هنا؛ اعتمد الشهر زي ما هو.": "本月将金额结转至已批准或已关闭的后续月份。该金额已结转，无法在此修改；请按现状批准本月。",
-    # Payroll run cancellation, and the refusal that stops an empty run being created (Main, 10 Dec 2026).
+    # Payroll run cancellation, and the refusal that stops an empty run being created (10 Dec 2026).
     "مفيش موظف في الخدمة في الشهر المطلوب، فمفيش مسير يتعمل. راجع فترات الخدمة وتواريخ التعيين، وبعدها جرّب تاني.": "所请求的月份没有在职员工，因此无法生成工资单。请检查服务期和入职日期后重试。",
     "إلغاء المسير": "取消工资单",
     "حد تاني بيعمل شغل على صرف إجازات الموظف ده دلوقتي. جرّب تاني بعد لحظة.": "另一位用户正在处理该员工的休假兑现。请稍后再试。",
@@ -6458,7 +6458,7 @@ ZH.update({k: v for k, v in _REFUSED_PAGE_ZH.items() if k not in ZH})
 # Item 6 (a): pairing a new device in place of a refused one (Q6.1 option 2). Added only where the key is missing.
 _PAIR_DEVICE_EN = {'ربط جهاز مزامنة': 'Pair a sync device', 'ربط جهاز جديد مكان': 'Pair a new device in place of', 'ربط جهاز جديد': 'Pair a new device', 'اسم الجهاز غير صالح. استخدم حروفا إنجليزية وأرقاما وشرطة فقط.': 'The device name is not valid. Use English letters, digits and dashes only.', 'هذا الاسم مستخدم من قبل. اختر اسما جديدا.': 'This name is already used. Choose a new name.', 'الدور غير صالح.': 'The role is not valid.', 'الدور:': 'Role:', 'نفس دور الجهاز القديم': 'same role as the old device', 'اسم الجهاز الجديد:': 'New device name:', '(اقتراح تلقائي، تقدر تغيره)': '(suggested automatically, you can change it)', 'تعديلات الجهاز القديم التي لم تصل إلى الرئيسي تعتبر ضائعة، ويدخلها المساعد يدويا على الجهاز الجديد. الجهاز القديم يتوقف نهائيا ولا يعود.': 'Edits on the old device that never reached the main device count as lost, and the assistant enters them by hand on the new device. The old device stops for good and never comes back.', 'الجهاز الجديد يبدأ من نسخة من الرئيسي. الرمز صالح لعشر دقائق ويستخدم مرة واحدة.': 'The new device starts from a copy of the main device. The code is valid for ten minutes and works once.', 'إنشاء رمز الربط': 'Create pairing code', 'إلغاء': 'Cancel', 'رمز ربط الجهاز الجديد': 'Pairing code for the new device', 'صالح': 'Valid for', 'دقائق، ويستخدم مرة واحدة. لن يظهر مرة أخرى بعد إغلاق الصفحة.': 'minutes, and works once. It will not be shown again after you close this page.', 'تم إيقاف الجهاز القديم.': 'The old device has been stopped.', 'على الجهاز الجديد، اكتب الرمز مع اسم الجهاز': 'On the new device, type the code with the device name', 'اكتب بصمة المفتاح الأمني:': 'Type the security key fingerprint:', 'اكتب بصمة المفتاح الأمني لهذا الكمبيوتر (تظهر عند تشغيل خدمة الشبكة المحلية).': 'Type the security key fingerprint of this computer (shown when the local network service starts).', 'بعد الربط يظهر الجهاز في قائمة الأجهزة بحالة "يعمل".': 'After pairing, the device appears in the device list with the status "Working".', 'تم': 'Done', 'أجهزة المزامنة': 'Sync devices', 'لا توجد أجهزة مربوطة بعد.': 'No devices are paired yet.', 'الجهاز': 'Device', 'الدور': 'Role', 'الحالة': 'Status', 'آخر مزامنة': 'Last sync', 'يعمل': 'Working', 'مرفوض بعد استرجاع نسخة': 'Refused after a backup restore', 'موقوف': 'Stopped', 'ربط جهاز جديد مكانه': 'Pair a new device in its place', '+ ربط جهاز جديد': '+ Pair a new device', 'الجهاز المرفوض لا يعمل بعد الآن بهذا الاسم. الجهاز الجديد يأخذ اسما جديدا ويبدأ من نسخة من الرئيسي.': 'A refused device can no longer work under this name. The new device gets a new name and starts from a copy of the main device.'}
 _PAIR_DEVICE_ZH = {'ربط جهاز مزامنة': '配对同步设备', 'ربط جهاز جديد مكان': '配对新设备以替换', 'ربط جهاز جديد': '配对新设备', 'اسم الجهاز غير صالح. استخدم حروفا إنجليزية وأرقاما وشرطة فقط.': '设备名称无效。只能使用英文字母、数字和连字符。', 'هذا الاسم مستخدم من قبل. اختر اسما جديدا.': '此名称已被使用。请选择新名称。', 'الدور غير صالح.': '角色无效。', 'الدور:': '角色：', 'نفس دور الجهاز القديم': '与旧设备角色相同', 'اسم الجهاز الجديد:': '新设备名称：', '(اقتراح تلقائي، تقدر تغيره)': '（自动建议，可修改）', 'تعديلات الجهاز القديم التي لم تصل إلى الرئيسي تعتبر ضائعة، ويدخلها المساعد يدويا على الجهاز الجديد. الجهاز القديم يتوقف نهائيا ولا يعود.': '旧设备上未到达主设备的修改视为丢失，助理需在新设备上手动录入。旧设备将永久停用，不再恢复。', 'الجهاز الجديد يبدأ من نسخة من الرئيسي. الرمز صالح لعشر دقائق ويستخدم مرة واحدة.': '新设备从主设备的副本开始。配对码有效期十分钟，只能使用一次。', 'إنشاء رمز الربط': '生成配对码', 'إلغاء': '取消', 'رمز ربط الجهاز الجديد': '新设备的配对码', 'صالح': '有效', 'دقائق، ويستخدم مرة واحدة. لن يظهر مرة أخرى بعد إغلاق الصفحة.': '分钟，只能使用一次。关闭此页面后将不再显示。', 'تم إيقاف الجهاز القديم.': '旧设备已停用。', 'على الجهاز الجديد، اكتب الرمز مع اسم الجهاز': '在新设备上输入配对码和设备名称', 'اكتب بصمة المفتاح الأمني:': '输入安全密钥指纹：', 'اكتب بصمة المفتاح الأمني لهذا الكمبيوتر (تظهر عند تشغيل خدمة الشبكة المحلية).': '输入本电脑的安全密钥指纹（本地网络服务启动时显示）。', 'بعد الربط يظهر الجهاز في قائمة الأجهزة بحالة "يعمل".': '配对后，设备将在设备列表中显示为“正常运行”。', 'تم': '完成', 'أجهزة المزامنة': '同步设备', 'لا توجد أجهزة مربوطة بعد.': '尚未配对任何设备。', 'الجهاز': '设备', 'الدور': '角色', 'الحالة': '状态', 'آخر مزامنة': '最近同步', 'يعمل': '正常运行', 'مرفوض بعد استرجاع نسخة': '恢复备份后被拒绝', 'موقوف': '已停用', 'ربط جهاز جديد مكانه': '配对新设备替换它', '+ ربط جهاز جديد': '+ 配对新设备', 'الجهاز المرفوض لا يعمل بعد الآن بهذا الاسم. الجهاز الجديد يأخذ اسما جديدا ويبدأ من نسخة من الرئيسي.': '被拒绝的设备不能再使用此名称。新设备使用新名称，并从主设备的副本开始。'}
-# Restore confirmation screen (Mo, 5 Dec 2026 00:43 and 00:46, through Main): what a restore would take back, the
+# Restore confirmation screen (Mo, 5 Dec 2026 00:43 and 00:46): what a restore would take back, the
 # secondary-device warning, and the two confirmation buttons. Arabic is the source text in the templates.
 _RESTORE_PREVIEW_EN = {
     'قبل الاستعادة: هذا ما سيُفقد': 'Before restoring: this is what will be lost',
@@ -6621,7 +6621,7 @@ for _k, _v in _EXPERIENCE_EN.items():
 for _k, _v in _EXPERIENCE_ZH.items():
     ZH.setdefault(_k, _v)
 
-# Printed request forms (5 Dec 2026). Leave form labels approved by Main 18:20 (Mo approved the mockup 18:15);
+# Printed request forms (5 Dec 2026). Leave form labels approved 18:20 (Mo approved the mockup 18:15);
 # permission title and employee signature added so every label on the three forms has a Chinese line.
 _LEAVE_FORM_EN = {
     "استمارة طلب إجازة": "Leave Request Form",
@@ -7439,7 +7439,7 @@ ZH.update({
 'يوجد مسير رواتب لشهر سابق لم يُغلق بعد. أغلقه قبل إنشاء مسير شهر لاحق.': '有更早月份的工资批次尚未关闭。请先关闭它，再创建之后月份的批次。',
 })
 
-# Overtime divisor rule (Mo, 5 Dec 2026 through Main): 8 hours for everyone, 9 for the departments HR names.
+# Overtime divisor rule (Mo, 5 Dec 2026): 8 hours for everyone, 9 for the departments HR names.
 EN.update({'قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات.': 'The overtime divisor is 8 hours for everyone and 9 for the departments selected in the settings. Rate only, not a shift schedule.', 'مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات.': 'Performance is a saved amount that may default to zero, not an approved evaluation. The overtime divisor is 8 hours for everyone and 9 for the departments selected in the settings. Rate only, not a shift schedule.', 'الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات. الأساسي المحفوظ': 'Enter hours manually and compare with the same day attendance. The overtime divisor is 8 hours for everyone and 9 for the departments selected in the settings. Rate only, not a shift schedule. Stored basic salary', 'مقسوم ساعات سعر الإضافي، من إعداد نسب السلف': 'Hourly-rate divisor, set on the advance policy screen', 'الأقسام اللي بتتحسب على ٩ ساعات': 'Departments calculated at 9 hours', 'قسمة الإضافي ٨ ساعات للكل، و٩ ساعات للأقسام المحددة هنا فقط. باقي الأقسام على ٨ ساعات.': 'The overtime divisor is 8 hours for everyone and 9 hours only for the departments selected here. Every other department stays at 8 hours.', 'لم يُحفظ اختيار بعد، فالأقسام اللي اسمها فيه «صيانة» أو Maintenance بتتحسب على ٩ ساعات تلقائيًا.': 'No selection is saved yet, so a department whose name holds "Maintenance" is counted at 9 hours automatically.', 'الاختيار محفوظ من الشاشة دي.': 'The selection is saved from this screen.', 'تم حفظ الأقسام.': 'The departments were saved.', 'تعذر حفظ الأقسام. راجع الاختيار والسبب أو افتح الصفحة من جديد. لم يُحفظ أي تغيير.': 'The departments were not saved. Check the selection and the reason, or open the page again. Nothing was saved.', 'حفظ أقسام ٩ ساعات': 'Save the 9-hour departments'})
 ZH.update({'قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات.': '加班除数对所有人按8小时，仅对设置中选定的部门按9小时。仅为费率，不是排班表。', 'مكافأة الأداء قيمة محفوظة قد تكون صفرًا افتراضيًا؛ ليست تقييمًا معتمدًا. قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات.': '绩效为已保存金额，可能默认为零，并非已批准评估。加班除数对所有人按8小时，仅对设置中选定的部门按9小时。仅为费率，不是排班表。', 'الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات. الأساسي المحفوظ': '手动输入时数并与当天考勤比较。加班除数对所有人按8小时，仅对设置中选定的部门按9小时。仅为费率，不是排班表。已保存的基本工资', 'مقسوم ساعات سعر الإضافي، من إعداد نسب السلف': '小时费率除数，在预支比例设置中指定', 'الأقسام اللي بتتحسب على ٩ ساعات': '按9小时计算的部门', 'قسمة الإضافي ٨ ساعات للكل، و٩ ساعات للأقسام المحددة هنا فقط. باقي الأقسام على ٨ ساعات.': '加班除数对所有人按8小时，仅对在此选定的部门按9小时。其他部门按8小时。', 'لم يُحفظ اختيار بعد، فالأقسام اللي اسمها فيه «صيانة» أو Maintenance بتتحسب على ٩ ساعات تلقائيًا.': '尚未保存选择，因此名称含 Maintenance 的部门自动按9小时计算。', 'الاختيار محفوظ من الشاشة دي.': '选择已从本页面保存。', 'تم حفظ الأقسام.': '已保存部门。', 'تعذر حفظ الأقسام. راجع الاختيار والسبب أو افتح الصفحة من جديد. لم يُحفظ أي تغيير.': '未能保存部门。请检查选择和原因，或重新打开页面。未保存任何更改。', 'حفظ أقسام ٩ ساعات': '保存9小时部门'})
 
@@ -7454,9 +7454,9 @@ EN.update({'هذه النسخة الاحتياطية من تثبيت آخر لل
 ZH.update({'هذه النسخة الاحتياطية من تثبيت آخر للبرنامج ولا يمكن استرجاعها هنا. استرجع نسخة أنشأها هذا التثبيت.': '此备份属于该程序的另一个安装，无法在此恢复。请恢复本安装创建的备份。', 'هذه النسخة الاحتياطية أُنشئت بإصدار أحدث من البرنامج. حدّث البرنامج ثم أعد المحاولة.': '此备份由更新版本的程序创建。请先更新程序，然后重试。'})
 
 
-# Department export refusal and the staff-action field sentences (Main, 6 Dec 2026 16:36-16:42).
+# Department export refusal and the staff-action field sentences (6 Dec 2026 16:36-16:42).
 # Mo approved these seventeen sentences exactly as written (reply "موافق" at 6:46 PM to the numbered list
-# relayed by Main); the wording is his, unchanged, and every sentence carries all three languages.
+#); the wording is his, unchanged, and every sentence carries all three languages.
 EN.update({
     'تعذر تجهيز ملف القسم: دليل فئة الإجازة غير محسوم لبعض الموظفين. أدخل سنوات التأمينات وتاريخ الميلاد في شاشة سنوات التأمينات ثم أعد المحاولة.': 'The department file could not be prepared: the leave-tier evidence is unresolved for some employees. Enter the insurance years and the birth date on the insurance years screen, then try again.',
     'الموظفون غير المحسومين': 'Employees whose tier is unresolved',
@@ -7486,7 +7486,7 @@ ZH.update({
     'تعذر تسجيل الإجراء: التصنيف المالي يحتاج مبلغًا وشهر رواتب.': '未记录该措施：财务分类需要金额和薪资月份。',
 })
 
-# The other two department-export refusals (Main, 6 Dec 2026 16:50): the same shape as the tier refusal.
+# The other two department-export refusals (6 Dec 2026 16:50): the same shape as the tier refusal.
 # Part of the seventeen sentences Mo approved at 6:46 PM, unchanged.
 EN.update({
     'تعذر تجهيز ملف القسم: لا يوجد سجل خدمة لبعض الموظفين. راجع بيانات الخدمة في ملف الموظف ثم أعد المحاولة.': 'The department file could not be prepared: some employees have no service record. Check the service data on the employee file, then try again.',
@@ -7505,7 +7505,7 @@ ZH.update({
 
 # Mo, 6 Dec 2026 (option 3 of three): payroll needs whole months; the report refuses a partial month and
 # names the months that have to be whole. Mo approved both sentences exactly as written (reply "تمام" at
-# 7:12 PM, through Main); the wording is his, unchanged.
+# 7:12 PM); the wording is his, unchanged.
 EN.update({
     'تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.': 'The payroll report was not created: a month has to be whole. Change the period to whole months.',
     'الأشهر التي يجب أن تكون كاملة:': 'Months that must be whole:',
@@ -7515,7 +7515,7 @@ ZH.update({
     'الأشهر التي يجب أن تكون كاملة:': '必须是完整月份：',
 })
 
-# Main, 7 Dec 2026 (batch 47): the approved generic refusal as a sentence (the catalog carried the colon form), and
+# 7 Dec 2026 (batch 47): the approved generic refusal as a sentence (the catalog carried the colon form), and
 # the monthly file's current attendance footnote, whose older blue/red-strip phrasing was the only one translated.
 EN.update({
     'تعذر إكمال العملية.': 'The operation could not be completed.',
@@ -7530,7 +7530,7 @@ ZH.update({
 
 # The backup track on the machine's own disk: the default folder, the free-space figures and warning, the export that
 # carries the key file with the archive, and a cleanup the user confirms. Nothing here deletes a backup by itself
-# (Mo, 7 Dec 2026 through Main; Main 2:50 PM on the same day took automatic deletion out).
+# (Mo, 7 Dec 2026; Instinct 2:50 PM on the same day took automatic deletion out).
 EN.update({
     "تعذر حفظ المسار. اختر مجلدًا موجودًا أو قابلًا للإنشاء ويكون قابلًا للكتابة.":
         "Could not save the path. Choose a folder that exists or can be created, and that is writable.",
@@ -7676,7 +7676,7 @@ EN.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ ف
 ZH.update({"لم يُحدَّد مجلد النسخ؛ ستُحفظ النسخ في المجلد الافتراضي على قرص الجهاز.":
            "尚未选择备份文件夹；备份将保存到本机磁盘上的默认文件夹。"})
 # The encryption line states the fact: create_backup refuses without a passphrase, so it is required, not a missing
-# step. The three sentences are Main's, 7 Dec 2026, and are used verbatim.
+# step. The three sentences are the, 7 Dec 2026, and are used verbatim.
 EN.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
            "Encryption is required: no backup can be created until the backup passphrase is set."})
 ZH.update({"التشفير إلزامي: لن يتم إنشاء أي نسخة احتياطية قبل تعيين كلمة سر التشفير.":
@@ -8354,7 +8354,7 @@ EN['من آخر شهر مقفول']='From the last closed month'
 ZH['من آخر شهر مقفول']='来自最近关闭的月份'
 
 
-# Sync refused list: the next step for a push refused for a reason other than a restore (Main, 10 Dec 2026).
+# Sync refused list: the next step for a push refused for a reason other than a restore (10 Dec 2026).
 EN.update({
 "رُفض الإرسال": "The push was refused",
 "الخطوة التالية:": "Next step:",

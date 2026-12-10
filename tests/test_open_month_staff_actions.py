@@ -1,6 +1,6 @@
 """Bonus and deduction month placement: open until the 5th of the next month (the whole 5th), then the
 current month with a retroactive label. Rule read in meaning from Mo's voice notes of 27 Nov 2026 23:40/23:41,
-relayed by Main. Synthetic data only."""
+relayed. Synthetic data only."""
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4

@@ -78,7 +78,7 @@ def test_invalid_charge_is_diagnostic_candidate_not_unrelated_abort(charge):
 
 
 def test_a_request_crossing_the_year_proves_itself_by_the_sum_of_its_rows():
-    """One row never equals the charge of a split request; the sum of its rows does (Main, 9 Dec 2026)."""
+    """One row never equals the charge of a split request; the sum of its rows does (9 Dec 2026)."""
     from datetime import timedelta
     args = evidence()
     args['record'].update(start_date=date(2026, 12, 29), end_date=date(2027, 1, 2), calendar_days=5,

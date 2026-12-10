@@ -56,7 +56,7 @@ def test_negative_result_shows_the_warning_in_one_language_only(leave_client, la
 
 
 def test_a_negative_result_confirms_only_with_hr_approval_and_a_written_reason(leave_client):
-    """Main, 9 Dec 2026: a new deduction above the available days is HR's explicit decision, never a silent negative.
+    """9 Dec 2026: a new deduction above the available days is HR's explicit decision, never a silent negative.
 
     The screen asks first; the service refuses until the reason arrives, and the approval stays visible on the record.
     """

@@ -102,7 +102,7 @@ def paragraphs(monkeypatch):
     `reportlab.platypus.Paragraph` the first time it needs one. With a function in place that subclass could not be
     built (`TypeError: function() argument 'code' must be code`), so the Arabic page either crashed or passed only
     because another test had already built the class in the same session: the result depended on test order. A
-    recording subclass keeps the seam and works cold (Main, 10 Dec 2026: a fixture that only passes in a batch is not
+    recording subclass keeps the seam and works cold (10 Dec 2026: a fixture that only passes in a batch is not
     a passing fixture).
     """
     import reportlab.platypus as p

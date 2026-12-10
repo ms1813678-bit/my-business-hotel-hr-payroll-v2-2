@@ -45,7 +45,7 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
     capture=Path(os.environ['MONTH_EARNING_CAPTURE_DIR']);capture.mkdir(parents=True,exist_ok=True)
     # raise_server_exceptions=False, so a 500 answers as a 500 instead of a raised exception the test reports as an
     # error somewhere else: the review route used to fail this way, through writing=True reaching the exclusive gate
-    # without a declaration (Main, 10 Dec 2026).
+    # without a declaration (10 Dec 2026).
     with TestClient(main.app, raise_server_exceptions=False) as client:
         client.cookies.set('my_hr_language',lang)
         assert client.get(url).status_code in (401,403)
@@ -54,7 +54,7 @@ def test_real_http_exact_month_post_review_identity_csrf_and_locales(history_con
         assert page.status_code==200 and page.headers['cache-control']=='no-store'
         (capture/(lang+'-form.html')).write_text(page.text,encoding='utf-8')
         # The screen's own form has to post here: the page's action is what the clerk clicks, not the URL this test
-        # builds (Main, 10 Dec 2026).
+        # builds (10 Dec 2026).
         assert f'action="{url}/review"' in page.text, "the screen's own form does not post to the review route"
         data=dict(csrf_token=token(page),evaluated_on='2026-05-31',reason='Synthetic explicit monthly review',mode='earning')
         assert client.post(url+'/review',data={k:v for k,v in data.items() if k!='csrf_token'}).status_code==403

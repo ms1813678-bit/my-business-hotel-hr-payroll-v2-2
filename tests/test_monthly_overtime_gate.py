@@ -210,7 +210,7 @@ def test_incomplete_day_is_neither_surplus_nor_zero(committed_day):
 
 
 def test_a_sanction_approved_after_a_partial_payment_comes_off_the_unpaid_remainder(committed_day):
-    """reviewer3 through Main, 8 Dec 2026: an item paid in part, closed, reopened, then a sanction approved.
+    """reviewer3, 8 Dec 2026: an item paid in part, closed, reopened, then a sanction approved.
 
     The refresh used to skip every item that carried a payment, so the sanction stayed at zero, undeducted,
     uncarried and unmentioned. It now comes off the unpaid remainder and the audit names the payment and the

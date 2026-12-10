@@ -118,7 +118,7 @@ def policy_impact_router(templates):
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
             # The screen says which check refused, in the owner's words - the same rule as the policy screen itself. A
             # KeyError or a database failure has no engine sentence, so it gets one fixed code instead of the old
-            # blanket 1 that told the owner nothing (Main, 9 Dec 2026).
+            # blanket 1 that told the owner nothing (9 Dec 2026).
             code = owner_message(exc)[0] if isinstance(exc, ValueError) else 'failed'
             return RedirectResponse('/leave/policies?error=' + code, status_code=303,
                                     headers={'Cache-Control':'no-store'})

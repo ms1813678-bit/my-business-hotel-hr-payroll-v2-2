@@ -328,7 +328,7 @@ def test_payslip_xlsx_paid_and_remaining_use_the_printed_method(factory):
 
 
 def test_every_arabic_payslip_literal_has_a_chinese_line():
-    """Each Arabic label printed by the payslip must carry a Chinese line (Main, item 4)."""
+    """Each Arabic label printed by the payslip must carry a Chinese line (item 4)."""
     import ast
     import pathlib
 

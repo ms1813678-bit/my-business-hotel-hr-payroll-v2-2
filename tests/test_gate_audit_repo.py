@@ -1,6 +1,6 @@
 """The reverse call-graph audit: every route that can reach the exclusive gate must declare it.
 
-Main's analyzer (scripts/gate_audit.py, 10 Dec 2026) walks UP from take_exclusive_credential_gate, which is the only
+the analyzer (scripts/gate_audit.py, 10 Dec 2026) walks UP from take_exclusive_credential_gate, which is the only
 direction that catches a route reaching the gate through a function referenced as an argument
 (`bounded_workbook_operation(leave_write_guard)`) or through a helper nested beside it in a router factory. A forward
 sweep missed `POST /leave/month-review/earning/{c}/{e}/review` and the screen answered 500.

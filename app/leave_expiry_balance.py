@@ -1,6 +1,6 @@
 """The balance a screen or a document shows, read after the expiry pass has run, plus the grants it marked due.
 
-Main's decision (9 Dec 2026): the automatic pass shows, it does not record. Days whose window has closed stay in the
+the decision (9 Dec 2026): the automatic pass shows, it does not record. Days whose window has closed stay in the
 ledger until HR records the reviewed exclusion, because the carry window is HR's decision for each employee; what the
 pass adds is a visible mark with the day the grant became due, so the number on the screen is never lowered by a
 machine and never silently unexplained.
@@ -25,7 +25,7 @@ from app.leave_ledger_read import grouped_ledger_balances, ledger_balance
 
 _LOG = logging.getLogger(__name__)
 
-# How long a screen waits for the startup pass before it says "preparing" instead of showing a number (Main, 9 Dec
+# How long a screen waits for the startup pass before it says "preparing" instead of showing a number (9 Dec
 # 2026): the pass finishes in seconds, so a screen opened during a start waits for it. A wrong number is worse than
 # "wait a moment", and the raw ledger is never a fallback.
 LOCK_WAIT_SECONDS = 10.0

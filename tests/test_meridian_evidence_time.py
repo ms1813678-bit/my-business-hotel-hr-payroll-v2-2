@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:40 (through Main, option 1): a 12-hour text time is read as the afternoon it means.
+"""Mo, 5 Dec 2026 00:40 (option 1): a 12-hour text time is read as the afternoon it means.
 
 The program-report path already honored AM/PM. The fingerprint evidence reader and the matrix reader did not: they stored
 "02:30 PM" as 02:30 and flagged "PM" as unreadable. Both now read it as 14:30, with the 12 AM and 12 PM edges pinned.

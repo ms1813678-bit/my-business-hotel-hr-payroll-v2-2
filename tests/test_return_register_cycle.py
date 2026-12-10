@@ -25,7 +25,7 @@ def _synthetic_bridge_available():
     """The bridge that consumes a synthetic register refuses unless the database name, APP_ENV and the flag all allow it
     (app/leave_synthetic_register.py:129-131). Without all three the refusal is a configuration answer, not a product
     failure, so these tests skip with the reason instead of showing red on a clean run - a red that is not a defect
-    teaches everyone to ignore red (Main, 9 Dec 2026)."""
+    teaches everyone to ignore red (9 Dec 2026)."""
     from app.config import settings
     from app.db import engine
     return (bool(settings.leave_synthetic_register_enabled)
@@ -34,7 +34,7 @@ def _synthetic_bridge_available():
 
 
 # Only the tests that CONSUME the bridge need the gate open. A module-wide skip would take the tests that read it without
-# the bridge with them and leave the consumer with no coverage at all in an ordinary run (Main, 9 Dec 2026).
+# the bridge with them and leave the consumer with no coverage at all in an ordinary run (9 Dec 2026).
 needs_bridge = pytest.mark.skipif(
     not _synthetic_bridge_available(),
     reason='needs LEAVE_SYNTHETIC_REGISTER_ENABLED=true, APP_ENV=test and a synthetic_cycle_* database')
@@ -100,7 +100,7 @@ def test_month_summary_refuses_unknown_days_before_the_opening_basis(history_con
     The selected-balance projection counts service days from the opening basis, the payroll reader counts them from the
     first of the month. A service period that starts before the opening basis therefore leaves the projection with nothing
     unknown while the payroll reader still sees unexplained employed days - the one shape in which its own guard speaks
-    first (Main, 9 Dec 2026: the call order in get_month_summary stays as it is, so this guard needs a test that reaches it).
+    first (9 Dec 2026: the call order in get_month_summary stays as it is, so this guard needs a test that reaches it).
     """
     from datetime import date
     from app.leave_payroll_read import get_month_summary
@@ -150,7 +150,7 @@ def test_actual_return_attendance_register_close_next_export(history_context,mon
         age_evaluation_dates={date(2026,m,1):date(2026,m,1) for m in range(1,6)},release_evaluated_on=date(2026,5,31))
     # Pinned to the refusal this call really hits: the month summary explains the selected balance first, and that
     # projection refuses on the same unknown employed days before the payroll reader's own evidence guard can speak.
-    # Pinning the payroll message here made the test red against correct code (Main, 9 Dec 2026: fix the test, not the
+    # Pinning the payroll message here made the test red against correct code (9 Dec 2026: fix the test, not the
     # order of the guards). A bare pytest.raises(ValueError) would pass on any ValueError from anywhere.
     with pytest.raises(ValueError,match='Unknown employed days prevent final earned reconciliation'):
         get_month_summary(db,employee_id=employee.id,year=2026,month=5,**selection,**auth)

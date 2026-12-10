@@ -198,7 +198,7 @@ def test_finance_operator_allowed(adjustment_store):
 
 
 def test_exact_adjustment_over_sixty_days_is_refused_either_way():
-    """Mo approved the 60-day single-adjustment limit on 6 Dec 2026 (through Main)."""
+    """Mo approved the 60-day single-adjustment limit on 6 Dec 2026 ."""
     import dataclasses
     from datetime import date as _date
     from decimal import Decimal as _D

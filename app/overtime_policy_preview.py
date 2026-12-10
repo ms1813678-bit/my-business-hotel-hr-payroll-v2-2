@@ -48,7 +48,7 @@ def preview_overtime_day(*, work_date: date, basic_salary: Decimal,
         raise TypeError('Override reason must be text or unknown.')
     variance = None if extra is None else hours - extra
     # The amount comes from the one helper the payroll uses: dividing first here gave 18.774999... where the money is
-    # 18.775, so 3004/8/1.5 printed 18.77 instead of 18.78 (2 of 98 measured combinations; ORDER-1/2, Main 10 Dec 2026).
+    # 18.775, so 3004/8/1.5 printed 18.77 instead of 18.78 (2 of 98 measured combinations; ORDER-1/2, 10 Dec 2026).
     amount = overtime_amount(basic, hours, Decimal(rate_divisor_hours))
     # The rate stays the 50-digit quotient it always was: it is shown as a rate, not paid.
     with localcontext() as context:

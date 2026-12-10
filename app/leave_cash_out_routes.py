@@ -172,8 +172,8 @@ def cash_out_router(templates):
                         days=Fraction(proof['days']), payroll_item_id=proof['payroll_item_id'],
                         evaluated_on=date.fromisoformat(proof['evaluated_on']), **auth)
                     # The warning never stops a payment, so the record of it being shown is what keeps the decision
-                    # visible afterwards (Main, 8 Dec 2026). It is judged on the year the payment draws from, which is
-                    # the year the clerk settled on, not today's year (reviewer 3 through Main, 8 Dec 2026).
+                    # visible afterwards (8 Dec 2026). It is judged on the year the payment draws from, which is
+                    # the year the clerk settled on, not today's year (reviewer 3, 8 Dec 2026).
                     settled_on = date.fromisoformat(proof['evaluated_on'])
                     judged_year = cash_out_year(db, employee_id, proof['leave_type_id'], settled_on)
                     shown = warning_for(db, employee_id, judged_year, on=today_cairo())
@@ -196,7 +196,7 @@ def cash_out_router(templates):
         """Reverse a recorded cash-out: the days come back through a counter credit, the receipt is never deleted.
 
         The receipt stays, its debit stays, and the reversal is a written record. Without this door the only way back
-        from a receipt entered by mistake was the database (Main, 10 Dec 2026).
+        from a receipt entered by mistake was the database (10 Dec 2026).
         """
         if request.scope.get('path') != f'/leave/cash-out/{employee_id}/receipts/{receipt_id}/cancel':
             raise HTTPException(400, 'Canonical operation path required.')

@@ -111,7 +111,7 @@ def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
     for debt in debts:
         if paid_total(db, debt.id) > 0:
             # The exit exists now: the payment is reversed on the employee-debts page with a reason, and the reopen
-            # works once no live payment is left (Main, 10 Dec 2026).
+            # works once no live payment is left (10 Dec 2026).
             raise ValueError(
                 "A debt of this month already has a payment recorded, so the month cannot be reopened. Reverse that "
                 "payment on the employee debts page with a written reason, then reopen the month.")
@@ -123,7 +123,7 @@ def drop_debts_for_reopened_run(db: Session, run_id: int, actor: str) -> None:
 
 def paid_total(db: Session, debt_id: int) -> Decimal:
     # A reversed payment no longer counts: the debt it closed reads open again, which is what lets the month reopen
-    # (Main, 10 Dec 2026).
+    # (10 Dec 2026).
     return _money(db.scalar(select(func.coalesce(func.sum(EmployeeDebtPayment.amount), 0)).where(
         EmployeeDebtPayment.debt_id == debt_id, EmployeeDebtPayment.reversed_at.is_(None))) or 0)
 

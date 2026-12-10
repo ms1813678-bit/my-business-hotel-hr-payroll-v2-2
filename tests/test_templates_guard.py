@@ -83,7 +83,7 @@ def test_no_amount_goes_through_float():
 
 # A month filter prints a stored month. The field it reads has to be named as one: the filter refuses a money figure at
 # render time, on a 500 page, and that is protection at the wrong end of the run. `item.net_pay|fmt_month` injected into
-# a copy of the tree went through this file without a word before this rule existed (Main, 10 Dec 2026). The rule reads
+# a copy of the tree went through this file without a word before this rule existed (10 Dec 2026). The rule reads
 # the name on the left of the pipe, which is the only type information a template carries.
 MONTH_FILTERS = ("fmt_month", "month_label")
 MONTH_FIELD = re.compile(r"\b[a-z_]*(?:month|period)[a-z_]*\b")

@@ -24,7 +24,7 @@ from app.restore_lock import (
 APP = Path(__file__).resolve().parent.parent / "app"
 ROUTE_METHODS = {"get", "post", "put", "patch", "delete"}
 # A handler that calls one of these in its own body takes the exclusive credential lock inside the request.
-# take_exclusive_credential_gate is the ONE name that takes the exclusive credential/restore gate (Main, 10 Dec 2026:
+# take_exclusive_credential_gate is the ONE name that takes the exclusive credential/restore gate (10 Dec 2026:
 # name the acquisition, not the read guard). The role guards reach it through write_guards.credential_write_guard.
 DIRECT_PRIMITIVES = {
     "take_exclusive_credential_gate",
@@ -218,7 +218,7 @@ def test_a_second_acquisition_in_the_same_transaction_is_a_no_op(monkeypatch):
     """The gate is re-entrant inside one transaction: the leave confirmation reaches it through five helpers.
 
     Each nested call used to ask for a lock the same transaction already held, so a route that reached the gate through
-    a helper answered 500 (Main, 10 Dec 2026).
+    a helper answered 500 (10 Dec 2026).
     """
     import app.restore_lock as lock
 
@@ -257,7 +257,7 @@ def test_a_direct_call_outside_http_does_not_let_the_next_one_skip_the_gate(monk
 
     The first version of the re-entrancy kept a plain flag that only the middleware reset, so outside HTTP the first
     call left it set and every later call in that context skipped the exclusive gate silently - the restore blocker no
-    longer stopped a mutation (Main, 10 Dec 2026). Two direct calls on two sessions must both take the lock.
+    longer stopped a mutation (10 Dec 2026). Two direct calls on two sessions must both take the lock.
     """
     import app.restore_lock as lock
 

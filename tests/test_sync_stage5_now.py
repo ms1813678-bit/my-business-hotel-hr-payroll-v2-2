@@ -151,7 +151,7 @@ def test_only_an_enabled_secondary_device_runs_the_timer_and_has_the_page():
     assert register_sync_now_routes(off, templates, settings("d", role="main"), runner) is False
     assert _paths(off) == set()
     # It used to pin the page alone. The refresh button behind the permission-definition banner is a second route on
-    # the same page now (Main, 9 Dec 2026), so the set names both.
+    # the same page now (9 Dec 2026), so the set names both.
     assert _paths(on) == {"/sync/now", "/sync/now/refresh"}
     assert "/sync/now" not in _paths(app)   # the real app is main/off here
 

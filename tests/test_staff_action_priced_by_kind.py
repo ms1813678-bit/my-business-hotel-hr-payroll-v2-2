@@ -1,6 +1,6 @@
 """A financial entry is priced on its own kind, never as a sanction by default.
 
-Main, 10 Dec 2026, Muse defect 2 on `payroll_workflow.py:981`: `kind == "reward"` chose the reward line and every other
+10 Dec 2026, Muse defect 2 on `payroll_workflow.py:981`: `kind == "reward"` chose the reward line and every other
 kind fell to the sanction line, so a row nobody classified would silently take money off a pay. The table allows a
 reward and a sanction only; anything else has to stop the month by name.
 """

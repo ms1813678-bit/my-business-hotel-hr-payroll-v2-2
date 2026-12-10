@@ -1,4 +1,4 @@
-"""The recorded «مستحق غير مصروف» is information: it never pays, deducts or moves a balance (Main, 8 Dec 2026)."""
+"""The recorded «مستحق غير مصروف» is information: it never pays, deducts or moves a balance (8 Dec 2026)."""
 from decimal import Decimal
 
 import pytest

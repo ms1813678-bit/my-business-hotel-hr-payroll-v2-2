@@ -1,6 +1,6 @@
 """The printed payslip, read back out of the real PDF with pdftotext.
 
-Main, 6 Dec 2026 (batch 45 item 5): the approved payslip lines were only ever checked against what the builder was
+6 Dec 2026 (batch 45 item 5): the approved payslip lines were only ever checked against what the builder was
 handed. This module reads what a person holding the paper sees: the Chinese amount in words under the Arabic one,
 the bilingual receipt signature and date, two receipt rows built the same way, and nothing that was removed (no
 payment date, no footer).
@@ -55,7 +55,7 @@ def test_printed_payslip_names_the_currency_in_the_amount_in_words(factory):
     """The words line stands alone on the sheet, so the currency has to be inside it.
 
     It printed «فقط ستة آلاف وسبعمائة لا غير» and «陆仟柒佰整»: no pound anywhere on a paper an employee hands to a bank
-    (Main's render of the real sheet, 10 Dec 2026). The English line already said "Only ... Egyptian Pounds".
+    (the render of the real sheet, 10 Dec 2026). The English line already said "Only ... Egyptian Pounds".
     """
     text = _arabic_payslip(factory)
     _run, item = load_run_item(factory)
@@ -122,7 +122,7 @@ def test_a_carried_shortfall_prints_no_rounding_gap(factory):
 
 
 def test_an_english_payslip_carries_the_latin_name_of_an_employee_entered_in_arabic(factory):
-    """Mo, 1 Dec 2026 (through Main, 10 Dec 2026): the Latin spelling appears on the English and Chinese documents.
+    """Mo, 1 Dec 2026 (10 Dec 2026): the Latin spelling appears on the English and Chinese documents.
 
     The payroll item freezes the name it was paid under, and a Latin snapshot is stored only when HR typed one. The
     payslip spelled the frozen Arabic name on the English sheet; it now spells it through app/ar_translit.
@@ -159,7 +159,7 @@ def test_the_printed_period_runs_from_the_older_date_to_the_newer(factory, langu
     """The header read «الفترة: 30/11/2026 إلى 01/11/2026» while the footer of the same sheet read the other way.
 
     The code was already start-then-end: the Arabic paragraph resolved the two date islands right-to-left and put the
-    newer date first on the paper (Main's render, 10 Dec 2026). A period a reader has to work out is a defect on a
+    newer date first on the paper (the render, 10 Dec 2026). A period a reader has to work out is a defect on a
     paper an employee keeps.
     """
     from datetime import date
@@ -176,7 +176,7 @@ def test_the_period_survives_the_arabic_direction_resolution(factory):
     """The header is one Arabic paragraph: the two dates came out of the resolver in the opposite order.
 
     Reading the paper left to right showed «الفترة: 30/11/2026 إلى 01/11/2026» while the footer of the same sheet showed
-    the other way (Main's render, 10 Dec 2026). pdftotext splits the broken header across lines, so the paper-level
+    the other way (the render, 10 Dec 2026). pdftotext splits the broken header across lines, so the paper-level
     check above cannot always see it; this one resolves the header exactly as the sheet does and reads the order back.
     """
     from app.payslip import period_range
@@ -194,7 +194,7 @@ def test_the_register_period_reaches_the_text_layer_start_first(factory):
     """The register printed the period as two dates around an Arabic word, and the PDF text layer read end-then-start.
 
     The drawing flipped it back, so the paper looked right and every copy or search of the file gave the wrong order -
-    the shape that hides itself (reviewer finding through Main, 10 Dec 2026). One isolated run keeps both the same.
+    the shape that hides itself (reviewer finding, 10 Dec 2026). One isolated run keeps both the same.
     """
     from inspect import getsource
 

@@ -175,7 +175,7 @@ def test_year_attributions_digest_mismatch_actual_raises(source):
     """Year attributions digests must match the actual attribution in DB.
 
     The body used to be `pass`, with a comment claiming the source verification covered it. A test that asserts nothing
-    is worse than no test: the file read as covered (Main, 9 Dec 2026). This one tampers the stored digest of a real
+    is worse than no test: the file read as covered (9 Dec 2026). This one tampers the stored digest of a real
     attribution receipt and requires the refusal.
     """
     from app.leave_year_attribution_store import verify_year_attribution

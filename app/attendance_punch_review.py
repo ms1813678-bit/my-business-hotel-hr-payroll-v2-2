@@ -1,6 +1,6 @@
 """Review-only report over raw fingerprint punches: joined HH:MM cells and exact duplicate punches.
 
-Technical settlement under Main's delegation (not an owner rule): raw punches are always preserved, duplicates are
+Technical settlement under the delegation (not an owner rule): raw punches are always preserved, duplicates are
 SHOWN for HR review and never dropped, and nothing here decides attendance, a shift, or a payroll/leave effect.
 
 The fingerprint terminal writes several punches of one day into one cell with no separator ("10:2816:31").

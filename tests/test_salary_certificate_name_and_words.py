@@ -1,7 +1,7 @@
 """One certificate carries the employee's name and the amount in words, and both have to be right at the same time.
 
 The real certificate the hotel generated for «سعاد محمود عبد الله» over 1,202 printed "Sad" for the name and
-«ألف ومائتا وجنيهان» for the amount: two separate defects landing on one sheet that goes to a bank (Main, 10 Dec 2026).
+«ألف ومائتا وجنيهان» for the amount: two separate defects landing on one sheet that goes to a bank (10 Dec 2026).
 Each was fixed on its own; this test puts them back on the same sheet, because a fix that only holds when the other
 field is untouched is not a fix on a document.
 """

@@ -220,7 +220,7 @@ def test_advance_page_and_mutations_require_admin_and_csrf(advance_client):
 def test_an_installment_advance_is_outside_the_monthly_cap_and_creates_a_schedule(advance_client):
     """Item 4 of the payroll rules the owner approved (26-28 Nov 2026, «موافق» on all twelve at 16:32): installment
     advances of 1-36 months are outside the 25% cap. A change of 10 Dec 2026 that put them under the cap was withdrawn
-    by Main the same day after the decision log was checked, so a 6000 installment on a 5000 basic is created, and it
+ the same day after the decision log was checked, so a 6000 installment on a 5000 basic is created, and it
     does not eat the month's regular room."""
     client = advance_client
     login(client)

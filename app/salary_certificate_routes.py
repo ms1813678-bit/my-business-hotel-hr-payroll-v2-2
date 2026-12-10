@@ -82,7 +82,7 @@ def certificate_router(templates):
                 difference=difference,
                 # The field carries the month's own total and the server refuses any other number, so this is a
                 # stop for a typo, not a second ceiling: a total made of a legal basic plus allowances may sit above
-                # the basic-salary ceiling (CERT-2, Main, 9 Dec 2026).
+                # the basic-salary ceiling (CERT-2, 9 Dec 2026).
                 max_salary=(int(Decimal(str(values['salary']))) if values and values.get('salary')
                             else int(MAX_BASIC_SALARY)),
                 csrf_token=get_csrf_token(request)))

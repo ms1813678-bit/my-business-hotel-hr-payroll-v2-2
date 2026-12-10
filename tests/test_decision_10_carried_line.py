@@ -119,7 +119,7 @@ def test_the_card_earnings_hold_the_cash_and_read_across_to_the_net(pgapp):
 
     The earlier version of this test set `leave_cash_amount` and then read the stored `net_pay` without recomputing, so
     it compared the page against a net that did not hold the cash and stayed green while the card left the cash out of
-    its earnings (Main, 10 Dec 2026: a test that compares a function with itself protects nothing). This one recomputes
+    its earnings (10 Dec 2026: a test that compares a function with itself protects nothing). This one recomputes
     the item first, so the net the page prints is the net the cash is in, and then adds up the figures as drawn.
     """
     import re
@@ -143,7 +143,7 @@ def test_the_card_earnings_hold_the_cash_and_read_across_to_the_net(pgapp):
 
     page = c.get(f"/payroll/runs/{nov_id}").text
     card = page[page.index("payroll-card-figures"):page.index("payroll-card-actions")]
-    # The deductions figure is a link to the deduction detail page (Main, 10 Dec 2026), so the value sits inside an
+    # The deductions figure is a link to the deduction detail page (10 Dec 2026), so the value sits inside an
     # anchor on that one row: the pattern accepts the wrapper instead of losing the row it has to add up.
     figures = dict(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>(?:<strong>)?(?:<a[^>]*>)?<bdi>([^<]+)</bdi>", card))
 
@@ -192,13 +192,13 @@ def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):
     assert row["pay_net"] == D("0.00"), row          # the stored net, never a rewritten -1,000
     assert row["pay_carried_out"] == D("1000.00"), row
     # The carry is part of the row's arithmetic, not rounding: adding it here printed 2,000 of "rounding difference" on
-    # a payroll with no rounding in it at all, beside a carried line of 1,000 (reviewer through Main, 9 Dec 2026).
+    # a payroll with no rounding in it at all, beside a carried line of 1,000 (reviewer, 9 Dec 2026).
     assert row["pay_gap"] == D("0"), row
     assert "pay_gap" not in [key for key, _, _ in result.columns], result.columns
 
 
 def test_the_piastre_net_prints_whole_and_the_row_closes_with_the_gap_column(pgapp):
-    """Main, 9 Dec 2026 07:31 (item 3): 6,000.40 plus 100.30 prints a net of 6,101 and the row closes.
+    """9 Dec 2026 07:31 (item 3): 6,000.40 plus 100.30 prints a net of 6,101 and the row closes.
 
     Each money line rounds to whole pounds, so those two lines print 6,000 and 100 while the stored net of 6,100.70
     prints 6,101. The printed row was therefore a pound short of its own printed net with nothing to explain it. The

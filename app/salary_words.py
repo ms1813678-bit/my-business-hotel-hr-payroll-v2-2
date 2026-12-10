@@ -21,7 +21,7 @@ def _ar(n):
         if n >= unit:
             count, rest = divmod(n, unit)
             # ألف and مليون are counted nouns too, so the numeral before them takes the construct form: 200,003 is
-            # «مائتا ألف وثلاثة», not «مائتان ألف وثلاثة» (Main, 10 Dec 2026, measured on a real bank certificate).
+            # «مائتا ألف وثلاثة», not «مائتان ألف وثلاثة» (10 Dec 2026, measured on a real bank certificate).
             group = singular if count == 1 else dual if count == 2 else _ar_construct(count) + ' ' + (plural if count <= 10 else singular)
             return group + (' و' + _ar(rest) if rest else '')
 
@@ -97,12 +97,12 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
     A two-pound tail is its own counted amount, so the head keeps its own number form and nothing is annexed to it:
     202 is مائتان وجنيهان, not «مائتا وجنيهان», and 1,202 is ألف ومائتان وجنيهان. «مائتا» is correct only where the
     noun it counts comes straight after it, which is the round case below (200 is مائتا جنيه) and never this one
-    (Main, 10 Dec 2026).
+    (10 Dec 2026).
 
     With unit=False the words are the number and nothing else. This function used to take the currency name out of
     the head and leave it in the two-pound tail, so a sentence that already names the currency printed
     «مائة وجنيهان» for 102 and «خمسة آلاف وجنيهان» for 5,002: a certificate stating a correct figure in digits beside
-    words naming a different one, on its way to a bank (Main, 10 Dec 2026).
+    words naming a different one, on its way to a bank (10 Dec 2026).
     """
     # unit=False leaves the currency name out where it stands beside the number, for a sentence that already names the
     # currency around the words: 5,001 prints «خمسة آلاف وجنيه واحد», not «خمسة آلاف جنيه وجنيه واحد» inside a
@@ -134,7 +134,7 @@ def currency_words(amount, unit=True):
 
     The default is the complete form: a caller that forgets the flag prints a full sentence, never words that leave out
     «جنيه» on a paper an employee hands to a bank. A document whose own sentence names the currency («جنيه مصري فقط» /
-    «埃及镑» / "Egyptian Pounds") passes `unit=False` by name, with the reason written beside it (Main, 10 Dec 2026).
+    «埃及镑» / "Egyptian Pounds") passes `unit=False` by name, with the reason written beside it (10 Dec 2026).
     """
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
@@ -165,7 +165,7 @@ def _en_small(n):
         return _EN_ONES[n]
     if n < 100:
         return _EN_TENS[n // 10] + (' ' + _EN_ONES[n % 10] if n % 10 else '')
-    # British construction, the one the hotel writes on a cheque: One Hundred and One (Main, 10 Dec 2026).
+    # British construction, the one the hotel writes on a cheque: One Hundred and One (10 Dec 2026).
     return _EN_ONES[n // 100] + ' Hundred' + (' and ' + _en_small(n % 100) if n % 100 else '')
 
 

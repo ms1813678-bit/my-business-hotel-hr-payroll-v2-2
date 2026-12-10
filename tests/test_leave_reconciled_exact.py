@@ -61,7 +61,7 @@ def test_exact_use_negative_adjustment_and_reversal_preserve_fraction(precision_
             transaction_type='adjustment', days_delta=Decimal('-3.12345678901234567890123456789'),
             reason='Synthetic negative correction', actor='synthetic')
         assert leave_balance(db, original.employee_id, kind.id) == Decimal('-2.12345678901234567890123456789')
-        # (Main, 10 Dec 2026 12:38 AM, option A) The chain refuses before 0067 can speak: 0140 refuses first while a
+        # (10 Dec 2026 12:38 AM, option A) The chain refuses before 0067 can speak: 0140 refuses first while a
         # leave row carries an earning year. What this test pins at chain level is that the downgrade is refused; the
         # sentence it refuses with is printed, not matched, so the test does not pin which migration speaks first.
         # The sync_uid guard's own sentence is pinned directly in test_0067_refuses_to_drop_sync_uid_while_rows_exist.
@@ -78,7 +78,7 @@ def test_exact_use_negative_adjustment_and_reversal_preserve_fraction(precision_
 
 
 def test_0047_refuses_to_round_legacy_days_on_downgrade(precision_schema):  # noqa: F811
-    """The precision guard's own sentence, pinned without the chain from head (Main, 10 Dec 2026 12:38 AM).
+    """The precision guard's own sentence, pinned without the chain from head (10 Dec 2026 12:38 AM).
 
     Same reason as the sync_uid guard above: from head the chain refuses at 0140 before the precision guard is asked,
     so the sentence is pinned where it is reachable."""
@@ -97,7 +97,7 @@ def test_0047_refuses_to_round_legacy_days_on_downgrade(precision_schema):  # no
 
 
 def test_0067_refuses_to_drop_sync_uid_while_rows_exist(precision_schema):  # noqa: F811
-    """The guard's own sentence, pinned without the rest of the chain in the way (Main, 10 Dec 2026 12:38 AM, option B).
+    """The guard's own sentence, pinned without the rest of the chain in the way (10 Dec 2026 12:38 AM, option B).
 
     The chain-level test above can no longer reach 0067's refusal because 0140 refuses first, so the sentence itself
     would have gone untested. Here the schema is built up to 0067 only, one row exists, and the next step down is

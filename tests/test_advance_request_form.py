@@ -54,7 +54,7 @@ def printed_lines(pdf: bytes) -> list:
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is needed to read the printed sheet back")
 @pytest.mark.parametrize("language", ["ar", "zh", "en"])
 def test_the_printed_header_carries_the_hotel_name_once(language):
-    # Main, 6 Dec 2026: the Arabic and Chinese headers printed the name twice, upper case above title case, while the
+    # 6 Dec 2026: the Arabic and Chinese headers printed the name twice, upper case above title case, while the
     # English header printed it once. One name per header in all three, the logo still beside it.
     content = render_form(forms_advance.build_advance_form(None, language), language)
     pdf = content[0] if isinstance(content, tuple) else content
@@ -72,10 +72,10 @@ def test_the_printed_header_carries_the_hotel_name_once(language):
 ])
 def test_the_english_words_are_the_ones_the_payslip_uses(amount, words):
     """Two spellings of the same amount reached the same employee: the form's own copy wrote lower case, dropped the
-    "and" and printed piastres as digits. The form now asks the payslip's function (Main, 10 Dec 2026)."""
+    "and" and printed piastres as digits. The form now asks the payslip's function (10 Dec 2026)."""
     from app.salary_words import currency_words_en
 
-    # unit=True: the English sheet's line IS the words, so it names the currency (Main, 10 Dec 2026).
+    # unit=True: the English sheet's line IS the words, so it names the currency (10 Dec 2026).
     assert currency_words_en(Decimal(amount), unit=True) + " only" == words
 
 
@@ -144,10 +144,10 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     assert [c.checked for c in plan.choices] == [True, False]
     words = [f.lines for s in doc.sections if isinstance(s, GridSection) for r in s.rows for f in r if f.label.en == "Amount in words"]
-    # The words follow the figure printed beside them (Main, 7 Dec 2026, batch 50 item 1): 1,250.50 prints as 1,251,
+    # The words follow the figure printed beside them (7 Dec 2026, batch 50 item 1): 1,250.50 prints as 1,251,
     # so the words say fifty-one pounds and no piastres. This pin used to expect the stored amount in words beside a
     # rounded figure, which is the defect.
-    # The spelling is the payslip's: Title Case, "and" inside the number, piastres in words (Main, 10 Dec 2026).
+    # The spelling is the payslip's: Title Case, "and" inside the number, piastres in words (10 Dec 2026).
     assert words == [("One Thousand Two Hundred and Fifty One Egyptian Pounds only",)]
 
 
@@ -157,7 +157,7 @@ def test_unequal_installments_show_first_and_last():
                installment_amounts=(Decimal("333.34"), Decimal("333.33"), Decimal("333.33"))), "en")
     plan = next(s for s in doc.sections if isinstance(s, PlanSection))
     monthly = [f.lines for r in plan.rows for f in r if f.label.en == "Monthly installment (EGP)"]
-    # Main, 7 Dec 2026: whole pounds must still reach the principal on the sheet the employee signs, so the last
+    # 7 Dec 2026: whole pounds must still reach the principal on the sheet the employee signs, so the last
     # installment absorbs the rounding difference: 333 + 333 + 334 = 1,000.
     assert monthly == [("333 / 334",)]
     from app.forms_advance import printed_installments
@@ -182,7 +182,7 @@ def test_pdf_is_one_page_blank_and_filled(language):
 def test_the_header_carries_the_logo_beside_the_hotel_name(language, monkeypatch):
     """The logo sits in the header beside the hotel name and the vertical band keeps its shape.
 
-    Mo picked this of the three mockups (5 Dec 2026, through Main 19:34). The logo drawing is the only image on
+    Mo picked this of the three mockups (5 Dec 2026, 19:34). The logo drawing is the only image on
     the sheet, so its absence is visible in the PDF bytes when the slot is empty.
     """
     for data in (None, sample()):
@@ -211,7 +211,7 @@ def _page_content(pdf: bytes) -> str:
 
 @pytest.mark.parametrize("language", ["ar", "en"])
 def test_the_paper_is_painted_white_before_the_band(language):
-    """The sheet's paper is white; only the label cells are cream (Mo, 5 Dec 2026, through Main 19:37)."""
+    """The sheet's paper is white; only the label cells are cream (Mo, 5 Dec 2026, 19:37)."""
     stream = _page_content(render_form(forms_advance.build_advance_form(None, language), language))
     white = stream.index("1 1 1 rg")
     assert "n 0 0 595.2756 841.8898 re f*" in stream[white:white + 80]  # the full A4 page
@@ -235,7 +235,7 @@ def test_long_reason_keeps_all_text_and_stays_one_page_at_normal_length():
 def test_a_reason_taller_than_the_page_is_refused_not_a_layout_crash():
     """A box taller than one page cannot be laid out at all: reportlab raises instead of splitting it.
 
-    Main, 6 Dec 2026: a form that does not fit one sheet refuses on the page, never with a server error. The first
+    6 Dec 2026: a form that does not fit one sheet refuses on the page, never with a server error. The first
     fix caught only the two-page answer, so a long enough reason still escaped render_form as reportlab's layout
     error and the route answered 500 (7 Dec 2026, Windows CI). Same refusal, no new wording.
     """
@@ -375,7 +375,7 @@ def test_blank_button_label_and_translations(advance_client):
 
 
 def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
-    """Main, 6 Dec 2026: this raised a 500 with an English message instead of refusing on the page."""
+    """6 Dec 2026: this raised a 500 with an English message instead of refusing on the page."""
     client = advance_client
     login(client)
     with client.test_session_factory() as db:
@@ -390,7 +390,7 @@ def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
         request_id = request.id
     response = client.get(f"/advances/{request_id}/form.pdf", follow_redirects=False)
     assert response.status_code == 400
-    # Main's sentence, 10 Dec 2026: it names the field the user sees, so they know what to shorten.
+    # the sentence, 10 Dec 2026: it names the field the user sees, so they know what to shorten.
     assert "تعذر الطباعة: النموذج أطول من صفحة واحدة." in response.text
     assert "سبب السلفة" in response.text
     assert "تعذر إكمال العملية." not in response.text
@@ -400,7 +400,7 @@ def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
 
 
 def test_the_refusal_names_a_box_section_once():
-    """Main, 6 Dec 2026: the message read 'field "X" in section "X"' for a box section."""
+    """6 Dec 2026: the message read 'field "X" in section "X"' for a box section."""
     from app.form_layout import _longest_text
 
     doc = forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar")

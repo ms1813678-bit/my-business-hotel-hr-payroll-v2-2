@@ -50,7 +50,7 @@ def test_the_list_shows_every_pending_conflict_and_offers_only_the_decisions_tha
         text = c.get("/sync/conflicts").text
     # The row is there and the reason reaches the owner as a sentence, not as the stored code: the template renders
     # {{ c.reason|status_label }}, so looking for "unique_collision" in the page searched for something the screen is
-    # right not to print (Main, 10 Dec 2026 - the screen was rendering three rows while the test read it as empty).
+    # right not to print (10 Dec 2026 - the screen was rendering three rows while the test read it as empty).
     assert screen.emp_uid in text
     assert "unique_collision" not in text and "same_field_changed" not in text
     assert "DUP1" in text and "From the device" in text and "From main" in text
@@ -104,7 +104,7 @@ def test_the_status_page_counts_and_lists_the_rows_this_device_could_not_use(scr
 
 
 def test_an_edit_on_a_deleted_record_offers_accept_only_when_the_device_sent_the_record_copy(screen):
-    """Main, 9 Dec 2026 (ج): accept rebuilds the record from the copy the device sent. Without a copy there is nothing
+    """9 Dec 2026 (ج): accept rebuilds the record from the copy the device sent. Without a copy there is nothing
     to rebuild it from, so the button is closed and the row says why."""
     from app.snapshot_codec import encode_snapshot
     with screen.factory() as db:

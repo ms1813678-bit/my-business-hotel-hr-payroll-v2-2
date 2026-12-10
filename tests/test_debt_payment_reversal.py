@@ -1,4 +1,4 @@
-"""A debt payment recorded by mistake can be reversed, and the month it closed can reopen (Main, 10 Dec 2026).
+"""A debt payment recorded by mistake can be reversed, and the month it closed can reopen (10 Dec 2026).
 
 Before this, a wrong payment closed the month for good: the reopen refuses a debt that carries a payment, nothing
 deleted or reversed the payment, and the debt read as settled while the employee may never have paid.

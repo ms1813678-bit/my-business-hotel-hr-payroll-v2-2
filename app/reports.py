@@ -61,7 +61,7 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
     header_row = 1
     if title_text is not None:
         # Titled sheets carry the approved header block: title, period, blank, then the header row
-        # (Mo approved the layout via Main, 5 Dec 2026).
+        # (Mo approved the layout, 5 Dec 2026).
         sheet.append([title_text])
         sheet["A1"].font = Font(bold=True, size=14)
         sheet.append([period_text or ""])
@@ -116,7 +116,7 @@ def _write_sheet(workbook: Workbook, title: str, headers: list[str], rows: list[
         column = sheet.column_dimensions[get_column_letter(index)]
         column.width = min(max(width + 3, 12), 46)  # a long full name was cut at 34
     # Excel ignores the alignment set on a column dimension, so a long value ran over the cell beside it (a name over
-    # the employee code, Main 7 Dec 2026). Only the cells that do not fit their column carry the wrap style: a whole
+    # the employee code, 7 Dec 2026). Only the cells that do not fit their column carry the wrap style: a whole
     # sheet of Alignment objects was the cost that made this export slow before.
     if overflows:
         wrapped = Alignment(vertical="top", wrap_text=True)
@@ -133,7 +133,7 @@ def build_hr_workbook(
 ) -> bytes:
     if end_date < start_date:
         raise ValueError("End date must not precede start date.")
-    # Mo, 6 Dec 2026 22:18 (through Main, answer to item 4): the all-modules file is built for the period the
+    # Mo, 6 Dec 2026 22:18 (answer to item 4): the all-modules file is built for the period the
     # user chose, with all of its calculations correct. The payroll sheet keeps the whole payroll month's
     # figures and states that month's own period beside the month, so a partial request never prints a whole
     # month under a partial header. The payroll report itself still refuses a partial month.
@@ -450,7 +450,7 @@ def build_hr_workbook(
                     data_cell.value = _legacy_enum(data_cell.value, language)
 
     # Every sheet carries the title block, so the transparent logo sits in A1 beside the sheet
-    # label and rows 1:4 repeat on each printed page (Mo approved via Main, 5 Dec 2026).
+    # label and rows 1:4 repeat on each printed page (Mo approved, 5 Dec 2026).
     from app.print_layout import place_xlsx_logo
     for sheet in workbook.worksheets:
         place_xlsx_logo(sheet, title_row_logo=True, title_rows="1:4")
@@ -691,7 +691,7 @@ _MONEY_HEADERS = {
 # Leave ledger movement codes, in the three report languages. "opening" and "adjustment" reuse the
 # catalog's approved wording (i18n: "رصيد افتتاحي" / "Opening balance" / "期初余额", "تسوية" /
 # "Adjustment" / "调整"). The two leave rows are new wording chosen under Mo's delegation
-# (through Main, 5 Dec 2026) and belong in the list of new wordings sent to him for approval.
+# (5 Dec 2026) and belong in the list of new wordings sent to him for approval.
 _LEGACY_TRANSACTION_TYPES = {
     "opening": ("رصيد افتتاحي", "Opening balance", "期初余额"),
     "adjustment": ("تسوية", "Adjustment", "调整"),
@@ -834,7 +834,7 @@ def _rtl_paragraph_class():
                 return width, height
 
             def split(self, availWidth, availHeight):  # noqa: N802 - reportlab API
-                # An Arabic paragraph at a page boundary moves whole to the next page instead of splitting (Main,
+                # An Arabic paragraph at a page boundary moves whole to the next page instead of splitting (
                 # 7 Dec 2026: the split was the bug). Paragraph.split slices the lines wrap() has already reversed,
                 # so a split paragraph would also scramble across pages; returning [] keeps both properties.
                 return []
@@ -844,7 +844,7 @@ def _rtl_paragraph_class():
 
 
 def pdf_direction(language: str):
-    """A report PDF follows its language: Arabic right-aligned, English and Chinese left-aligned (Mo through Main, 5 Dec 2026)."""
+    """A report PDF follows its language: Arabic right-aligned, English and Chinese left-aligned (Mo, 5 Dec 2026)."""
     from reportlab.lib.enums import TA_LEFT, TA_RIGHT
     if language == "ar":
         return TA_RIGHT, "RIGHT"
@@ -1043,7 +1043,7 @@ def build_hr_pdf(
         if sheet_index < len(workbook.worksheets) - 1:
             story.append(PageBreak())
     workbook.close()
-    # Every printed page carries the hotel, the document title, the period and page x of y (Main, 7 Dec 2026, batch 50
+    # Every printed page carries the hotel, the document title, the period and page x of y (7 Dec 2026, batch 50
     # item 3): past page one this PDF had nothing but rows.
     from app.report_builder import _NumberedCanvas
     footer_text = f"{intro_title} — {intro_period}"

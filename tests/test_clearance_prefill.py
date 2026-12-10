@@ -1,6 +1,6 @@
 """Clearance prefill (read-only). Synthetic data, SQLite like the sibling leaver tests.
 
-The amounts below are what the prefill stores, and every amount payable is stored in whole pounds (Main, 8 Dec 2026):
+The amounts below are what the prefill stores, and every amount payable is stored in whole pounds (8 Dec 2026):
 the exact two-decimal figure the calculation reaches is still what the arithmetic tests pin, and the stored line is
 that figure printed. `printed_pounds` is the same rounding the printed pages use, so the two never drift apart.
 """
@@ -71,7 +71,7 @@ def test_unrecovered_advance_rows_match_payroll_leaver_rule(db):
     advance(db, 1, "50", status="approved")            # not paid: not a debt
     advance(db, 1, "70", inst="applied")               # already deducted by a run
     advance(db, 1, "30", inst="cancelled")
-    advance(db, 1, "20", inst="reversed")              # reversed is not owed (Main, 9 Dec 2026)
+    advance(db, 1, "20", inst="reversed")              # reversed is not owed (9 Dec 2026)
     assert unrecovered_advance(db, 1) == D("200.00")
     assert unrecovered_advance(db, 2) == D("0.00")
 

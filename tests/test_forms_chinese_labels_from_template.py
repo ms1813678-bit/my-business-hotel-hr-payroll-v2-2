@@ -1,6 +1,6 @@
 """The Chinese panel takes its terms from the owner's Word template, not from a translation of ours.
 
-Main, 10 Dec 2026: the Chinese labels were marked provisional; the clearance and receipt templates in
+10 Dec 2026: the Chinese labels were marked provisional; the clearance and receipt templates in
 app/templates/forms carry the terms, so the sheet must use those and a drift must fail here.
 """
 import re

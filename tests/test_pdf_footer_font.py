@@ -3,7 +3,7 @@
 A Chinese payslip printed «M.Y. Business Hotel ·□□□· 01/11/2026 □ 30/11/2026» and «□ 1 □□□ 1 □» where its footer
 should have said «工资条», «至» and «第 1 页，共 1 页». The Chinese body and the Chinese payroll register printed fine,
 so the font was installed and this one call site passed the Arabic/Latin font to the canvas instead of the page font
-(Main, 10 Dec 2026).
+(10 Dec 2026).
 
 A missing glyph is invisible to a test that only checks the build succeeded, so the check is on the call itself: every
 numbered-canvas build hands the canvas the variable that carries the page's font.
@@ -76,7 +76,7 @@ def _footer_lines(pdf: bytes) -> list:
 
 
 def test_the_first_page_is_page_one_of_two():
-    """The register printed «صفحة 2 من 1» on page one and «2 من 2» on page two (Main, 10 Dec 2026).
+    """The register printed «صفحة 2 من 1» on page one and «2 من 2» on page two (10 Dec 2026).
 
     The footer is read from what the canvas draws, not from extracted text: an Arabic footer comes back out of
     pdftotext right to left with bidi marks inside the runs, which makes a string match on the visual order unreliable.

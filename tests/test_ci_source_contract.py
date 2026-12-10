@@ -695,7 +695,7 @@ class _FakeDatabase:
 def test_the_synthetic_transition_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
     """The guard was pinned by text: a test asserted the file contains startswith('synthetic_leave_'), so an added
     `or os.environ.get('ALLOW_ANY_DB')` kept that test green while opening the guard on a real hotel database
-    (independent reviewer through Main, 9 Dec 2026). This calls the guard and watches it refuse."""
+    (independent reviewer, 9 Dec 2026). This calls the guard and watches it refuse."""
     from app import leave_synthetic_transition as module
     from app.config import settings
     monkeypatch.setattr(settings, 'app_env', app_env)
@@ -743,7 +743,7 @@ def test_the_synthetic_register_guard_lets_the_synthetic_name_through(monkeypatc
 
 def test_each_job_ci_group_carries_the_event_name_and_the_shard():
     """A push and a manual dispatch on the same sha must not share a group: the dispatch cancelled the push's
-    shards on cf5f1670 (measured 11:51:02-07 against 11:51:04; Main, 10 Dec 2026). The shard stays in the
+    shards on cf5f1670 (measured 11:51:02-07 against 11:51:04; 10 Dec 2026). The shard stays in the
     windows group so the shards do not cancel each other, and no sha is dropped."""
     source = WORKFLOW.read_text(encoding="utf-8")
     pytest_group = source.split('      group: ${{ github.workflow }}-${{ github.ref }}-pytest-', 1)[1].split('\n', 1)[0]

@@ -5,7 +5,7 @@ until that December exists. It used to read the employee's newest month earning 
 January of the next year hid the completed December: the screen answered 400, and had it not refused, the
 grant would have been computed for 2026. The test proves the causality itself: the same screen answers 200
 with the 2025 source before the January earning is posted, and must still answer 200 with the 2025 source
-after it (Main, 10 Dec 2026, decision at knowledge/decisions/my-business-hotel-leave-attendance-rules.md:54:
+after it (10 Dec 2026, decision at knowledge/decisions/my-business-hotel-leave-attendance-rules.md:54:
 January may be recorded before the previous year is closed; the close is required only before a carry-over).
 """
 import re
@@ -87,5 +87,5 @@ def test_carry_grant_from_2025_still_opens_after_january_2026_is_posted(prior_ye
         # the completed year being granted is still 2025
         assert '2025' in after.text
         # and the grant is computed from that completed December, not from the January posting: the source year stays
-        # 2025 and the availability year stays 2026 (Main, 10 Dec 2026 - the wrong year is the real defect, not the 400)
+        # 2025 and the availability year stays 2026 (10 Dec 2026 - the wrong year is the real defect, not the 400)
         assert review_source_year() == '2025'

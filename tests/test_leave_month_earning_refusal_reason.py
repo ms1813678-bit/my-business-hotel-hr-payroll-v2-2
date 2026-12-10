@@ -1,4 +1,4 @@
-"""The earning review names the reason it refused (Main, 10 Dec 2026)."""
+"""The earning review names the reason it refused (10 Dec 2026)."""
 from sqlalchemy.exc import OperationalError
 
 from app.leave_month_earning_routes import refusal_message

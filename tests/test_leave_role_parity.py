@@ -1,6 +1,6 @@
 """Leave screens: the role that can open a screen can save on it.
 
-Mo's rule (approved 3 Dec 2026 22:58:13, relayed by Main): the finance manager writes
+Mo's rule (approved 3 Dec 2026 22:58:13): the finance manager writes
 leave exactly like the HR manager. The failure this pins is a screen that opens for
 a role and then refuses its save, which is what happened when the department
 workbook gate was reused as the generic leave write gate. The department Excel
@@ -85,7 +85,7 @@ def test_every_leave_save_accepts_the_roles_its_screen_opens_to():
         assert screen is not None, f"{path} has no screen behind it"
         assert roles is not None, f"{path} has no role gate"
         # A save may be narrower than the screen that opens it (one screen, several POSTs with their own gates);
-        # it must never accept a role the screen does not open to. Main, 5 Dec 2026.
+        # it must never accept a role the screen does not open to. 5 Dec 2026.
         assert roles <= get_roles[screen], (path, sorted(roles), screen, sorted(get_roles[screen] or ()))
         checked += 1
     assert checked >= 30, checked
@@ -213,7 +213,7 @@ APP_DIR = Path(__file__).resolve().parents[1] / "app"
 HR_ONLY_GATE_FILES = {"department_workbook_store.py", "department_contract.py",
                       "department_fingerprint_workflow.py", "department_workflow_routes.py"}
 # schedule_routes.py left this list on 5 Dec 2026: the schedules screen now uses its own
-# HR, finance and assistant gate (schedule_write_guard), per Mo's 4 Dec 18:10/18:20 words through Main.
+# HR, finance and assistant gate (schedule_write_guard), per Mo's 4 Dec 18:10/18:20 words.
 
 
 def _app_definitions():

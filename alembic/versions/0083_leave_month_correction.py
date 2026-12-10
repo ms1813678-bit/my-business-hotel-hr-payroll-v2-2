@@ -1,4 +1,4 @@
-"""Reviewed reversal + replacement correction of a posted leave month (Mo answer 2 of the 12-question batch, relayed by Main; design is a technical settlement)."""
+"""Reviewed reversal + replacement correction of a posted leave month (Mo answer 2 of the 12-question batch; design is a technical settlement)."""
 from alembic import op
 import sqlalchemy as sa
 revision = '0083_leave_month_correction'

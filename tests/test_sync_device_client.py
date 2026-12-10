@@ -190,7 +190,7 @@ def test_a_push_answer_never_changes_the_device_epoch():
 
 @pytest.mark.parametrize("conflicts,count", [([{"entity": "employees"}, {"entity": "employees"}], 2), (3, 3), ([], 0), (None, 0)])
 def test_an_applied_answer_with_conflicts_still_advances_the_counter(conflicts, count):
-    """Main keeps a conflicted row in its log, so the device chain must move on (never resend it)."""
+    """Instinct keeps a conflicted row in its log, so the device chain must move on (never resend it)."""
     state = st("d5", last_synced_counter=1)
     res = send_push(lambda *a, **k: (200, {"outcome": "applied", "last_counter": 4, "conflicts": conflicts}),
                     state, {"rows": [{"origin_counter": 2}, {"origin_counter": 3}, {"origin_counter": 4}]})

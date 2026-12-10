@@ -239,7 +239,7 @@ def test_fresh_postgres_install_repeated_upgrade_rollback_and_admin_guards(postg
         connection.execute(text("ALTER TABLE admin_accounts ENABLE TRIGGER trg_prevent_admin_account_deletion"))
 
     # Going back below the last revision that has a real downgrade refuses by name instead of pretending, and the
-    # supported way back is restoring a backup taken before the change (decision of 8 Dec 2026, relayed by Main).
+    # supported way back is restoring a backup taken before the change (decision of 8 Dec 2026).
     # tests/test_payroll_leave_chain_roundtrip_pg.py walks the revisions that do have a downgrade; what matters here
     # is that the refusal is loud and leaves every row alone.
     with pytest.raises(NotImplementedError) as refused:

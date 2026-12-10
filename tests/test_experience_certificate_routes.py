@@ -114,7 +114,7 @@ def test_every_ui_language_prints_arabic_and_chinese_only(people):
         assert "تشهد إدارة فندق" in body and "兹证明" in body and "This is to certify" not in body
         assert "Experience Certificate" not in body
         # The sheet is Arabic in every interface, so it keeps its own direction and only the toolbar follows the
-        # interface language (Main, 5 Dec 2026 19:16).
+        # interface language (5 Dec 2026 19:16).
         assert '<html lang="ar" dir="rtl" data-no-translate data-fixed-direction>' in body
         assert {"ar": ">طباعة</button>", "zh": ">打印</button>", "en": ">Print</button>"}[lang] in body
 

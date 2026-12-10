@@ -1,6 +1,6 @@
 """Let HR name the departments whose overtime rate divides by 9 hours.
 
-Mo's decision, 5 Dec 2026 through Main: one overtime divisor for every case, 8 hours, and 9 for the
+Mo's decision, 5 Dec 2026: one overtime divisor for every case, 8 hours, and 9 for the
 maintenance department only. The departments are HR's own data and their names vary, so the choice is a
 saved setting on the policy screen. Until HR saves one, the departments whose name holds "صيانة" or
 "Maintenance" count; a saved row wins, even an empty one.

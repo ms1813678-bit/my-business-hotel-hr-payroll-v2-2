@@ -1,7 +1,7 @@
 """The leave cash-out column adds into the register's own earnings total.
 
 Moving the column into EARNING_COLUMNS left forty tests green, which is the point: nothing checked that the column the
-page prints is inside the total the page prints (Main, 10 Dec 2026). This reads the workbook back and adds each row up,
+page prints is inside the total the page prints (10 Dec 2026). This reads the workbook back and adds each row up,
 so a column that prints outside the total fails here.
 """
 import io

@@ -2,7 +2,7 @@
 
 The table locks this replaced (SHARE ROW EXCLUSIVE on leave_cash_outs and audit_logs) made one clerk's cash-out block
 every other clerk's, and the write gate's 3 s lock_timeout turned that into a busy answer for work on a different
-employee (Main, 10 Dec 2026). Real migrated PostgreSQL: the lock is a PostgreSQL advisory lock keyed by the employee.
+employee (10 Dec 2026). Real migrated PostgreSQL: the lock is a PostgreSQL advisory lock keyed by the employee.
 """
 import inspect
 
@@ -66,7 +66,7 @@ def test_the_cancel_route_is_exempt_from_the_restore_request_gate():
 
     The cancellation takes the exclusive credential gate inside its transaction, so without its own exemption the
     request waited on itself and answered "someone else is working on this employee" after the three-second lock
-    timeout, every time (Main's cancel screen, 10 Dec 2026). The review and confirm paths are exempt for the same
+    timeout, every time (the cancel screen, 10 Dec 2026). The review and confirm paths are exempt for the same
     reason; a new write path that forgets this must fail here.
     """
     from app.restore_lock import route_declares_exclusive_gate

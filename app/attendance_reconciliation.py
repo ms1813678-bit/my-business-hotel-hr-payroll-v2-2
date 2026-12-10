@@ -11,7 +11,7 @@ ODD_PUNCH_COUNT_ISSUE = "odd_fingerprint_punch_count"
 SHORT_DAY_ISSUE = "short_day_over_two_hours"
 SHORT_DAY_ALERT_MINUTES = 120
 
-# Mo approved the program-vs-fingerprint clock tolerance on 6 Dec 2026 (through Main, batch 46): a clock-in or
+# Mo approved the program-vs-fingerprint clock tolerance on 6 Dec 2026 (batch 46): a clock-in or
 # clock-out within one minute of the program time is the same event, not a disagreement. Anything further apart is
 # still surfaced as a mismatch, exactly as before.
 CLOCK_MATCH_TOLERANCE_SECONDS = 60
@@ -33,7 +33,7 @@ def shift_window(work_date: date, pattern: dict) -> tuple[datetime, datetime]:
     return start, end
 
 
-# Main's decision, 9 Dec 2026: a fingerprint more than twelve hours after a shift start belongs to the shift that
+# the decision, 9 Dec 2026: a fingerprint more than twelve hours after a shift start belongs to the shift that
 # started, with a two-hour margin. The crossing boundary after the start is therefore fourteen hours, not twelve: a
 # punch up to fourteen hours after the start stays with that shift, and only beyond it moves to the next day.
 # The before-the-start direction is untouched: the decision named the after-the-start case only.

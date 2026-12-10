@@ -122,7 +122,7 @@ def test_no_allowances_matches_the_money_baseline(case):
 def test_printed_payslip_lines_are_whole_pounds_and_add_up(case):
     """Every printed line is a whole pound, and the sheet's totals are the sum of those printed lines.
 
-    Mo, 5 Dec 2026 through Main: printed amounts carry no piastres, each line rounds first, and the total is the sum
+    Mo, 5 Dec 2026: printed amounts carry no piastres, each line rounds first, and the total is the sum
     of the printed lines. A regression that prints a decimal, or a total that disagrees with the rows above it,
     fails here whatever the PDF bytes do.
     """

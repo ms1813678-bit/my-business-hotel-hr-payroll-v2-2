@@ -237,7 +237,7 @@ def test_draft_without_full_identity_fails_closed(applied):
     # It arrives as keywords, so a draft missing one is refused by the guard itself, not by the signature: dropping
     # any of the four must stop the draft before a single target is built. The earlier version of this test expected
     # a TypeError for a missing `session_version`, a signature the code does not have - it would have gone green on a
-    # planned refactor and never touched the guard (Main, 10 Dec 2026). `pytest.raises(Exception)` said less still.
+    # planned refactor and never touched the guard (10 Dec 2026). `pytest.raises(Exception)` said less still.
     # `expected_epoch` is a required keyword of the guard, so its absence is a TypeError; the other three arrive
     # inside the identity keywords and are refused by the guard's own check.
     refusals = {'actor_id': ValueError, 'session_id': ValueError, 'session_version': ValueError,

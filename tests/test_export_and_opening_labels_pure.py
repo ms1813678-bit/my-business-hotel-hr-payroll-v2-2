@@ -1,4 +1,4 @@
-"""Main's order (9 Dec 2026): a screen node reads purely in the language of the page.
+"""the order (9 Dec 2026): a screen node reads purely in the language of the page.
 
 The export buttons on the reports page and the three opening-balance labels carried Arabic and Latin in one node
 (`تصدير Excel مباشر`, `سنوي A`), so the English and Chinese pages kept Arabic characters inside them. The fix is

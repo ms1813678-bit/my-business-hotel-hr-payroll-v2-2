@@ -1,6 +1,6 @@
 """The automatic pass marks a proven grant as due; it never records the exclusion.
 
-Main's decision (9 Dec 2026): the pass shows, it does not record. This file used to pin the opposite - the pass posted
+the decision (9 Dec 2026): the pass shows, it does not record. This file used to pin the opposite - the pass posted
 the exclusion through apply_carry_expiry as the named system principal, and the manager's manual review of the same
 grant then answered "this grant was already excluded". It now pins: the pass leaves the exclusion table and the ledger
 untouched, the mark carries the day the grant became due, a second pass adds no second mark, and the manual review of

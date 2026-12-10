@@ -50,7 +50,7 @@ _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890
 
 
 def canonical_id(value) -> str:
-    """One identifier text for codes and fingerprint numbers (Mo 5 Dec 2026 00:39, through Main).
+    """One identifier text for codes and fingerprint numbers (Mo 5 Dec 2026 00:39).
 
     Western digits are the only form: Arabic-Indic and Persian digits become 0123456789, and "7.0" from a spreadsheet is "7".
     An all-digit value loses its leading zeros ("007" is "7"), so one fingerprint has one number. A value that is not all
@@ -135,7 +135,7 @@ def _split_meridian(raw: str) -> tuple[str, str]:
     """Cell text without its meridian marker(s), plus the markers themselves.
 
     Used by the evidence and matrix readers so "02:30 PM" is read as 14:30 there too (Mo, 5 Dec 2026 00:40, through
-    Main): the marker is taken out of the text first, so it never shows up as an unreadable remainder, then
+    Instinct): the marker is taken out of the text first, so it never shows up as an unreadable remainder, then
     _with_meridian applies it to the one time the cell holds.
     """
     markers = MERIDIAN_TOKEN.findall(raw)

@@ -113,7 +113,7 @@ def test_current_account_rechecked_on_replay(history_context,change):
 def test_invalid_proposal_no_receipt(history_context,change):
     db,auth,item,run,a=make(history_context);params=args(auth,item)
     if change=='divisor':params['rate_divisor']=10
-    elif change=='twelve':params['rate_divisor']=12   # the old leftover value: 8 and 9 only (5 Dec 2026, through Main)
+    elif change=='twelve':params['rate_divisor']=12   # the old leftover value: 8 and 9 only (5 Dec 2026)
     elif change=='fraction':params['manual_hours']=Decimal('0.0000001')
     elif change=='boolean_hours':params['manual_hours']=True
     elif change=='negative_basis':
@@ -304,7 +304,7 @@ def test_a_monthly_only_month_approves_and_keeps_its_figure_through_a_reopen(his
     """The run is created with the daily requirement on before any item exists, so the flag follows the evidence.
 
     A month whose overtime is monthly only is not sent back for day-by-day review on approval or on reopen, and keeps
-    the figure it was closed with (decision of 8 Dec 2026, item 3 of Main's list).
+    the figure it was closed with (decision of 8 Dec 2026, item 3 of the list).
     """
     from app.models import AttendanceMonth
     from app.payroll_workflow import (approve_payroll_run, close_payroll_run, recompute_payroll_item,
@@ -338,7 +338,7 @@ def test_a_monthly_only_month_approves_and_keeps_its_figure_through_a_reopen(his
 def test_the_recompute_paths_never_record_the_screen(history_context, monkeypatch):
     """Behaviour, not source text: the recompute paths must not write the review record.
 
-    Main's question of 8 Dec 2026: three paths recompute figures without recording the screen, so the record keeps
+    the question of 8 Dec 2026: three paths recompute figures without recording the screen, so the record keeps
     what the reviewer's screen showed and the drift is what the approval refuses on. Each path is called here with a
     spy in place of capture_reviewed_figures; a path that started recording would call it and fail the test. Reading
     the functions' source would break on a rename without any behaviour changing.

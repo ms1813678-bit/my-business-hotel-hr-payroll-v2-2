@@ -1,4 +1,4 @@
-"""Full snapshot at first pairing (Main, 9 Dec 2026, decision (أ) from the sync review).
+"""Full snapshot at first pairing (9 Dec 2026, decision (أ) from the sync review).
 
 Why this exists: the change journal only holds changes made after sync was switched on. A row typed before that (an
 employee hired last year, a department, a leave type) has no journal row, so a newly paired device pulling from

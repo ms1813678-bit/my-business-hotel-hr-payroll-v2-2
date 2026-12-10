@@ -169,7 +169,7 @@ def test_pg_full_flow_oracle_5100_close_reversal_and_payment_correction(pgapp):
 
 def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pgapp):
     """A scheduled installment lowered after approval is still consumed, and the amount the item holds above it is
-    named in the audit instead of refusing the lock (Mo, 8 Dec 2026, through Main: the lock never refuses for an
+    named in the audit instead of refusing the lock (Mo, 8 Dec 2026: the lock never refuses for an
     installment that is not applied)."""
     from app.models import AdvanceInstallment, AdvanceRequest, AuditLog, PayrollRun
     c = pgapp; _login(c)
@@ -186,7 +186,7 @@ def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pg
         assert db.scalar(select(AdvanceInstallment.applied_payroll_run_id)) == run_id
         assert "payroll_run_closed" in [a.action for a in db.scalars(select(AuditLog))]
         # The 100 the pay took above the schedule goes back onto the advance's own balance (Mo, 8 Dec 2026,
-        # through Main), so the installment records what was taken and no reward is approved automatically.
+        #), so the installment records what was taken and no reward is approved automatically.
         from app.models import StaffAction
         from app.payroll_workflow import CARRIED_ADVANCE_TITLE, EXCESS_ADVANCE_TITLE
         carried = db.scalars(select(StaffAction).where(
@@ -198,7 +198,7 @@ def test_pg_close_applies_a_late_reduced_installment_and_names_the_difference(pg
 
 
 def test_pg_close_reduces_the_coming_installments_when_the_month_took_less(pgapp):
-    """Main, 9 Dec 2026, measured on PostgreSQL: a 1,000 advance on 400 / 375 / 375 closed October at 400 and left
+    """9 Dec 2026, measured on PostgreSQL: a 1,000 advance on 400 / 375 / 375 closed October at 400 and left
     November at 375, so 1,150 was collected on a 1,000 advance. The difference goes back onto the balance and the
     coming installments are reduced to fit it, so the rows add up to the advance again (Mo, 8 Dec 2026)."""
     from app.models import (AdvanceInstallment, AdvanceRequest, AuditLog, Department, Employee,

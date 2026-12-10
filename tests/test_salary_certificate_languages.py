@@ -1,6 +1,6 @@
 """Salary certificate: Arabic and Chinese UIs print the same one Arabic + Chinese sheet, English UI the English one.
 Each block carries the name in its own language: Arabic in the Arabic block, the Latin spelling in the English and
-Chinese blocks (Main, 10 Dec 2026). Synthetic values."""
+Chinese blocks (10 Dec 2026). Synthetic values."""
 import pytest
 from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
                                          word_document)
@@ -18,7 +18,7 @@ def test_arabic_and_chinese_ui_share_one_sheet_and_english_is_separate():
 
 
 def test_the_latin_name_is_in_the_english_and_chinese_blocks_and_not_the_arabic_one():
-    """Main, 10 Dec 2026: the Latin name was only in the English text, so the Chinese block carried the Arabic name."""
+    """10 Dec 2026: the Latin name was only in the English text, so the Chinese block carried the Arabic name."""
     by_language = dict(sheets(VALUES, "zh"))
     assert "Test Employee" in " ".join(by_language["zh"])
     assert "موظف تجريبي" in " ".join(by_language["ar"])
@@ -41,7 +41,7 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     ar, zh, _en = paragraphs(stale)
     arabic = " ".join(ar)
     assert "7,000" in arabic
-    # Main, 9 Dec 2026 00:00: the words carry no «مصري», because the sentence itself already says «جنيه مصري فقط».
+    # 9 Dec 2026 00:00: the words carry no «مصري», because the sentence itself already says «جنيه مصري فقط».
     # And since 9 Dec 2026 the parenthesis names no currency at all: the sentence around it already does (CERT-F).
     assert "سبعة آلاف لا غير" in arabic and "مصري لا غير" not in arabic
     assert "جنيه مصري فقط (سبعة آلاف لا غير)" in arabic
@@ -174,7 +174,7 @@ def test_the_english_sheet_names_the_employee_in_latin_alone():
     """The certificate hard-coded latin_name='' so it printed the Arabic name inside an English sentence.
 
     With the Latin name supplied the English sheet reads "Ahmed Mohamed Ali". The Arabic spelling used to follow it in
-    parentheses, and a bank will not accept an Arabic name in an English document (Main, 10 Dec 2026).
+    parentheses, and a bank will not accept an Arabic name in an English document (10 Dec 2026).
     """
     from app.salary_certificate_text import paragraphs
     values = dict(employee_name="أحمد محمد علي", national_id="29001011234567", id_kind="national",
@@ -193,7 +193,7 @@ def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
     chinese = " ".join(sheets(VALUES, "zh")[1][1])
     assert "先生" not in chinese and "女士" not in chinese
     assert "兹证明，موظف تجريبي（" not in chinese
-    # The Chinese block carries the Latin spelling, never the Arabic name (Main, 10 Dec 2026): the Arabic block keeps
+    # The Chinese block carries the Latin spelling, never the Arabic name (10 Dec 2026): the Arabic block keeps
     # the Arabic name, and a bilingual sheet is not an exception to "each block in its own language".
     assert "兹证明，" in chinese and "（" in chinese
     assert not any("\u0600" <= c <= "\u06ff" for c in chinese.split("兹证明，")[1].split("（")[0])

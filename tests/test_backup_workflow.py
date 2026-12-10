@@ -74,10 +74,10 @@ def test_backup_location_requires_an_absolute_path(tmp_path):
 
 
 def test_backup_without_a_chosen_folder_reaches_the_default_folder_and_succeeds(tmp_path, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so no chosen folder means the default one.
+    """Mo, 7 Dec 2026: the machine's own disk is the target, so no chosen folder means the default one.
 
     The PostgreSQL tools are stubbed here so the run finishes on purpose. CI proved the run really does succeed where
-    pg_dump exists, and this test used to be written as a failure pin, so the two outcomes are now two tests (Main,
+    pg_dump exists, and this test used to be written as a failure pin, so the two outcomes are now two tests (
     8 Dec 2026): this one is the success the hotel device gets, the next one is the message a machine without the
     PostgreSQL tools gets.
     """

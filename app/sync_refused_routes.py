@@ -25,7 +25,7 @@ from app.sync_refused_pushes import RESTORE_REASONS, mark_reviewed, open_refused
 SHOW_ROWS = 200          # per refusal; the rest is counted, not listed
 # What the administrator does next, by the reason the push was refused for. A restore refusal keeps its own sentence; the
 # other reasons used to reach this screen as nothing at all, so every one of them now names the step that unsticks the
-# device (Main, 10 Dec 2026). A reason with no sentence here still shows, with the code, and the generic step.
+# device (10 Dec 2026). A reason with no sentence here still shows, with the code, and the generic step.
 RESTORE_TEXT = "رُفض بعد استرجاع نسخة احتياطية"
 REASON_TEXT = {
     "incomplete_record": "الجهاز أرسل تعديلات والسجل المرتبط بها ناقص في الرئيسي. أكمل السجل الناقص في الرئيسي ثم أعد الإرسال من الجهاز.",

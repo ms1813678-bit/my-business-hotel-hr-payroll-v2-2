@@ -68,7 +68,7 @@ class MissingMonthSheets(ValueError):
 
     The facts travel with the exception because the route has to tell the user which months are missing and which
     sheets the file really carries; a bare ValueError left it showing one generic sentence (independent reviewer
-    through Main, 9 Dec 2026).
+, 9 Dec 2026).
     """
 
     def __init__(self, missing, found):
@@ -283,7 +283,7 @@ def parse_legacy_department(payload: bytes, *, source_identity: str, year: int) 
             raise ValueError('No day cells were read from the month sheets, so the file carries no attendance to '
                              'import.')
         # Twelve month sheets with the employees present and every day cell empty read as 1,095 days and zero codes and
-        # were accepted, so the refusal above only covered sheets empty of rows (independent reviewer through Main,
+        # were accepted, so the refusal above only covered sheets empty of rows (independent reviewer,
         # 9 Dec 2026). A file with no day code in it is not data, whatever leaves the cells blank.
         if not any(day['code'] is not None for day in days):
             raise ValueError('No day codes were read from the month sheets, so the file carries no attendance to '

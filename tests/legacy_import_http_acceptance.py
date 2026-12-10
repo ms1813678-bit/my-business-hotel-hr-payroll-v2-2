@@ -89,7 +89,7 @@ def test_real_legacy_import_review_http_readonly(history_context, monkeypatch):
                     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
             assert bad.status_code == 400
             # A refused file says what is wrong with it: the months it lacks and the sheets it really carries, and
-            # which two sheets fight over one month (independent reviewer through Main, 9 Dec 2026).
+            # which two sheets fight over one month (independent reviewer, 9 Dec 2026).
             nine = _month_workbook(employee.code, employee.full_name, [1, 2, 3, 4, 5, 6, 7, 8, 9])
             refused = _upload(client, nine, 'legacy-2025-nine.xlsx')
             assert refused.status_code == 400, refused.text[:300]
@@ -104,7 +104,7 @@ def test_real_legacy_import_review_http_readonly(history_context, monkeypatch):
             assert 'أكتوبر' in clash.text and 'Oct' in clash.text and 'October' in clash.text
             assert 'تعذرت قراءة ملف السجل القديم' not in clash.text
             # A file over the row cap is refused, and the sentence the user reads is the same in each language
-            # (independent reviewer through Main, 9 Dec 2026: the cap had no test at all).
+            # (independent reviewer, 9 Dec 2026: the cap had no test at all).
             too_many = _over_row_cap_workbook(employee.code, employee.full_name)
             for language, sentence in (
                     ('ar', 'تعذرت قراءة ملف السجل القديم. راجع الملف والسنة.'),

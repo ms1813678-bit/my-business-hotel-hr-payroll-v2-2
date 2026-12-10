@@ -1,7 +1,7 @@
 """Which payroll month a new bonus, deduction or advance payment belongs to.
 
-Rule (Mo's notes of 27 Nov 2026 23:40, 23:41 and 23:51, read in meaning, relayed by Main): month M stays
-open for entries until the 5th of the next month, including the whole 5th (Main's reading of "until the 5th";
+Rule (Mo's notes of 27 Nov 2026 23:40, 23:41 and 23:51, read in meaning): month M stays
+open for entries until the 5th of the next month, including the whole 5th (the reading of "until the 5th";
 not a literal quote). After that, a new entry about M goes into the current month with its reason and a
 "retroactive for M" label. It is never refused or lost. A payroll run of M that is already approved or
 closed is a hard lock: it can never pick up a later entry, so the entry moves on even before the 5th."""

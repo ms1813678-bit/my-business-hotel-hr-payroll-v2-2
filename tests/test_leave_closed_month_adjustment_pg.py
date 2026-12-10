@@ -1,4 +1,4 @@
-"""Mo, 4 Dec 2026 21:26 (answer "1", through Main): a correction of a CLOSED leave month is posted as an adjustment in
+"""Mo, 4 Dec 2026 21:26 (answer "1"): a correction of a CLOSED leave month is posted as an adjustment in
 the current open period, and the closed month's receipt is untouched. Real PG, synthetic data, exact amounts."""
 from datetime import date
 from fractions import Fraction

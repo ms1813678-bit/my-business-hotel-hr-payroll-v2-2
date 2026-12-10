@@ -47,7 +47,7 @@ def test_newhire_earned_held_until_full_calendar_month_no_ledger_or_audit_write(
 
 
 def test_partial_february_releases_on_march_first_without_adding_ledger(history_context):
-    """Mo 4 Dec 2026 20:55 (through Main): a 25 Feb hire releases on 1 Mar, not on 1 Apr."""
+    """Mo 4 Dec 2026 20:55 : a 25 Feb hire releases on 1 Mar, not on 1 Apr."""
     db,e,args=setup_source(history_context,end=date(2026,3,31))
     # Source existing ledger deliberately disagrees with scenario, never add it.
     kind=db.scalar(select(LeaveType).where(LeaveType.code=='annual'))

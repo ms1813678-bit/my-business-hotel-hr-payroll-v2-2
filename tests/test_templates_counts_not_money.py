@@ -1,7 +1,7 @@
 """A count is not an amount.
 
 The advances card on the dashboard printed «1.00» for one pending request: the count went through fmt_money, which
-always prints two decimals, so a counter read as a sum of money on the owner's morning screen (Main, 10 Dec 2026).
+always prints two decimals, so a counter read as a sum of money on the owner's morning screen (10 Dec 2026).
 This scans every template for a money filter applied to something that reads like a count.
 """
 

@@ -167,7 +167,7 @@ def test_an_approved_run_is_not_re_run(draft):
 
 
 def test_reopening_clears_a_typed_figure_and_the_rules_own_the_item_again(draft):
-    """Main, 4 Dec 2026: a typed figure survives waivers, permissions and re-runs, and reopen clears it."""
+    """4 Dec 2026: a typed figure survives waivers, permissions and re-runs, and reopen clears it."""
     db, run, item, _employee = draft
     pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")
     db.flush()
@@ -215,7 +215,7 @@ def test_typing_the_figure_already_on_screen_does_not_pin(draft):
 
 
 def test_a_refused_reopen_leaves_no_typed_figure_cleared(draft, monkeypatch):
-    """Main, 4 Dec 2026: the clear runs only after the whole run has been validated, never part-way."""
+    """4 Dec 2026: the clear runs only after the whole run has been validated, never part-way."""
     db, run, item, _employee = draft
     pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")
     db.flush()
@@ -232,7 +232,7 @@ def test_a_refused_reopen_leaves_no_typed_figure_cleared(draft, monkeypatch):
 
 
 def test_a_paid_debt_blocks_the_reopen_and_leaves_the_pin_untouched(draft):
-    """Main, 4 Dec 2026: drop_debts can refuse after the item check, so the clear must come after it."""
+    """4 Dec 2026: drop_debts can refuse after the item check, so the clear must come after it."""
     from app.models import EmployeeDebt, EmployeeDebtPayment
     db, run, item, _employee = draft
     pw.update_payroll_item(db, item, {"lateness_deduction": "5.00"}, actor="hr")

@@ -1,4 +1,4 @@
-"""A decision records the amount it was made on, and a later move is audited, not silent (Main, 4 Dec 2026).
+"""A decision records the amount it was made on, and a later move is audited, not silent (4 Dec 2026).
 
 The record of what HR cancelled has to say which amount that was. When a rule re-run or a new absence day moves
 the live figure, the stored amount follows it and the audit log says "cancelled amount changed from X to Y". A

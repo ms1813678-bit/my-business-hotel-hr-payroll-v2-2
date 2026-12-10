@@ -40,7 +40,7 @@ def test_settings_role_visibility_no_mutating_forms(settings_client):
 
 
 def test_login_uses_the_header_language_picker():
-    """Mo's 5 Dec rule applied to the login page (Main, 6 Dec 2026): the menu names each language in the page's own
+    """Mo's 5 Dec rule applied to the login page (6 Dec 2026): the menu names each language in the page's own
     language, so the native-names picker is gone and no page carries a second script."""
     with TestClient(main.app) as client:
         page = client.get('/login').text

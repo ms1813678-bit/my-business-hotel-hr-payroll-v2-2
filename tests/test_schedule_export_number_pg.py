@@ -73,7 +73,7 @@ def test_upgrade_creates_the_counter_table_and_makes_the_number_unique(iso):
     """What this used to pin and what it pins now.
 
     It used to pin that the migration itself seeded the counter row from the register's maximum, so a fresh database
-    carried `(1, 7)` before any export ran. Main's decision (9 Dec 2026) is that a fresh database holds no data row, so
+    carried `(1, 7)` before any export ran. the decision (9 Dec 2026) is that a fresh database holds no data row, so
     the migration now only creates the table and the constraint, and the row appears at the first export, seeded from
     the register as it stands then - which the next test proves.
     """

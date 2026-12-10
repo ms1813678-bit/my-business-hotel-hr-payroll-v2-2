@@ -90,7 +90,7 @@ def balance_explanation_router(templates):
             return response
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
             # The reason travels to the departments screen, which prints the owner sentence for it. A blanket error=1
-            # told the owner only that something failed (Main, 9 Dec 2026).
+            # told the owner only that something failed (9 Dec 2026).
             code=owner_message(exc)[0] if not isinstance(exc,SQLAlchemyError) else 'failed'
             return RedirectResponse('/leave/departments?error=balance&reason='+code,status_code=303,headers={'Cache-Control':'no-store'})
     return router

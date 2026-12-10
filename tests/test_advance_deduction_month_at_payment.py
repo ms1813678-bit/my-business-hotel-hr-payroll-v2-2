@@ -1,5 +1,5 @@
 """The first installment month follows the REAL payment date HR enters (Mo's text of 27 Nov 2026 23:51:32, read in
-meaning, relayed by Main); window through the whole 5th of the next month, then current month with reason and label.
+meaning); window through the whole 5th of the next month, then current month with reason and label.
 Synthetic data only."""
 from datetime import date
 from decimal import Decimal

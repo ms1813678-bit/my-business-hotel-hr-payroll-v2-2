@@ -220,7 +220,7 @@ def _change_log_table(db, employee, T, cell_, key_style, val_style, width, langu
                       log_rows=None):
     """Auto-filled from employee_changes (newest first). `limit` rows print; the rest are named in one line.
 
-    The card is one page (Mo through Main, 7 Dec 2026), so the caller lowers `limit` until the card fits rather than
+    The card is one page (Mo, 7 Dec 2026), so the caller lowers `limit` until the card fits rather than
     letting the table run onto a second page.
     """
     from reportlab.lib import colors
@@ -474,7 +474,7 @@ def build_employee_card_pdf(db: Session, employee: Employee, generated_at, langu
         )
         return buffer.getvalue(), sink.get("pages", 1)
 
-    # Mo through Main, 7 Dec 2026: the card is ONE page, «صفحه واحده». This supersedes the earlier reading that let a
+    # Mo, 7 Dec 2026: the card is ONE page, «صفحه واحده». This supersedes the earlier reading that let a
     # long change log print a second page. The log gives up rows before the page does, and the approved sentence
     # already says only the latest N print and the full log stays in the system. Fonts keep the sizes the other forms
     # use (9pt keys, 10pt values); nothing shrinks to force the fit.

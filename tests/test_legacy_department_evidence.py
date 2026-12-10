@@ -47,7 +47,7 @@ def _sample_without_any_day_code():
 
 
 def test_a_twelve_month_file_with_no_day_code_anywhere_is_refused():
-    """Independent reviewer through Main, 9 Dec 2026: twelve month sheets, the employee present, every day cell empty
+    """Independent reviewer, 9 Dec 2026: twelve month sheets, the employee present, every day cell empty
     was accepted - 1,095 day cells, zero codes, zero issues - because the refusal only covered sheets empty of rows."""
     with pytest.raises(ValueError, match='No day codes were read'):
         parse_legacy_department(_sample_without_any_day_code(), source_identity='synthetic:blank', year=2026)

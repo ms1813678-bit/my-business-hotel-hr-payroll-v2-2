@@ -11,7 +11,7 @@ from app.models import AdvancePolicyChange, AuditLog
 from app.overtime_day_award import authority
 
 DEFAULT_ORDINARY = Decimal('25.00')
-# Mo, 5 Dec 2026 through Main: the exception ceiling is 100% of basic, so the default policy follows it.
+# Mo, 5 Dec 2026: the exception ceiling is 100% of basic, so the default policy follows it.
 DEFAULT_EXCEPTIONAL = Decimal('100.00')
 POLICY_LOCK = 72727272901149
 

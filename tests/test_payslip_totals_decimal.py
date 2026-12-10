@@ -1,6 +1,6 @@
 """Printed payslip money: whole pounds, and every printed total equals its printed lines.
 
-Mo, 5 Dec 2026 through Main: amounts print as whole numbers ("احبها كده 0123456789"). Each line is
+Mo, 5 Dec 2026: amounts print as whole numbers ("احبها كده 0123456789"). Each line is
 rounded to the nearest pound first and the total is the sum of those printed lines; the arithmetic
 behind the figures keeps its decimals.
 """
@@ -36,7 +36,7 @@ def test_payslip_totals_add_up_to_the_printed_lines(factory, monkeypatch):
     item.other_deductions = Decimal("0.60")
     item.taxes = Decimal("0.60")
     # The app stores the net as printed_pounds(gross - deductions); a fixture that sets the lines and keeps an older
-    # net is exactly the disagreement the payslip now refuses to print (Main, 10 Dec 2026).
+    # net is exactly the disagreement the payslip now refuses to print (10 Dec 2026).
     from app.payroll_workflow import recompute_payroll_item
 
     item.absence_days = Decimal("0")   # no day rows to price: the test is about the printed lines
@@ -52,7 +52,7 @@ def test_payslip_totals_add_up_to_the_printed_lines(factory, monkeypatch):
 
 
 def test_a_rounding_pound_prints_as_its_own_line_so_the_page_adds_up(factory, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: the printed rows add up to the printed net, and the net stays the stored amount."""
+    """Mo, 7 Dec 2026: the printed rows add up to the printed net, and the net stays the stored amount."""
     import app.payslip as payslip
     run, item = load_run_item(factory)
     for name in ("overtime_amount", "absence_deduction", "insurance_share", "lateness_deduction",
@@ -71,9 +71,9 @@ def test_a_rounding_pound_prints_as_its_own_line_so_the_page_adds_up(factory, mo
 
 
 def test_a_larger_gap_refuses_the_payslip_instead_of_printing_it(factory, monkeypatch):
-    """Main, 10 Dec 2026: a gap past the rounding allowance is a record that needs recomputation, not a page to print.
+    """10 Dec 2026: a gap past the rounding allowance is a record that needs recomputation, not a page to print.
 
-    The rule replaces the earlier one (Main, 7 Dec 2026 12:19) that printed the page and left the disagreement visible
+    The rule replaces the earlier one (7 Dec 2026 12:19) that printed the page and left the disagreement visible
     with no line: a wrong page in an employee's hand cannot be taken back, an error message to HR is fixed in a minute.
     """
     import pytest

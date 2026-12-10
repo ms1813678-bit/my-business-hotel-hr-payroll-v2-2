@@ -1,6 +1,6 @@
 """Printed money: whole pounds, rounded line by line before anything is added up.
 
-Mo, WhatsApp 6 Dec 2026 22:17–22:19 (through Main): printed amounts carry no piastres ("احبها كده
+Mo, WhatsApp 6 Dec 2026 22:17–22:19 : printed amounts carry no piastres ("احبها كده
 0123456789"). Each line is rounded to the nearest pound first and the printed
 total is the sum of those printed lines, so a sheet can never show a total that
 disagrees with the rows above it. The arithmetic behind the figures keeps its
@@ -36,7 +36,7 @@ def rounding_gap(net, earnings, deductions, carried) -> Decimal:
     One equation for every document that prints the gap (the register's own line and the payroll report's column): the
     carry is part of the row's arithmetic, not rounding, so it is subtracted here - on a shortfall row the net is held
     at zero and the excess sits in the carried column, and adding the carry instead printed 2,000 of "rounding" on a
-    payroll with no rounding in it at all (reviewer through Main, 9 Dec 2026).
+    payroll with no rounding in it at all (reviewer, 9 Dec 2026).
     """
     return (printed_pounds(net) - printed_pounds(earnings) + printed_pounds(deductions) - printed_pounds(carried))
 
@@ -57,7 +57,7 @@ def display_amount_text(text) -> str:
     """A typed amount as it is printed: whole pounds when it parses, the text unchanged when it does not.
 
     The clearance sheet is filled by hand, so a figure typed as 1234.56 prints 1,235 while the stored value behind it
-    keeps its piastres (Mo, 6 Dec 2026 through Main: display rounds, the stored amount does not).
+    keeps its piastres (Mo, 6 Dec 2026: display rounds, the stored amount does not).
     """
     raw = (text or "").strip()
     if not raw:
@@ -73,7 +73,7 @@ def period_range(start, end):
 
     Two dates with an Arabic word between them are two LTR islands inside an RTL paragraph: the resolver reordered them
     on the paper and, in the register, left the text layer reading end-then-start while the drawing flipped it back, so
-    copying or searching the PDF gave the wrong order (reviewer finding through Main, 10 Dec 2026). One isolated run
+    copying or searching the PDF gave the wrong order (reviewer finding, 10 Dec 2026). One isolated run
     keeps the visual order, the text layer and every reader's copy the same, and no word inside it can swallow the text
     that follows.
     """

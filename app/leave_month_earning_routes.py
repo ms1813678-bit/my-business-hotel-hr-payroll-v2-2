@@ -37,7 +37,7 @@ from app.restore_lock import request_writes, takes_exclusive_credential_gate
 
 
 # The sentence a hotel user reads for each refusal this page can raise. It used to answer every one of them with
-# "review the source, period and session", which names nothing to fix (Main, 10 Dec 2026).
+# "review the source, period and session", which names nothing to fix (10 Dec 2026).
 REFUSAL_SENTENCES = (
     ('Resolved source required.',
      'المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.'),
@@ -57,7 +57,7 @@ REFUSAL_SENTENCES = (
 
 
 # The sentences above are authored in Arabic and localized when they are shown: an English page printed an Arabic
-# refusal under an English heading (Main, 10 Dec 2026).
+# refusal under an English heading (10 Dec 2026).
 BUSY_SENTENCE = 'المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.'
 REFUSED_SENTENCE = 'تعذرت مراجعة الاستحقاق: %s'
 DATABASE_SENTENCE = 'تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.'
@@ -160,7 +160,7 @@ def monthly_earning_router(templates):
             def transaction():
                 # The automatic pass marks the grants that are due for exclusion BEFORE the month or year figure is
                 # recorded, so the close sees every mark; it never records the exclusion itself, which is the
-                # manager's reviewed decision (Main, 9 Dec 2026). Its own session and transaction, so the close
+                # manager's reviewed decision (9 Dec 2026). Its own session and transaction, so the close
                 # reads a clean table; a failure is logged and never stops the close.
                 from app.leave_carry_expiry_auto import run_due_marks
                 try:

@@ -70,7 +70,7 @@ def test_reject_applies_nothing_and_records_rejected():
 
 def test_accept_of_edit_on_deleted_without_a_snapshot_is_refused_and_does_not_consume_the_conflict():
     """It used to pin that accept is refused because no undelete rule existed (plan v3, D4). Accept now undeletes from
-    the device's snapshot (Mo, 27 Nov 2026 (2); Main, 9 Dec 2026, (ج)), so what this pins is the one case that still
+    the device's snapshot (Mo, 27 Nov 2026 (2); 9 Dec 2026, (ج)), so what this pins is the one case that still
     cannot be accepted: a conflict with no stored snapshot. The refusal must not consume the conflict, and reject still
     works on it."""
     row = Row(reason="edit_on_deleted", record_snapshot=None)

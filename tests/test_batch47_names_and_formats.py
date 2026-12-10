@@ -92,7 +92,7 @@ def test_an_arabic_report_keeps_the_arabic_name(payroll):
 
 
 def test_a_bilingual_report_still_prints_the_latin_name_only(payroll):
-    """The bilingual behaviour is unchanged (Main, 7 Dec 2026)."""
+    """The bilingual behaviour is unchanged (7 Dec 2026)."""
     from app.bilingual_reports import build_bilingual
 
     def builder(language):
@@ -135,7 +135,7 @@ def test_the_custom_workbook_carries_the_same_date_and_number_formats(payroll):
     sheet = book.worksheets[0]
     money = [cell for row_cells in sheet.iter_rows() for cell in row_cells
              if cell.value == 6000]
-    # Item D (Main, 7 Dec 2026, 12:10 PM) supersedes batch 48 item T: the custom workbook printed 7,000.00 while
+    # Item D (7 Dec 2026, 12:10 PM) supersedes batch 48 item T: the custom workbook printed 7,000.00 while
     # the PDF prints 7,000, so a money column now carries the approved whole-pound format, not two decimals.
     assert money and all(cell.number_format == "#,##0" for cell in money)
 

@@ -1285,7 +1285,7 @@ def test_security_roster_uses_department_history_before_the_first_change(db_sess
         SecurityShiftAssignment(employee_id=guards[1].id, work_date=day, shift_pattern_id=p2.id),
     ])
     db_session.flush()
-    # Mo, 5 Dec 2026 (through Main, item B): a day with one guard on the books no longer refuses the month; it stays a
+    # Mo, 5 Dec 2026 (item B): a day with one guard on the books no longer refuses the month; it stays a
     # coverage gap for HR and nothing is approved as covered. Old pin: security_roster_requires_at_least_two_guards:2026-11-03.
     validate_security_roster(db_session, period_start=day, period_end=day)
     # After the move date the same roster is valid.
@@ -1511,7 +1511,7 @@ def _security_department_with_guards(db_session, count):
 
 
 def test_three_active_guards_with_one_off_cover_the_day_on_two_12_hour_shifts(db_session):
-    """Mo, 4 Dec 17:55 and 5 Dec 2026 (through Main, item A): the shift model follows the guards working that day, so
+    """Mo, 4 Dec 17:55 and 5 Dec 2026 (item A): the shift model follows the guards working that day, so
     three active guards with one OFF cover 24 hours on two 12-hour shifts and the day is approvable."""
     from app.attendance_workflow import validate_security_roster
 
@@ -1526,7 +1526,7 @@ def test_three_active_guards_with_one_off_cover_the_day_on_two_12_hour_shifts(db
 
 
 def test_no_security_department_does_not_block_reconciliation(db_session):
-    """Mo, 5 Dec 2026 (through Main, item B): the guard precondition applies only when a security department exists with
+    """Mo, 5 Dec 2026 (item B): the guard precondition applies only when a security department exists with
     registered employees, so a fresh install with no guards is not blocked."""
     from app.attendance_workflow import validate_security_roster
 
@@ -1542,7 +1542,7 @@ def test_one_guard_left_in_the_department_does_not_block_reconciliation(db_sessi
 
 
 def test_the_security_department_is_matched_by_its_stored_id_not_its_name(db_session):
-    """D-O1 (Mo through Main, 9 Dec 2026): the security paths matched the literal name "Security", so renaming the
+    """D-O1 (Mo, 9 Dec 2026): the security paths matched the literal name "Security", so renaming the
     department silently stopped the roster, the coverage check and both three-way adapters while the guards were still
     there. The first resolution remembers the department's id and later lookups use it; the name stays the fallback."""
     from app.models import SystemSetting

@@ -50,7 +50,7 @@ def _payslip_pdf(language, overtime_hours, absence_days):
             overtime_hours=Decimal(overtime_hours), overtime_amount=Decimal("100"),
             absence_days=Decimal(absence_days), absence_deduction=Decimal("200"),
             # The stored net has to be the sum of the sheet's own lines: basic 6,000 + overtime 100 - absence 200.
-            # It read 6,000 with lines totalling 5,900, which the payslip now refuses to print (Main, 10 Dec 2026).
+            # It read 6,000 with lines totalling 5,900, which the payslip now refuses to print (10 Dec 2026).
             net_pay=Decimal("5900"),
         ))
     try:

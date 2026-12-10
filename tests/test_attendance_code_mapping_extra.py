@@ -170,7 +170,7 @@ def test_code_matching_is_exact_after_normalize_and_leading_zeros_do_not_split_a
     """OWNER_QUESTION_7 settled (review of 9 Dec 2026, ATT-1): leading zeros do not make a different code.
 
     Numeric cell 5, 5.0, text '05' and the Arabic-Indic ٥ are one employee, which is the same form the system already
-    stores: `canonical_id` drops leading zeros for codes and fingerprint numbers (Mo, 5 Dec 2026, through Main). The
+    stores: `canonical_id` drops leading zeros for codes and fingerprint numbers (Mo, 5 Dec 2026). The
     clash check always read them that way, so matching that did not was the defect.
     """
     rows = [FP_HEAD, [5, 'x', D1, '08:00'], ['05', 'x', D1, '09:00'],

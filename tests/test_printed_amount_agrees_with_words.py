@@ -2,7 +2,7 @@
 
 A word error on a form that is signed and handed over is the one a person is held to in a dispute, so the check has to
 read the printed sheet: the number cell and the words cell, compared with each other, not the words function against
-itself (Main, 10 Dec 2026).
+itself (10 Dec 2026).
 """
 import re
 import unicodedata

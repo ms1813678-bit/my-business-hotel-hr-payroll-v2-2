@@ -2,7 +2,7 @@
 
 The request-time refusal is a production defect: the clerk sees a 500. The same finding at startup is a build defect,
 and it is what keeps a route like `POST /leave/month-review/earning/{c}/{e}/review` from reaching a user before anyone
-notices - it reached the gate through `writing=True`, not through a guard it called by name (Main, 10 Dec 2026).
+notices - it reached the gate through `writing=True`, not through a guard it called by name (10 Dec 2026).
 """
 import pytest
 from fastapi import FastAPI

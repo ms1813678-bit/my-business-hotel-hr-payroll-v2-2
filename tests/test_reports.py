@@ -173,7 +173,7 @@ def test_hr_report_preserves_employee_and_payroll_history():
                 assert workbook["Employees"].cell(5, 1).value == "MY-REPORT-0001"  # data starts under the header row
                 assert workbook["Attendance"].cell(5, 2).value == "MY-REPORT-0001"
                 # The English workbook prints the English leave type: Mo's rule is that each language's page is pure
-                # in its own language (Main, 7 Dec 2026, pack finding 4: the Arabic "تقرير الإجازات" titles and this
+                # in its own language (7 Dec 2026, pack finding 4: the Arabic "تقرير الإجازات" titles and this
                 # Arabic leave type in an EN export). The old pin expected Arabic inside an EN workbook.
                 assert workbook["Leave"].cell(5, 3).value == "Annual"
                 assert workbook["Payroll"].cell(5, 5).value == "MY-REPORT-0001"
@@ -378,7 +378,7 @@ def test_excel_datetime_writes_cairo_wall_time_not_utc():
 
 
 def test_all_modules_workbook_builds_a_partial_period_and_states_the_payroll_month():
-    """Mo, 6 Dec 2026 22:18 (through Main, answer to item 4): any file is built for the chosen period with all of
+    """Mo, 6 Dec 2026 22:18 (answer to item 4): any file is built for the chosen period with all of
     its calculations correct. The payroll sheet keeps the whole payroll month's figures and states that month's
     own period beside the month, so a partial request never prints a whole month under a partial header. The
     payroll report itself still refuses a partial month (tests/test_report_builder.py)."""
@@ -442,7 +442,7 @@ def test_all_modules_workbook_builds_a_partial_period_and_states_the_payroll_mon
 
 
 def test_build_document_turns_a_layout_refusal_into_the_approved_refusal():
-    """reportlab's LayoutError must not reach the clerk as a server error (Main, 7 Dec 2026)."""
+    """reportlab's LayoutError must not reach the clerk as a server error (7 Dec 2026)."""
     from reportlab.platypus.doctemplate import LayoutError
 
     from app.reports import LAYOUT_REFUSED, build_document

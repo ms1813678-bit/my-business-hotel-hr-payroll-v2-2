@@ -34,7 +34,7 @@ def main() -> None:
     silent = "--silent" in sys.argv[1:]
     if silent:
         # A silent install has nobody at the console: take the credentials from the
-        # environment the installer sets, and never prompt (Main, 4 Dec 2026).
+        # environment the installer sets, and never prompt (4 Dec 2026).
         username = (os.environ.get("MYHOTEL_SETUP_ADMIN_USER") or "").strip()
         password = os.environ.get("MYHOTEL_SETUP_ADMIN_PASSWORD") or ""
         if not username or not password:

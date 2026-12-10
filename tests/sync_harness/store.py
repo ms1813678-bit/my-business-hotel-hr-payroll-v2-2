@@ -389,7 +389,7 @@ def meta_set(connection: Connection, key: str, value: str) -> None:
 
 
 def next_counter(connection: Connection) -> int:
-    """Main's broadcast counter: every applied change gets the next value."""
+    """the broadcast counter: every applied change gets the next value."""
     current = int(meta_get(connection, "counter") or 1)
     meta_set(connection, "counter", str(current + 1))
     return current + 1

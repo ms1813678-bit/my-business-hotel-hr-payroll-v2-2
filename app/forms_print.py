@@ -43,7 +43,7 @@ REASON_LABELS_AR = {
 }
 # The owner's clearance Word template (app/templates/forms/clearance.docx) carries these four terms verbatim, so they
 # are no longer provisional; tests/test_forms_chinese_labels_from_template.py reads the template and fails if one of
-# them drifts (Main, 10 Dec 2026: take the Chinese terms from the hotel template when it has them).
+# them drifts (10 Dec 2026: take the Chinese terms from the hotel template when it has them).
 REASON_LABELS_ZH = {
     ClearanceReason.RESIGNATION: "辞职",
     ClearanceReason.CONTRACT_END: "合同期满",
@@ -77,7 +77,7 @@ class Sheet:
 
 @dataclass(frozen=True)
 class SingleSheet:
-    """One sheet carrying both languages, every statement once (Mo, 28 Nov 2026, through Main 5 Dec 2026 18:34).
+    """One sheet carrying both languages, every statement once (Mo, 28 Nov 2026, 5 Dec 2026 18:34).
 
     Each row is one field: the Arabic label with the Chinese label beneath it and one writing line. The paragraphs keep
     the approved text and order, each Arabic paragraph followed by its Chinese counterpart. Nothing is repeated per
@@ -91,7 +91,7 @@ class SingleSheet:
     paragraphs: tuple    # ((arabic paragraph, chinese paragraph), ...)
     signatures: tuple    # ((arabic label, chinese label), ...)
     # The long declaration text, when the owner reads it better as one Arabic block followed by one Chinese block
-    # (Mo, through Main 5 Dec 2026 18:46). Each item is ("ar"|"zh", (paragraph, ...)); empty keeps the interleaved pairs.
+    # (Mo, 5 Dec 2026 18:46). Each item is ("ar"|"zh", (paragraph, ...)); empty keeps the interleaved pairs.
     body_blocks: tuple = ()
 
 
@@ -128,7 +128,7 @@ def clean_date(value, label: str) -> str:
 
 
 def display_date(iso: str) -> str:
-    """The printed form shows DD/MM/YYYY; the stored and validated value stays ISO (Mo through Main, 5 Dec 2026)."""
+    """The printed form shows DD/MM/YYYY; the stored and validated value stays ISO (Mo, 5 Dec 2026)."""
     try:
         return _date.fromisoformat(iso).strftime("%d/%m/%Y")
     except (TypeError, ValueError):
@@ -154,7 +154,7 @@ def clean_national_id(value) -> str:
 def latin_name_for_the_sheet(employee_name: str, typed: str) -> str:
     """The Latin name a Chinese or English panel prints: what the clerk typed, else the generated spelling.
 
-    Main, 10 Dec 2026: the generator writes the name and the typed box wins over it. Only when there is nothing to
+    10 Dec 2026: the generator writes the name and the typed box wins over it. Only when there is nothing to
     spell does the sheet stop and ask for the Latin name, because a Chinese panel never prints the Arabic name.
     """
     from app.ar_translit import latin_spelling
@@ -198,7 +198,7 @@ def parse_receipt(form) -> WorkStartReceiptData:
         date=clean_date(form.get("date"), "التاريخ"),
         employee_name=receipt_name,
         # The Chinese block prints the Latin name; the screen has no box for it, so the generator writes it here and
-        # the block is never a dash on an employee whose name can be spelled (Main, 10 Dec 2026).
+        # the block is never a dash on an employee whose name can be spelled (10 Dec 2026).
         employee_name_latin=latin_name_for_the_sheet(receipt_name, ""),
         job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
         national_id=clean_national_id(form.get("national_id")),
@@ -209,7 +209,7 @@ def parse_receipt(form) -> WorkStartReceiptData:
 
 def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     _validate(data)
-    # The sheet prints whole pounds; the stored form keeps the piastres that were typed (Mo, 6 Dec 2026 via Main).
+    # The sheet prints whole pounds; the stored form keeps the piastres that were typed (Mo, 6 Dec 2026).
     amounts = {"advance": display_amount_text(data.advance_deduction) or "0",
                "basic": display_amount_text(data.basic_salary),
                "received": display_amount_text(data.amount_received)}
@@ -234,7 +234,7 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
     zh = Sheet(
         "zh", "ltr", HOTEL_ZH, "员工离职清算表",
         # The Chinese panel prints Chinese: a blank Latin name or Chinese title leaves a neutral dash rather than
-        # falling back to the Arabic string (Main, 7 Dec 2026, batch 50 item 5; item Z2 fixed the Word path).
+        # falling back to the Arabic string (7 Dec 2026, batch 50 item 5; item Z2 fixed the Word path).
         (("日期", display_date(data.date)), ("员工姓名", (data.employee_name_latin.strip() or "—")),
          ("职位", (data.job_title_zh.strip() or "—")), ("身份证/护照号", data.national_id.strip())),
         tuple(fill(p) for p in CLEARANCE_ZH_PARAGRAPHS),
@@ -245,7 +245,7 @@ def clearance_sheets(data: ClearanceFormData) -> tuple[Sheet, Sheet]:
 
 BLANK_LINE = "." * 46
 # A blank that sits inside a sentence stays short so it cannot wrap onto a line of its own
-# (Mo through Main, 5 Dec 2026: the long runs read as broken lines).
+# (Mo, 5 Dec 2026: the long runs read as broken lines).
 INLINE_BLANK = "." * 18
 
 
@@ -280,7 +280,7 @@ def blank_clearance_sheets() -> tuple[Sheet, Sheet]:
 def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
     from app.forms_receipt import receipt_values
     v = receipt_values(data)
-    # The Chinese block carries the Chinese job title when one is supplied, never the Arabic string (Main, 7 Dec 2026,
+    # The Chinese block carries the Chinese job title when one is supplied, never the Arabic string (7 Dec 2026,
     # item AA). The docx template keeps its own placeholder set, so this stays on the print sheet.
     zh_job_title = (getattr(data, "job_title_zh", "") or "").strip() or "—"
     ar = Sheet(
@@ -301,7 +301,7 @@ def receipt_sheets(data: WorkStartReceiptData) -> tuple[Sheet, Sheet]:
 
 def _declaration_blocks(ar: Sheet, zh: Sheet) -> tuple:
     """The declaration text as one Arabic block then one Chinese block, the same paragraphs in the same order, with the
-    separator drawn by the page between the two (Mo, through Main 5 Dec 2026 18:46). A sheet with a single sentence
+    separator drawn by the page between the two (Mo, 5 Dec 2026 18:46). A sheet with a single sentence
     keeps the interleaved pair, so the receipt is unchanged."""
     if len(ar.paragraphs) < 2 and len(zh.paragraphs) < 2:
         return ()

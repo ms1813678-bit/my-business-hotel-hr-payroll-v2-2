@@ -108,7 +108,7 @@ def test_reopened_run_with_monthly_only_overtime_is_not_sent_back_for_daily_revi
     """5cbcd55 made the daily requirement follow the month's evidence, so this run keeps the flag off on reopen.
 
     The old rule (a reopened run with an unpaid item carrying monthly overtime must go back for day-by-day review) was
-    replaced on 8 Dec 2026, item 3 of Main's list: a month whose overtime is monthly only is not sent back. The paid
+    replaced on 8 Dec 2026, item 3 of the list: a month whose overtime is monthly only is not sent back. The paid
     item's figures stay frozen across the reopen, which is the part of this test that still holds.
     """
     from app.models import AttendanceMonth,PayrollPayment

@@ -1,4 +1,4 @@
-"""The program must not start on a database that is not at its own migration head (Main, 9 Dec 2026).
+"""The program must not start on a database that is not at its own migration head (9 Dec 2026).
 
 A database left one revision behind answered /login, / and /employees with 200 while /staff-actions failed and
 /payroll dropped the connection, so the install looked healthy until the owner reached the broken screen.
@@ -75,7 +75,7 @@ def test_the_real_database_in_this_run_is_at_the_head():
 
 
 def test_the_sentence_the_owner_reads_never_carries_a_revision_id():
-    """Main, 9 Dec 2026: the screen says what to do, not which number is where. The ids belong in the log."""
+    """9 Dec 2026: the screen says what to do, not which number is where. The ids belong in the log."""
     state = schema_state(_Connection("0142_leave_ledger_year_key"))
     sentence = problem_sentence(state)
     assert "0142" not in sentence and "0143" not in sentence and "alembic" not in sentence.lower()
@@ -104,7 +104,7 @@ def test_only_the_exact_test_environment_turns_the_check_off():
 
 def test_a_device_that_is_not_a_browser_gets_the_sentence_as_json_not_a_500(monkeypatch):
     """The secondary device never sees a Windows screen: its /sync or /employees call must read the sentence, not a
-    NameError from the handler (Main, 9 Dec 2026)."""
+    NameError from the handler (9 Dec 2026)."""
     import asyncio
     from types import SimpleNamespace
 

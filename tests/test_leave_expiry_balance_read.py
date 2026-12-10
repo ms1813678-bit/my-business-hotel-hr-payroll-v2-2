@@ -1,6 +1,6 @@
 """The balance a screen shows is the raw ledger, read after the pass that marks what is due.
 
-Main's decision (9 Dec 2026): the automatic pass shows, it does not record. This file used to pin the opposite - one
+the decision (9 Dec 2026): the automatic pass shows, it does not record. This file used to pin the opposite - one
 read posted the due exclusion and the number dropped by exactly that amount. It now pins: the number the screen shows
 is the raw ledger, the grant comes back as due with the day it became due, the exclusion table stays empty, and a second
 read adds no second mark. A grant the engine cannot prove is still reported for HR.
@@ -44,7 +44,7 @@ def test_the_read_marks_the_due_grant_and_the_balance_stays_the_raw_ledger(prior
 
 @pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
 def test_a_pass_that_cannot_run_is_reported_as_a_failure_not_as_a_grant_waiting_for_hr(prior_year):
-    """A real failure and "a grant needs HR" are different states with different sentences (Main, 9 Dec 2026).
+    """A real failure and "a grant needs HR" are different states with different sentences (9 Dec 2026).
 
     This test used to pin the old merged behaviour: every failure was also appended to needs_review, so
     "تعذر تشغيل مراجعة المنح المنتهية" could never appear on the sheet because the review count always won.
@@ -61,7 +61,7 @@ def test_a_pass_that_cannot_run_is_reported_as_a_failure_not_as_a_grant_waiting_
 def test_a_busy_pass_shows_no_number_at_all_and_never_the_raw_ledger(monkeypatch):
     """While the startup pass still holds the lock after the wait, the screen says "preparing" and prints no number.
 
-    The raw ledger is never a fallback: a number that is too high is worse than "wait a moment" (Main, 9 Dec 2026).
+    The raw ledger is never a fallback: a number that is too high is worse than "wait a moment" (9 Dec 2026).
     """
     import app.leave_expiry_balance as module
     from app.db import SessionLocal

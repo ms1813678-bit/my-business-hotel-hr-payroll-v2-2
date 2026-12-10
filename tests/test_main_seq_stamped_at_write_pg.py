@@ -1,6 +1,6 @@
-"""Main numbers its own edits when it writes them, so the export order matches the write order.
+"""Instinct numbers its own edits when it writes them, so the export order matches the write order.
 
-Main, 9 Dec 2026: a main row written at 06.403 took main_seq=35 while the correction row written 1.5 s later took
+9 Dec 2026: a main row written at 06.403 took main_seq=35 while the correction row written 1.5 s later took
 main_seq=34. Cause: main's own rows waited for the next GET /sync/pull to be numbered, and the correction row was numbered
 in the push, so the newer row exported first. The fix numbers main's rows inside the transaction that writes them, in the
 order they are written.

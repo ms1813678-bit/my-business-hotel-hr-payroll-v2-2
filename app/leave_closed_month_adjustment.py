@@ -1,5 +1,5 @@
 """A correction of a CLOSED leave month is posted as an adjustment in the current open period (Mo, 4 Dec 2026 21:26,
-answer "1", through Main).
+answer "1").
 
 The closed month's receipt and its ledger rows are never touched: the difference between the corrected amount and what
 the closed month actually credited is posted as one adjustment ledger row per leave category in the current open leave
@@ -7,7 +7,7 @@ month, with its own immutable receipt and one audit row. A downward difference i
 negative (Mo 4 Dec 2026 21:23, answer "1"), because the balance is the running ledger sum and the shortfall carries
 against future accruals.
 
-The design choices below are technical settlements under Main's delegation: the adjustment month is the month of the
+The design choices below are technical settlements under the delegation: the adjustment month is the month of the
 evaluation date (today in Cairo), it must be later than the closed month and open, and the receipt keeps the closed month
 it corrects inside its plan. Review and apply are separate; apply needs the reviewed digest, human confirmation and a
 written reason.

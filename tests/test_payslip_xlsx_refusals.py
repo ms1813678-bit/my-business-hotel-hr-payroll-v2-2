@@ -1,6 +1,6 @@
 """The workbook refuses what the printed payslip refuses.
 
-Main, 10 Dec 2026: `/payslip.xlsx` caught neither refusal, so a record the PDF refuses reached HR as a server error,
+10 Dec 2026: `/payslip.xlsx` caught neither refusal, so a record the PDF refuses reached HR as a server error,
 and the workbook itself printed a page whose lines do not sum to its stored net. Both files answer the same two
 sentences with the same 409 now. Synthetic data only.
 """

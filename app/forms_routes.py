@@ -28,7 +28,7 @@ from app.dependencies import require_staff_write
 from app.form_engine import TemplateFillError
 from app.models import AdminAccount, AuditLog, Employee
 
-# Without a linked employee the gate cannot verify dues or debt at all, so the sheet is not printed (F-O2, Main
+# Without a linked employee the gate cannot verify dues or debt at all, so the sheet is not printed (F-O2, Instinct
 # 9 Dec 2026). It used to print with a warning in the toolbar; a signed clearance sheet carries figures nobody
 # checked, and the paper does not show that it was unchecked. This replaces the warn-only branch of Decision 3 for
 # this case only: a typed amount that differs from the computed dues is still a warning, never a refusal.
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 # Every refused document leaves one line naming the employee, the reason and the route. A refusal that only reaches the
 # page reads in the server log as a plain 200, so a sheet that never printed cannot be told from one that did
-# (Main, 10 Dec 2026).
+# (10 Dec 2026).
 REFUSAL_REASON_DEBT_OPEN = "debt_open_no_plan"
 REFUSAL_REASON_NEGATIVE_DUES = "negative_dues"
 
@@ -52,7 +52,7 @@ NO_EMPLOYEE_REFUSED = ("لا يمكن طباعة ورقة إخلاء الطرف 
 # reuses it on the server, so nothing new is written.
 DIFFERENCE_WARNING = "تنبيه: المبلغ المكتوب يختلف عن صافي المستحقات المحسوب. راجعه قبل الطباعة."
 
-# Mo's clearance decision, approved through Main on 7 Dec 2026: before a sheet prints with a typed amount that
+# Mo's clearance decision, approved on 7 Dec 2026: before a sheet prints with a typed amount that
 # differs from the computed dues, the clerk sees the amount written, the computed dues and the difference, in that
 # order, and confirms the print. The sentence is one line plus the three figures, and each language prints its own.
 CLEARANCE_WARNING = {
@@ -130,7 +130,7 @@ def forms_router(templates):
 
     def request_form_response(request, form, notice=""):
         """One sheet, one field set: Arabic with Chinese beneath in those two UIs, English only in the English UI
-        (Mo, 5 Dec 2026, through Main 18:36)."""
+        (Mo, 5 Dec 2026, 18:36)."""
         language = getattr(request.state, "language", "ar")
         response = templates.TemplateResponse(request=request, name="forms_request_print.html",
                                               context=dict(form=form, back="/forms", english=language == "en",
@@ -139,7 +139,7 @@ def forms_router(templates):
         return response
 
     def single_sheet_page(request, sheet, back, warning=None):
-        """One sheet with both languages, every statement once (Mo, 28 Nov 2026; Main 5 Dec 2026 18:34)."""
+        """One sheet with both languages, every statement once (Mo, 28 Nov 2026; 5 Dec 2026 18:34)."""
         labels = _page_labels(request)
         response = templates.TemplateResponse(request=request, name="forms_single_print.html",
                                               context=dict(sheet=sheet, back=back, warning=warning, **labels))
@@ -188,7 +188,7 @@ def forms_router(templates):
         """(year, warning) for the leave year this clearance settles.
 
         The settled year is the one the service ended in, so a sheet printed in January for someone who left in
-        December never reads January's empty year and warns falsely (reviewer 3 through Main, 8 Dec 2026).
+        December never reads January's empty year and warns falsely (reviewer 3, 8 Dec 2026).
         """
         today = today_cairo()
         year = article_125.settled_year(clearance_prefill.last_service_end(db, employee_id), today=today)
@@ -220,7 +220,7 @@ def forms_router(templates):
                               employee_name_latin=latin_name(employee)[:120],
                               # An empty Chinese title fills with the English one, so the Chinese panel always says
                               # what the person does; it never falls back to the Arabic title, which would put Arabic
-                              # letters in front of a Chinese reader (Mo through Main, 7 Dec 2026; Main, item Z2).
+                              # letters in front of a Chinese reader (Mo, 7 Dec 2026; Instinct, item Z2).
                               # Job titles are English in every language (Mo, 1 Dec 12:55/12:59), so the Chinese panel
                               # prints the stored English title instead of an empty Chinese field. position_zh stays
                               # stored; it is simply not what a printed sheet shows.
@@ -258,7 +258,7 @@ def forms_router(templates):
 
         A refusal the prefill can name is shown with its own sentence, the same one the connected screen shows: the
         clerk was told "the dues could not be confirmed" and went looking at the amounts while the actual cause was a
-        leave decision that was never saved (Main, 10 Dec 2026). Each refusal also leaves a log line.
+        leave decision that was never saved (10 Dec 2026). Each refusal also leaves a log line.
         """
         raw = form.get("employee_id")
         if raw is None or str(raw) == "":
@@ -286,7 +286,7 @@ def forms_router(templates):
             return message, None
         computed = None if result.net is None else Decimal(str(result.net.net))
         if computed is not None and computed < 0:
-            # Mo's decision through Main, 7 Dec 2026: when the computed dues are negative the sheet cannot be printed
+            # Mo's decision, 7 Dec 2026: when the computed dues are negative the sheet cannot be printed
             # at all. The clerk cannot type a negative received amount, so any printed sheet here carries an invented
             # figure, and a warning is not enough for that.
             refusal_line(where, employee_id, REFUSAL_REASON_NEGATIVE_DUES, NEGATIVE_DUES_REFUSED)
@@ -389,7 +389,7 @@ def forms_router(templates):
         leave_type = db.get(LeaveType, record.leave_type_id)
         # The balance on the sheet is read after the expiry engine has run for this employee, so an expired grant
         # is not shown as spendable, and a grant it cannot prove is named instead of quietly lowering the number
-        # (item 15, Main 9 Dec 2026).
+        # (item 15, 9 Dec 2026).
         before, review = None, dict(needs_review=[], pass_failed=None)
         if leave_type.tracks_balance:
             view = expiry_aware_balance(db, employee_id=employee.id, leave_type_id=leave_type.id)
@@ -406,7 +406,7 @@ def forms_router(templates):
     def clearance_confirmed(db, form, admin, language, ident, where=""):
         """(blocked, warning, form, detail) with the difference detail, and the confirmation rule applied.
 
-        Mo's decision through Main, 7 Dec 2026: a sheet whose written amount differs from the computed dues prints
+        Mo's decision, 7 Dec 2026: a sheet whose written amount differs from the computed dues prints
         only after the clerk confirms, and the difference is recorded in the audit with the confirming user's name.
         The first submit shows the three figures on the page; the page then carries the confirmation, so the second
         submit prints. Nothing is recorded until the sheet is actually printed: the line itself is written by

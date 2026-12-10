@@ -31,9 +31,9 @@ class WorkStartReceiptData:
     national_id: str
     start_date: str
     # The Chinese section prints the Latin name, never the Arabic (Mo's rule: every page is one language); the
-    # clearance does the same through employee_name_latin (Main, 6 Dec 2026).
+    # clearance does the same through employee_name_latin (6 Dec 2026).
     employee_name_latin: str = ""
-    # The Chinese section prints the Chinese job title when one is supplied, never the Arabic (Main, 7 Dec 2026,
+    # The Chinese section prints the Chinese job title when one is supplied, never the Arabic (7 Dec 2026,
     # item AA). Nothing in the UI fills it today, so the block shows a neutral dash instead of Arabic letters.
     job_title_zh: str = ""
 

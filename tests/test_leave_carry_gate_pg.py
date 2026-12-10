@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:51 (through Main, option 1): a leave confirmed in a new year cannot consume the previous year's balance
+"""Mo, 5 Dec 2026 00:51 (option 1): a leave confirmed in a new year cannot consume the previous year's balance
 before that year's close is recorded. The gate runs inside confirm_leave, in the same transaction as the usage write, and
 the AI confirm action carries the same identity as the route so both paths are refused the same way."""
 from datetime import date

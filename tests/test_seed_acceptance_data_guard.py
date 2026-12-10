@@ -1,7 +1,7 @@
 """The acceptance seeder refuses anything that is not a test database.
 
 It writes leave records and insurance entries for every active employee. Run by mistake against the hotel's own
-database it would pollute real data, and nothing in the script can undo that (Main, 10 Dec 2026), so the refusal is the
+database it would pollute real data, and nothing in the script can undo that (10 Dec 2026), so the refusal is the
 first thing it does and it names what is missing.
 """
 

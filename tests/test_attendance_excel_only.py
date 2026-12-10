@@ -42,7 +42,7 @@ def test_set_clear_audit_and_roles(db):
     with pytest.raises(eo.ExcelOnlyRefused):
         eo.set_flag(db, actor=who(), employee_id=eid)
     # Finance cannot set or clear the Excel-only flag: it is the HR manager's and the HR assistant's decision
-    # (Mo through Main, 7 Dec 2026). Finance keeps its attendance access; this flag is not part of it.
+    # (Mo, 7 Dec 2026). Finance keeps its attendance access; this flag is not part of it.
     with pytest.raises(eo.ExcelOnlyRefused):
         eo.clear_flag(db, actor=who("finance"), employee_id=eid)
     assert eo.is_flagged(db, eid)
@@ -73,7 +73,7 @@ def test_the_flag_is_read_in_the_month_it_was_in_force(db):
     assert eo.flagged_ids(db, date(2026, 11, 1)) == set(), "November priced before the flag existed"
     assert eo.flagged_ids(db, date(2026, 12, 1)) == {eid}
     assert eo.flagged_ids(db, date(2027, 3, 1)) == {eid}, "still in force"
-    # A month is read on its last day (Main, 9 Dec 2026): cleared on 20 December, December is a fingerprint month.
+    # A month is read on its last day (9 Dec 2026): cleared on 20 December, December is a fingerprint month.
     eo.clear_flag(db, actor=who("assistant_manager"), employee_id=eid, today=date(2026, 12, 20))
     assert eo.flagged_ids(db, date(2026, 12, 1)) == set(), "it was off when December ended"
     assert eo.flagged_ids(db, date(2027, 1, 1)) == set(), "and it stays off for January"

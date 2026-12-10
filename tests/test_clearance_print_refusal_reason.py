@@ -1,7 +1,7 @@
 """A refused clearance print says why, and leaves a log line.
 
 The print route answered every refusal with one sentence about the dues and the debt, so a clerk whose actual problem
-was a leave decision that was never saved went looking at the amounts (Main, 10 Dec 2026). The sentence the prefill
+was a leave decision that was never saved went looking at the amounts (10 Dec 2026). The sentence the prefill
 already knows is now the one shown, and each refusal is logged with the employee, the reason and the route: a refusal
 that only reaches the page reads in the server log as a plain 200.
 

@@ -1,4 +1,4 @@
-"""Article 125 as a warning, never a block (Main's queue item 4, 8 Dec 2026).
+"""Article 125 as a warning, never a block (the queue item 4, 8 Dec 2026).
 
 The employee's annual leave must reach fifteen days in the leave year, six of them consecutive. The program warns when
 the recorded year falls short of either; it does not refuse a clearance and it does not refuse a cash payment. The
@@ -8,9 +8,9 @@ its line when the sheet is printed or issued as Word. A screen that only display
 
 The year judged is the leave year being settled, never the year the paper happens to be printed in: a clearance printed
 in January for someone who left in December is about that December's leave year, so January's empty year never raises a
-false "fewer than 15 days" (reviewer 3 through Main, 8 Dec 2026).
+false "fewer than 15 days" (reviewer 3, 8 Dec 2026).
 
-The rule runs from 8 December 2026 (Main). Before that date nothing is shown or logged, so a payment made earlier is
+The rule runs from 8 December 2026 . Before that date nothing is shown or logged, so a payment made earlier is
 never rewritten by a rule that did not exist.
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""A payroll run can be cancelled, and a month with nobody in service never creates one (Main, 10 Dec 2026).
+"""A payroll run can be cancelled, and a month with nobody in service never creates one (10 Dec 2026).
 
 An empty run was a one-click trap: it could be created, approval refused it, close needs an approved run, nothing
 deletes a run, and the later-month guard then refused every month after it. The hotel would need a database to get out,
@@ -117,7 +117,7 @@ def test_the_run_page_offers_the_cancel_and_the_payroll_page_explains_the_empty_
 
 
 def test_the_same_month_can_be_created_again_after_its_run_was_cancelled(db):
-    """The measured defect (Main, 10 Dec 2026): UNIQUE (period_start) kept the cancelled row holding November, so the
+    """The measured defect (10 Dec 2026): UNIQUE (period_start) kept the cancelled row holding November, so the
     month could never be rebuilt. Cancelling exists to rebuild a month with corrected figures."""
     from app.models import EmployeeServicePeriod
     _approved_month(db)

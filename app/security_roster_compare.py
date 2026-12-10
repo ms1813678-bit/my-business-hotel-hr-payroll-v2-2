@@ -79,7 +79,7 @@ def compare_one_assignment(
     evidence_start = scheduled_start - timedelta(minutes=margin_minutes)
     evidence_end = scheduled_end + timedelta(minutes=margin_minutes)
 
-    # Mo, 5 Dec 2026 (through Main, item D): clock-in is compared at minute precision, not to the exact second, so a
+    # Mo, 5 Dec 2026 (item D): clock-in is compared at minute precision, not to the exact second, so a
     # program export with HH:MM and a device export with HH:MM:SS do not send every day to manual review. The fingerprint
     # stays the primary evidence; only the seconds are dropped before comparing.
     def _to_minute(value: datetime) -> datetime:

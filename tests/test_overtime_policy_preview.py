@@ -19,14 +19,14 @@ def test_explicit_basic_only_divisor30_then_day_hours(divisor,expected,expected_
         result=preview_overtime_day(**(args()|{'rate_divisor_hours':divisor}))
         assert result.hourly_rate==Decimal(9000)/30/divisor  # basic only (Mo 29 Nov 2026 9:06:51 AM, "1")
         # Re-pinned 10 Dec 2026: used to pin the 50-digit product hourly_rate*2 (66.666... for divisor 9); now pins the
-        # payroll's own money for the same hours, 9000*2/30/9 = 66.666... -> 66.67 (ORDER-1/2, Main 10 Dec 2026).
+        # payroll's own money for the same hours, 9000*2/30/9 = 66.666... -> 66.67 (ORDER-1/2, 10 Dec 2026).
         assert result.amount_before_rounding==expected_amount
         assert result.review_issue is None
 
 
 @pytest.mark.parametrize('divisor',[12,0,7,10,-8,8.0,True])
 def test_only_8_and_9_are_divisors(divisor):
-    # The owner's rule (5 Dec 2026, through Main): 8 for everyone, 9 for maintenance. 12 was a leftover of an earlier rule.
+    # The owner's rule (5 Dec 2026): 8 for everyone, 9 for maintenance. 12 was a leftover of an earlier rule.
     with pytest.raises(ValueError):
         preview_overtime_day(**(args()|{'rate_divisor_hours':divisor}))
 

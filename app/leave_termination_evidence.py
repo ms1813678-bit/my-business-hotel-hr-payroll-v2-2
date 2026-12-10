@@ -89,7 +89,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
     # shared restore gate on the middleware connection, so an exclusive lock on the same key in the same request
     # waits on its own request and dies at the 3-second lock_timeout (LockNotAvailable) - which is how the
     # clearance screen answered 500 for every employee with a saved leave decision and a carried month
-    # (measured from the log and pg_stat_activity, Main 10 Dec 2026). Callers that write after this read pass
+    # (measured from the log and pg_stat_activity, 10 Dec 2026). Callers that write after this read pass
     # writing=True and keep the exclusive gate; the table locks below are SHARE MODE, compatible with readers.
     if writing:
         from app.write_guards import leave_write_guard
@@ -117,7 +117,7 @@ def read_termination_evidence(db,*,selection_id,department_id,end_work_date,
         month_start=end_work_date.replace(day=1),current_insurance_years=current_insurance_years,
         age_evaluation_dates=age_evaluation_dates,release_evaluated_on=release_evaluated_on,evidence_end=end_work_date,
         writing=writing,**identity)
-    # Mo 4 Dec 2026 21:12 (through Main): when the hire date was reset on rehire, the current service period is computed
+    # Mo 4 Dec 2026 21:12 : when the hire date was reset on rehire, the current service period is computed
     # by itself like a new employee. Earlier periods are not this employment, so they add no scope question and their
     # cash-outs do not count (cashout_status is bounded by the period that ends on the final work day).
     rehire_reset=(hire is not None and len(periods)>1 and any(p.start_date==hire for p in periods)

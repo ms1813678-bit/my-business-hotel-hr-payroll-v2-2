@@ -4,7 +4,7 @@ month is posted, and it must settle the completed year's numbers, not the new ye
 The screen takes its source from the completed December of the year being settled. It used to read the employee's
 newest month earning instead, so posting January of the next year hid the completed December and the screen answered
 400 for a settlement that was fine. The same wrong source would have settled the new year: the review numbers are
-pinned here before and after the January posting and must be identical (Main, 10 Dec 2026; decision at
+pinned here before and after the January posting and must be identical (10 Dec 2026; decision at
 knowledge/decisions/my-business-hotel-leave-attendance-rules.md:54: January may be recorded before the previous year
 is closed; the close is required only before a cash-out or a carry-over, and the settlement is both).
 """

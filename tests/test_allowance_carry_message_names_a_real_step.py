@@ -1,4 +1,4 @@
-"""The allowance refusal names a step the app has (Main, 10 Dec 2026).
+"""The allowance refusal names a step the app has (10 Dec 2026).
 
 It used to say "edit the carry first", and no screen edits carried_out_amount: it is computed from the month's net. The
 refusal now says which of the two situations the month is in, and names the exit that exists - cancelling a draft later

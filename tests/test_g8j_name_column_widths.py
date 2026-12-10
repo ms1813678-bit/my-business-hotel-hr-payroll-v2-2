@@ -43,7 +43,7 @@ def test_floor_yields_when_others_would_squeeze():
 
 def test_widths_never_exceed_the_available_width():
     """Whatever the column count, the widths add up to the available width and none is negative, so the table cannot
-    run past the page frame (Main, 7 Dec 2026)."""
+    run past the page frame (7 Dec 2026)."""
     for count in range(1, 31):
         cols = [("emp_name", "اسم الموظف", False)] + [(f"c{i}", "x", True) for i in range(count - 1)]
         widths = _detail_col_widths(cols, 777.19)
@@ -174,5 +174,5 @@ def test_custom_pdf_main_table_uses_name_floor(monkeypatch):
     main = max((w for w in captured if w and len(w) == 10 and sum(w) < 900), key=sum)  # the payroll detail table
     assert abs(main[0] - 33 * MM) < 0.01
     assert all(w >= 18 * MM for w in main[1:])
-    # The table must sit inside the A4 landscape frame, not run past it (Main, 7 Dec 2026).
+    # The table must sit inside the A4 landscape frame, not run past it (7 Dec 2026).
     assert sum(main) <= landscape(A4)[0] - 2 * 10 * MM

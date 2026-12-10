@@ -1,4 +1,4 @@
-"""Mo, 4 Dec 2026 22:40 (through Main): every printed and exported page is white, not beige, to save ink.
+"""Mo, 4 Dec 2026 22:40 : every printed and exported page is white, not beige, to save ink.
 
 Header fills and the cream label and total cells stay. This pins the page fill of the three PDF builders that used to
 paint the whole sheet cream, reading the colour operators out of the generated PDF itself.

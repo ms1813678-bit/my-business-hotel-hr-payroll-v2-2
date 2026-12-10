@@ -1,6 +1,6 @@
 """The one reserved account a scheduled system action writes as.
 
-Days that have expired are not balance from the moment their window closes (Main, 9 Dec 2026), so the
+Days that have expired are not balance from the moment their window closes (9 Dec 2026), so the
 exclusion is posted by the system itself rather than by whoever happens to open a screen. A ledger row
 needs an actor, and the audit must never confuse that actor with a human HR action, so the system acts as
 its own reserved account.

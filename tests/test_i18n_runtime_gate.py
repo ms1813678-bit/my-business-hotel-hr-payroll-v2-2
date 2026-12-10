@@ -1,4 +1,4 @@
-"""The runtime i18n gate (Main, 9 Dec 2026): no English or Chinese page may render one Arabic character.
+"""The runtime i18n gate (9 Dec 2026): no English or Chinese page may render one Arabic character.
 
 The static audit reads templates and the translation layer rewrites HTML text nodes. Neither sees a string built inside
 `<script>`, and that is exactly how `/staff-actions` kept the Arabic word for "delete" on the English and Chinese pages.

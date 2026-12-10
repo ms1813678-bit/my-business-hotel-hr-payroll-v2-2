@@ -10,19 +10,19 @@ Rules kept here (writer defaults unless marked):
   and a set of an already-applied value is idempotent, so a retry is safe.
 - Applied values are NOT journaled on this device (the journal hook is suppressed for the page). Otherwise the device would
   push main's own values back to main as if it had edited them.
-- Main's values win on this device. A local edit not yet pushed to the same field is overwritten here; main decides at the
+- the values win on this device. A local edit not yet pushed to the same field is overwritten here; main decides at the
   next push whether that edit is a conflict (design rules 3 and 4). A device should push before it pulls.
 - A record whose insert the LOCAL database refuses (main's default leave types carry the same `code` as the ones this
   device made for itself before pairing) is isolated once and its remaining field rows are dropped with it: the page
   commits, the record is named as one pending conflict, and the counter moves past it. Without that, the first refused
   insert dropped the half-built record and the next field row for the same uid opened a new half-built record that could
   never complete, so the last page always ended `new_record_incomplete` and the device never applied anything again
-  (Main, 9 Dec 2026: first pull after pairing refused with 0 rows, every pull after it the same).
+  (9 Dec 2026: first pull after pairing refused with 0 rows, every pull after it the same).
 - A record this device already has under a different uid, with the same natural key main uses (leave_types.code), is
   replaced by main's record: the row this app made for itself is removed and main's is inserted with main's uid, so one
   row per code and main's references resolve. The uid is write-once (guard and trigger), so it cannot be adopted in
   place. When something local still points at the row, the database refuses the delete, the record is named once in the
-  audit, and the page continues (Main, 9 Dec 2026).
+  audit, and the page continues (9 Dec 2026).
 - A row for a record this device does not have creates it (Mo, 30 Nov 2026, Q-A option 1: new employees reach devices on
   every sync). The record is built from the field rows main sent, and inserted once its required columns are all there
   (employees: code, full name, department, hire date; the columns this role may not read get the same never-real
@@ -60,7 +60,7 @@ log = logging.getLogger(__name__)
 # Reference data this app can make on both sides with the same natural key main uses: the six default leave types (code)
 # and the eight standard departments scripts/seed_departments.py writes (name, unique). A device that has them under its
 # own uids would otherwise collide on every first pairing, so the row it made for itself is replaced by main's record and
-# main's uid is the one that survives (Main, 9 Dec 2026).
+# main's uid is the one that survives (9 Dec 2026).
 # NOT here on purpose: employees. Two devices that each typed employees before pairing hold real, conflicting records, not
 # two copies of the same reference row; merging them automatically would show a person twice or change a code with a
 # salary and leave history behind it. That decision stays with a person, and a secondary device must not create employees
@@ -105,12 +105,12 @@ def _ready(entity, values):
 
 
 def _adopt_local_reference(db, entity, uid, values):
-    """Main and this device mean the same reference row: give main's record the place of the row this device made.
+    """Instinct and this device mean the same reference row: give main's record the place of the row this device made.
 
     In ONE savepoint (the row's own): insert main's record, move every local reference onto it, delete the local row,
     and count the references before and after - a table that pointed at the local row must point at main's row the same
     number of times, and nothing may point at the local row afterwards. Any failure rolls the whole thing back and the
-    caller names a conflict instead. The uid guard is untouched: this never changes a sync_uid, it replaces a row (Main,
+    caller names a conflict instead. The uid guard is untouched: this never changes a sync_uid, it replaces a row (
     9 Dec 2026, decision (b): one path for reference data only).
     """
     column = _NATURAL_KEY.get(entity)
@@ -154,7 +154,7 @@ def _adoption_sides(db, entity, values):
     """(field, device value, device uid, main value) for the local row that holds this natural key, or None.
 
     Read inside the row's savepoint, so it is the device's own value as it was before anything moved. A conflict row
-    without values leaves the manager deciding blind (Main, 9 Dec 2026).
+    without values leaves the manager deciding blind (9 Dec 2026).
     """
     column = _NATURAL_KEY.get(entity)
     if column is None or values.get(column) is None:
@@ -204,8 +204,8 @@ def _build_pending(db, entity, uid, values):
 def _audit_main_overwrite(db, state, entity, uid, column, old, new):
     """Record a reference value main changed on a row this device already had, with both values.
 
-    Main is the reference for reference data, so the value is written; it must not happen without a trace the manager can
-    see (Main, 9 Dec 2026).
+    Instinct is the reference for reference data, so the value is written; it must not happen without a trace the manager can
+    see (9 Dec 2026).
     """
     from app.models import AuditLog
     import json
@@ -231,7 +231,7 @@ def _apply_marker(db, entity, uid, op, row):
     if op == "create":
         # A record coming back (an accepted undelete on main) is the one case where this device must forget that the
         # record was deleted: the tombstone goes before the record's rows arrive, otherwise they would be refused as
-        # rows for a deleted record and the record would never reappear here (Main, 9 Dec 2026, decision (c)).
+        # rows for a deleted record and the record would never reappear here (9 Dec 2026, decision (c)).
         db.execute(delete(SyncDeviceTombstone).where(SyncDeviceTombstone.entity == entity,
                                                      SyncDeviceTombstone.uid == uid))
         return False
@@ -290,15 +290,15 @@ def _apply_row(db, row, pending=None, state=None):
     if obj is not None and _NATURAL_KEY.get(entity) == column and getattr(obj, column) != value:
         # The same name (or code) already belongs to another row on this device: main's record cannot take the value
         # without overwriting a record the hotel made, and the database would refuse the update as a bare error. Name
-        # both sides instead, so a person decides (Main, 9 Dec 2026: anything that cannot be fixed automatically must be
+        # both sides instead, so a person decides (9 Dec 2026: anything that cannot be fixed automatically must be
         # named and shown).
         model = _model(entity)
         holder = db.scalar(select(model).where(getattr(model, column) == value, model.id != obj.id))
         if holder is not None:
             raise _Refused("local_duplicate_in_use",
                            sides=(column, getattr(holder, column), holder.sync_uid, value))
-        # No other row holds it: main renames this device's row. Main is the reference, so the value is written, and the
-        # overwrite is recorded with both values instead of happening silently (Main, 9 Dec 2026).
+        # No other row holds it: main renames this device's row. Instinct is the reference, so the value is written, and the
+        # overwrite is recorded with both values instead of happening silently (9 Dec 2026).
         _audit_main_overwrite(db, state, entity, uid, column, getattr(obj, column), value)
     if obj is None:   # a record this device does not have yet: collect its fields, insert when complete
         entry = pending.setdefault(key, {"values": {}, "seqs": []})
@@ -317,7 +317,7 @@ def _apply_row(db, row, pending=None, state=None):
             except Exception:
                 # The row's own savepoint is undone by the caller, so the device's row and every reference to it are
                 # exactly as they were before this page. The record is named as a conflict instead of the failure
-                # escaping and refusing the whole page for good (Main, 9 Dec 2026).
+                # escaping and refusing the whole page for good (9 Dec 2026).
                 log.warning("reference adoption failed for %s %s", entity, uid, exc_info=True)
                 raise _Refused("reference_adoption_incomplete", sides=sides) from None
         if adopted is not None:
@@ -466,7 +466,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                     # page: it is isolated in its own savepoint, recorded as a pending conflict for the manager, and the rest
                     # of the page continues with the counter advancing past it (decision 54, and the 27 Nov rule that a
                     # second device making the same code takes a new serial). Without the savepoint the whole page was
-                    # refused and the same page came back forever, which wedged the device for good (Main, 9 Dec 2026).
+                    # refused and the same page came back forever, which wedged the device for good (9 Dec 2026).
                     nested = db.begin_nested()
                     before_new = {id(o) for o in db.new}
                     try:
@@ -474,7 +474,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         nested.commit()
                     except _Refused as exc:
                         # A row this device cannot use (its parent never arrived, a value it cannot decode) is skipped
-                        # and audited instead of stopping the page (Main, 9 Dec 2026, decision (b)): a device wedged
+                        # and audited instead of stopping the page (9 Dec 2026, decision (b)): a device wedged
                         # on one row stops everything and nobody can see why, which is worse than a recorded gap.
                         # The row is named in the audit with its table, uid, field and the reason, and the counter
                         # moves past it so the same page is not fetched again.
@@ -488,7 +488,7 @@ def apply_pull_page(session_factory, state: DeviceState, body, *, fault=None) ->
                         if exc.reason == "reference_adoption_incomplete":
                             # A record that could not take its place on this device is a decision for the manager, and a
                             # decision needs both values: the row goes on the conflicts list with the device's value and
-                            # uid beside main's, while the audit keeps why the device refused it (Main, 9 Dec 2026).
+                            # uid beside main's, while the audit keeps why the device refused it (9 Dec 2026).
                             duplicates.append((row, exc.sides))
                         if exc.reason == "local_duplicate_in_use" and exc.sides is not None:
                             # Both sides, for the one conflict row this record gets. Written after the savepoint.
@@ -549,7 +549,7 @@ def _note_scope_version(db, state, seen):
     """Remember the permission definition the applied answer was built from, and record a change of it once.
 
     The device does not stop: a device on the hotel's own network that nobody refreshed is better off with one column
-    missing than standing still (Main, 9 Dec 2026). What it must not do is stay quiet about it, so the change is written
+    missing than standing still (9 Dec 2026). What it must not do is stay quiet about it, so the change is written
     where the sync screen reads it.
     """
     from app.models import AuditLog

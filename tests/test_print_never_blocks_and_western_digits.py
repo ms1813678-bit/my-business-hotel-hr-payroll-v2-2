@@ -1,6 +1,6 @@
 """Payroll printouts never block on a translated field, stay on one page where they must, and print Western digits.
 
-Mo's decisions through Main, 7 Dec 2026: printing never waits on an empty Latin name or an empty Chinese title;
+Mo's decisions, 7 Dec 2026: printing never waits on an empty Latin name or an empty Chinese title;
 the payslip and the employee card each fit one page (the card gives up change-log rows, never a second page);
 every payroll document prints Western digits. Synthetic data only.
 """
@@ -98,7 +98,7 @@ def test_payslip_stays_on_one_page(payroll):
 
 
 def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
-    """Mo through Main, 7 Dec 2026: the card is one page. A long change log gives up rows, never a second page."""
+    """Mo, 7 Dec 2026: the card is one page. A long change log gives up rows, never a second page."""
     import re
 
     import app.employee_card_pdf as card
@@ -123,7 +123,7 @@ def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
 
 
 def test_salary_certificate_spells_the_arabic_name_when_the_latin_name_is_empty():
-    """Main, 10 Dec 2026 2:06pm (after the printed-forms sweep): the Arabic block takes the Arabic name, the English and
+    """10 Dec 2026 2:06pm (after the printed-forms sweep): the Arabic block takes the Arabic name, the English and
     Chinese blocks take the Latin one, and the hand-typed Latin box beats the generator. So an empty Latin box is spelled
     from the Arabic name, never printed as Arabic on the English sheet (the old fallback this test used to pin)."""
     from app.salary_certificate_text import paragraphs

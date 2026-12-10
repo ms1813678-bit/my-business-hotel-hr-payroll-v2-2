@@ -64,9 +64,9 @@ _ACCEPTABLE = {"same_field_changed": "set", "delete_against_edit": "delete"}
 def _undelete_ops(conflict):
     """Accepting an edit on a deleted record: bring the record back, then write the device's edit on top.
 
-    Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Main deleted the row and keeps no values for it, so
+    Mo, 27 Nov 2026 (2): the manager decides, so accept has to work. Instinct deleted the row and keeps no values for it, so
     the record is rebuilt from the device's own copy, which travelled with the session and is stored on the conflict
-    (Main, 9 Dec 2026, decision (c)). The first op is a marked create, so every device is told the record came back and
+    (9 Dec 2026, decision (c)). The first op is a marked create, so every device is told the record came back and
     drops its tombstone before the record's rows arrive.
 
     No snapshot means no accept: the button stays closed with a reason instead of rebuilding half a record. That is a
@@ -124,7 +124,7 @@ def resolve_conflict(conflict, decision):
     reason = conflict.get("reason")
     # unique_collision is rejectable: the device's value collided with a unique field of another record, and rejecting it
     # (main's value stays) is a decision the manager can make. Accept has no rule for it and is refused below
-    # (Main, 9 Dec 2026: the manager decides in the list, so every recorded reason needs at least one decision).
+    # (9 Dec 2026: the manager decides in the list, so every recorded reason needs at least one decision).
     if reason not in ("same_field_changed", "delete_against_edit", "edit_on_deleted", "create_on_deleted",
                       "unique_collision"):
         raise SyncLogError("unknown conflict reason")

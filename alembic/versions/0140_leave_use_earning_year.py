@@ -1,4 +1,4 @@
-"""A day of leave carries its earning year, so a request across the year boundary writes one row per year (Main).
+"""A day of leave carries its earning year, so a request across the year boundary writes one row per year .
 
 `ck_leave_ledger_source_identity` allowed `earning_year` only on rows that also carried a source identity
 (`source_operation_key`, `source_digest`, `released_on`), which is the shape of an imported or carried row. The

@@ -1,4 +1,4 @@
-"""Mo's overtime divisor rule (5 Dec 2026 through Main): 8 hours for everyone, 9 for the departments HR names."""
+"""Mo's overtime divisor rule (5 Dec 2026): 8 hours for everyone, 9 for the departments HR names."""
 import pytest
 from app.models import Department, Employee
 from app.overtime_divisor import (DIVISOR, MAINTENANCE_DIVISOR, rate_divisor,

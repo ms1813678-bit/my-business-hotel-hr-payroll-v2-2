@@ -86,8 +86,8 @@ def _answer_with_main_value(db, entity, uid, field, main_value):
     """Queue main's own change row for a field the device lost, so the next pull brings main's value to that device.
 
     A conflicted row is consumed without a main_seq stamp, so the device never hears what main kept and goes on showing
-    the value that lost. Main answers with its own row (new value = what main holds), the conflict row stays pending for
-    the decision screen, and the device converges on the value the payroll report already shows (Main, 9 Dec 2026).
+    the value that lost. Instinct answers with its own row (new value = what main holds), the conflict row stays pending for
+    the decision screen, and the device converges on the value the payroll report already shows (9 Dec 2026).
     """
     from app.sync_apply_writer import CORRECTIONS_KEY
     from app.sync_change_log import value_of
@@ -188,7 +188,7 @@ def apply_session(db, *, device_id, role, rows, applied, main_values, main_delet
     for c in ops.conflicts:
         main_value = main_values.get((c["entity"], c["uid"], c["field"]))
         # The device's full copy of the record travels with the session, so a conflict about a record main deleted can
-        # be resolved by rebuilding it: main has no values of its own for a row it deleted (Main, 9 Dec 2026, (ج)).
+        # be resolved by rebuilding it: main has no values of its own for a row it deleted (9 Dec 2026, (ج)).
         snapshot = (record_snapshots or {}).get(c["uid"]) if c["reason"] in (
             "edit_on_deleted", "create_on_deleted") else None
         db.add(SyncConflict(

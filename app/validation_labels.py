@@ -7,7 +7,7 @@ submitted input value.
 """
 
 FIELD_LABELS_AR = {
-    # Keys that reached a page as their own name before they were listed here (Main, 10 Dec 2026).
+    # Keys that reached a page as their own name before they were listed here (10 Dec 2026).
     "attendance_bonus": "مكافأة الحضور",
     "performance_bonus": "مكافأة الأداء",
     "occupancy_bonus": "مكافأة الإشغال",

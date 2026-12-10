@@ -1,6 +1,6 @@
 """Variant A: a register column that is zero for every employee stays off the page, and the employee cell is two paragraphs.
 
-The owner picked variant A (Mo, 7 Dec 2026 through Main). Nothing pinned the two parts of it that HR sees: the five
+The owner picked variant A (Mo, 7 Dec 2026). Nothing pinned the two parts of it that HR sees: the five
 register tests checked page size, figures, formulas and the logo, so the deduction total, the carried-out column and
 the old single-paragraph employee cell could all come back and CI would stay green. Synthetic data only.
 """
@@ -280,7 +280,7 @@ def test_the_three_signature_labels_each_print_in_their_own_block():
     """A merged block keeps only its top-left value, so the labels belong in columns 1, 4 and 7.
 
     Written at 1, 3 and 5 the second and third fell inside blocks that start before them and were dropped by the merge:
-    the printed file carried «إعداد الموارد البشرية» alone (reviewer 3 through Main, 8 Dec 2026; measured on the built
+    the printed file carried «إعداد الموارد البشرية» alone (reviewer 3, 8 Dec 2026; measured on the built
     workbook before the fix, A12 had the label and D12 and G12 were empty).
     """
     from app.payroll_register import build_payroll_register_xlsx
@@ -299,7 +299,7 @@ def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
 
     Basic 3,000 with a 3,606.78 deduction holds the net at zero and carries 606.78. The old gap formula read the whole
     carry as a rounding difference: 607 printed in «فرق التقريب» beside the same 607 in «مرحَّل إلى الشهر التالي», and
-    the column total summed the carries (reviewer 3 through Main, 8 Dec 2026). The row must read across as
+    the column total summed the carries (reviewer 3, 8 Dec 2026). The row must read across as
     earnings - deductions + carried = net.
     """
     from app.payroll_register import build_payroll_register_xlsx

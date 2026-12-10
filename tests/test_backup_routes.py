@@ -83,10 +83,10 @@ def test_backup_page_and_mutations_are_admin_and_csrf_protected(backup_client):
 
 
 def test_manual_backup_without_a_chosen_folder_succeeds_into_the_default_one(backup_client, tmp_path, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: no chosen folder means the default folder, and the run finishes there.
+    """Mo, 7 Dec 2026: no chosen folder means the default folder, and the run finishes there.
 
     The PostgreSQL tools are stubbed so this run reaches the end on purpose: CI showed it succeeding where pg_dump
-    exists, and a test that only passes on a machine without those tools proves nothing (Main, 8 Dec 2026).
+    exists, and a test that only passes on a machine without those tools proves nothing (8 Dec 2026).
     """
     import subprocess
     import sys
@@ -160,7 +160,7 @@ def test_manual_backup_without_a_chosen_folder_says_why_when_the_postgresql_tool
 
 def test_the_page_names_the_target_shows_the_room_left_and_offers_export_and_cleanup(
         backup_client, tmp_path, monkeypatch):
-    """Mo, 7 Dec 2026 through Main: the page names the folder on the machine's own disk and how much room is left."""
+    """Mo, 7 Dec 2026: the page names the folder on the machine's own disk and how much room is left."""
     from datetime import datetime, timezone
 
     from app import backup_workflow
@@ -575,7 +575,7 @@ def test_the_restore_warning_separates_a_normal_restore_from_a_new_device():
 
 
 def test_the_export_page_says_when_the_archive_was_made_with_an_older_key(backup_client, tmp_path, monkeypatch):
-    """The folder still leaves the machine, and the page says the key inside is older (Main, 8 Dec 2026).
+    """The folder still leaves the machine, and the page says the key inside is older (8 Dec 2026).
 
     Refusing this export took away the only copy that survives a lost machine; the preserved key records travel with
     the archive, and the restore path tries them, so the clerk needs to know which passphrase the archive wants.

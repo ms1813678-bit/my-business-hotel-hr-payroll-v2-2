@@ -1,6 +1,6 @@
 """The department-file screen carries no Arabic on its English and Chinese pages.
 
-Review finding (Main, 9 Dec 2026): nine text nodes in app/templates/leave_departments.html had no catalog entry, so they
+Review finding (9 Dec 2026): nine text nodes in app/templates/leave_departments.html had no catalog entry, so they
 stayed Arabic on the EN and ZH pages. Each node is pinned here. A whole-template sweep was tried and dropped: stripping the Jinja tags merges branches that
 never render together, so it reports sentences that are already translated. The list is the reviewer's finding; a new
 Arabic sentence on this page needs its own entry, and scripts/i18n_audit.py is the sweep that catches it.

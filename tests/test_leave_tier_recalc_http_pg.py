@@ -1,4 +1,4 @@
-"""Real HTTP, real auth, real PostgreSQL: the 2026 tier recalculation review screen (option 2, Mo's choice via Main).
+"""Real HTTP, real auth, real PostgreSQL: the 2026 tier recalculation review screen (option 2, Mo's choice).
 Only the HR manager (system_admin) reaches it. Synthetic data only."""
 import re
 from datetime import datetime, timezone

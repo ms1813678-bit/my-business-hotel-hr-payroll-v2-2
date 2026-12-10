@@ -37,8 +37,8 @@ HEADER_ROW = 5
 LANGUAGES = ('ar', 'en', 'zh')
 # Every printed word on the sheet is in the language of the UI that exported it (Mo, 22 Nov 2026 04:16, "each UI clean in its
 # own language"). Numbers, 08:00 and OFF stay as they are; the weekday column is printed in the sheet's language too
-# (Main, 5 Dec 2026 18:24: the sheet must be clean in its own language), and the reader never uses the day name. The tab name, "Month" and "Date" reuse the
-# approved i18n strings; the instruction, the wrong-value popup and the export-reference label were approved by Main on
+# (5 Dec 2026 18:24: the sheet must be clean in its own language), and the reader never uses the day name. The tab name, "Month" and "Date" reuse the
+# approved i18n strings; the instruction, the wrong-value popup and the export-reference label were approved on
 # 5 Dec 2026 18:20 (under Mo's general wording delegation) and are listed for Mo.
 SHEET_TEXT = {
     'ar': dict(sheet='جدول الأمن', month='الشهر', date='التاريخ', reference='مرجع التصدير',
@@ -131,7 +131,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     ws.row_dimensions[4].height = 24
     ws.freeze_panes = ws.cell(first_row, FIRST_GUARD_COLUMN)
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    # A4 with the shared margins, one page wide and never fitted onto one page tall (Main, 7 Dec 2026, batch 50 item 8).
+    # A4 with the shared margins, one page wide and never fitted onto one page tall (7 Dec 2026, batch 50 item 8).
     set_xlsx_page(ws, 'portrait' if len(guards) <= 6 else 'landscape')
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0

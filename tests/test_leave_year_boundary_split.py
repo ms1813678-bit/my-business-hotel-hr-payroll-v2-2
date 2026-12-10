@@ -1,4 +1,4 @@
-"""A leave request that crosses the year boundary writes one ledger row per earning year (Main, 9 Dec 2026).
+"""A leave request that crosses the year boundary writes one ledger row per earning year (9 Dec 2026).
 
 The year close reads the ledger by earning year. A December-to-January request used to be one row with no earning
 year, so neither year could say what it had given away. Both rows carry the same leave_record_id, so the request still

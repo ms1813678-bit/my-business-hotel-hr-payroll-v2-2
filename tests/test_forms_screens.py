@@ -25,7 +25,7 @@ from app.security import hash_password
 PASSWORD = "Forms-Test-Password-123!"
 ARABIC = re.compile(r"[؀-ۿ]")
 CHINESE = re.compile(r"[一-鿿]")
-# confirm_amount is the clerk's confirmation: since Mo's decision through Main on 7 Dec 2026 a sheet whose written
+# confirm_amount is the clerk's confirmation: since Mo's decision on 7 Dec 2026 a sheet whose written
 # amount differs from the computed dues prints only after it, so the form that reaches the sheet carries it. The
 # two-step flow itself is covered by test_clearance_difference_needs_confirmation_and_is_audited.
 GOOD = dict(date="2026-01-01", employee_name="Synthetic Employee", job_title="Test Job", national_id="00000000000000",
@@ -106,7 +106,7 @@ def test_one_sheet_carries_both_languages_with_the_values_filled():
     joined_ar = " ".join(ar for ar, _zh in sheet.paragraphs)
     joined_zh = " ".join(zh for _ar, zh in sheet.paragraphs)
     # Printed whole pounds: 100 / 5,000 / 4,901 on both language panels, while the stored form keeps 4900.50
-    # (Mo, 6 Dec 2026 through Main).
+    # (Mo, 6 Dec 2026).
     for value in ("100", "5,000", "4,901"):
         assert value in joined_ar and value in joined_zh
     assert "{" not in joined_ar + joined_zh
@@ -114,7 +114,7 @@ def test_one_sheet_carries_both_languages_with_the_values_filled():
     assert [ar for ar, _zh, _value_ar, _value_zh in sheet.rows] == [
         "التاريخ", "اسم الموظف", "المسمى الوظيفي", "الرقم القومي / رقم الجواز"]
     assert len(sheet.paragraphs) == 5 and all(ar and zh for ar, zh in sheet.paragraphs)
-    # The declaration prints as one Arabic block then one Chinese block, same paragraphs and order (Mo, through Main
+    # The declaration prints as one Arabic block then one Chinese block, same paragraphs and order (Mo
     # 5 Dec 2026 18:46); the receipt's single sentence stays interleaved.
     assert [lang for lang, _texts in sheet.body_blocks] == ["ar", "zh"]
     assert sheet.body_blocks[0][1] == tuple(ar for ar, _zh in sheet.paragraphs)
@@ -248,7 +248,7 @@ def test_print_page_is_one_sheet_with_both_languages_in_every_ui_language(forms_
     for paragraph in CLEARANCE_AR_PARAGRAPHS:
         assert re.sub(r"\{\w+\}", "", paragraph)[:40] in body
     # The sheet prints whole pounds: 4,900.50 prints 4,901 and 5,000 prints 5,000, while the stored form keeps the
-    # piastres that were typed (Mo, 6 Dec 2026 through Main: display rounds, the stored amount does not).
+    # piastres that were typed (Mo, 6 Dec 2026: display rounds, the stored amount does not).
     assert body.count("4,901") == 2 and body.count("5,000") >= 1
     # One line per party: the name line and the three signatures, each with both labels, never twice.
     assert body.count("توقيع الموظف") == 1 and body.count("员工签字") == 1
@@ -379,7 +379,7 @@ def test_article_125_judges_the_leave_year_that_ended_not_the_month_the_sheet_pr
 
     Sixteen days are recorded in 2026, six of them consecutive, so the settled year meets article 125 and no warning
     is raised; January 2027 has nothing recorded, and judging today's year would raise a false warning (reviewer 3
-    through Main, 8 Dec 2026).
+, 8 Dec 2026).
     """
     from datetime import date
     login(forms_client); _seed_leaver_ending(forms_client, date(2026, 12, 31)); _complete(monkeypatch)
@@ -562,7 +562,7 @@ def test_connected_print_and_word_refuse_when_the_dues_cannot_be_computed(forms_
     for path in ("/forms/clearance/print", "/forms/clearance/docx"):
         r = forms_client.post(path, data={**GOOD, "employee_id": "1", "csrf_token": csrf})
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-        # The refusal names the cause the prefill found, not a sentence about the dues (Main, 10 Dec 2026).
+        # The refusal names the cause the prefill found, not a sentence about the dues (10 Dec 2026).
         assert "يوجد قسط سلفة من شهر سابق لم يُخصم" in r.text and "<section class=\"sheet" not in r.text
 
 
@@ -786,7 +786,7 @@ def test_blank_employee_print_is_refused_and_nothing_is_printed(forms_client):
 
 
 def test_a_refused_one_sheet_is_kept_off_the_paper(forms_client):
-    """FORMS-5 (Main 9 Dec 2026): the print stylesheet hid only the toolbar, so a sheet the script refused to print
+    """FORMS-5 (9 Dec 2026): the print stylesheet hid only the toolbar, so a sheet the script refused to print
     still came out of the printer. A refused page now prints the refusal sentence alone, and the sheet is hidden."""
     from pathlib import Path
 
@@ -796,7 +796,7 @@ def test_a_refused_one_sheet_is_kept_off_the_paper(forms_client):
 
 
 def test_the_clearance_chinese_paragraph_names_the_leaving_compensation():
-    """F-O5 (Main 9 Dec 2026): the second Chinese paragraph called the leaving compensation 服务终奖 (a service
+    """F-O5 (9 Dec 2026): the second Chinese paragraph called the leaving compensation 服务终奖 (a service
     bonus); the term is 离职补偿金. Nothing else in the paragraph moves."""
     from app.forms_texts import CLEARANCE_ZH_PARAGRAPHS
 
@@ -809,7 +809,7 @@ def test_the_clearance_chinese_paragraph_names_the_leaving_compensation():
     )
 
 def test_the_forms_pages_say_one_sheet_in_the_three_languages(forms_client):
-    """Approved sentence (Mo, 5 Dec 2026, through Main 18:41): one sheet in both languages, not Arabic on the front and
+    """Approved sentence (Mo, 5 Dec 2026, 18:41): one sheet in both languages, not Arabic on the front and
     Chinese on the back."""
     client = forms_client
     login(client)
@@ -823,7 +823,7 @@ def test_the_forms_pages_say_one_sheet_in_the_three_languages(forms_client):
             assert "على الوجه والصينية على الظهر" not in body and "on the back" not in body, (language, path)
 
 
-# ---- clearance difference: three figures, explicit confirmation, audit (Mo, through Main, 7 Dec 2026) ----
+# ---- clearance difference: three figures, explicit confirmation, audit (Mo, 7 Dec 2026) ----
 
 def test_clearance_difference_shows_three_figures_and_prints_only_after_confirmation(forms_client, monkeypatch):
     """The clerk sees the amount written, the computed dues and the difference, then confirms; the audit records it."""

@@ -1,6 +1,6 @@
 """2026 leave tier recalculation: immutable review batch, its items and per-employee HR manager decisions.
 
-Mo's answer 2 to question 9 (30 Nov 2026, relayed by Main): recompute the recorded 2026 months that contain a tier change day,
+Mo's answer 2 to question 9 (30 Nov 2026): recompute the recorded 2026 months that contain a tier change day,
 show the differences, and let the HR manager approve before anything is applied. Nothing here changes a balance: an approved
 item is applied only through the existing reversal + replacement month correction (app/leave_month_correction.py).
 

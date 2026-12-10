@@ -1,11 +1,11 @@
-"""Reviewed correction of a POSTED leave month by reversal + replacement (Mo's answer 2 to the 12-question batch, relayed by Main:
-reversing-entry correction. The module design and the limits below are technical settlements under Main's delegation).
+"""Reviewed correction of a POSTED leave month by reversal + replacement (Mo's answer 2 to the 12-question batch:
+reversing-entry correction. The module design and the limits below are technical settlements under the delegation).
 
 Scope of this first version (everything else fails closed):
 * earned lines only (A released, W, H). Usage lines depend on register-day attribution and are refused.
 * a held annual line (never credited) cannot be corrected here; release it first.
 * a downward correction is accepted even when the balance falls below zero (Mo 4 Dec 2026 21:23, answer "1", through
-  Main): the balance goes negative, is shown in red, and the shortfall carries against future accruals because the
+  Instinct): the balance goes negative, is shown in red, and the shortfall carries against future accruals because the
   balance is the running ledger sum. The corrected amount itself is still an exact nonnegative amount.
 * only while the leave month is not closed and no approved/closed payroll overlaps the month (same gates as earning).
 * the original receipt and its ledger rows are never touched; each correction adds a reversal row

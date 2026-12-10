@@ -123,7 +123,7 @@ def clearance_values(data: ClearanceFormData) -> dict[str, str]:
         "reason_contract_end": _REASON_MARK if data.reason is ClearanceReason.CONTRACT_END else "",
         "reason_termination": _REASON_MARK if data.reason is ClearanceReason.TERMINATION else "",
         "reason_other": data.reason_other.strip() if data.reason is ClearanceReason.OTHER else "",
-        # Whole pounds on the printed sheet, piastres kept in the stored form (Mo, 6 Dec 2026 via Main).
+        # Whole pounds on the printed sheet, piastres kept in the stored form (Mo, 6 Dec 2026).
         "advance_deduction": display_amount_text(data.advance_deduction) or "0",
         "basic_salary": display_amount_text(data.basic_salary),
         "amount_received": display_amount_text(data.amount_received),

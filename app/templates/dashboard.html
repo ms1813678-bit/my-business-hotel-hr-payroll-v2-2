@@ -8,7 +8,7 @@
     <h1>لوحة التحكم</h1>
     {# The line follows the role that is reading it: telling the finance manager that these are "tasks requiring the HR
        administrator's decision" hands them someone else's queue and leaves their own unnamed (reviewer's user journey,
-       10 Dec 2026, through Main). #}
+       10 Dec 2026). #}
     {% if request.state.admin_role == 'system_admin' %}
     <p class="muted">نظرة سريعة على حالة العمل والمهام التي تحتاج قرار مسؤول الموارد البشرية.</p>
     {% elif request.state.admin_role == 'finance' %}

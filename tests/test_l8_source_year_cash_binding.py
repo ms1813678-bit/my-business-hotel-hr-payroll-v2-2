@@ -101,7 +101,7 @@ def test_manual_cash_out_cannot_be_passed_off_as_annual_source_year_and_blocks_a
         review_annual_settlement_apply(db, **sel)   # and never pays the entitlement twice
 @pytest.mark.parametrize('prior_year',[{'hire_date':FULL,'used_annual':6}],indirect=True)
 def test_a_second_year_month_records_without_the_old_year_checkpoint_and_old_year_money_still_refuses(prior_year):
-    """Mo 4 Dec 2026 21:25, answer "1" (through Main): January is recorded normally. The old year's close is required only
+    """Mo 4 Dec 2026 21:25, answer "1" : January is recorded normally. The old year's close is required only
     before a cash-out or a carry out of that year's balance, which is where the refusal now lives."""
     from app.leave_year_transition import require_transition_before_money, verify_transition_for_month
     db,employee,kinds,args=prior_year
@@ -116,14 +116,14 @@ def test_a_second_year_month_records_without_the_old_year_checkpoint_and_old_yea
             month_start=month,identity=auth)
     with pytest.raises(ValueError,match='Reviewed year-transition checkpoint required before next-year earning'):
         require_transition_before_money(db,employee_id=employee.id,month_start=month,identity=auth)
-    # Known gap reported to Main: the carry source read does not consult the checkpoint yet, so it still returns 9 days.
+    # Known gap reported to Instinct: the carry source read does not consult the checkpoint yet, so it still returns 9 days.
     assert Fraction(str(carry(db,employee,kinds,auth)['amount'])) == 9
 
 
 
 @pytest.mark.parametrize('prior_year', [{'hire_date': FULL, 'used_annual': 6}], indirect=True)
 def test_a_manual_cash_out_comes_out_of_the_same_ledger_the_settlement_reads(prior_year):
-    """Mo 4 Dec 2026 20:52 (through Main): a manual cash-out is allowed at any time and never blocks the settlement for
+    """Mo 4 Dec 2026 20:52 : a manual cash-out is allowed at any time and never blocks the settlement for
     its year. It cannot be paid twice either, because it is a ledger debit and the settlement and carry read that ledger."""
     db, employee, kinds, item, auth = settle(prior_year)
     balance = dict(employee_id=employee.id, leave_type_id=kinds['A'], identity=auth)
@@ -148,7 +148,7 @@ def test_the_prior_cash_block_and_the_expired_carry_refusal_are_gone_not_bypasse
 
 
 def test_a_manual_cash_out_is_not_refused_by_an_unresolved_expired_carry_window():
-    """Mo 4 Dec 2026 20:52 (through Main): allowed at any time. The old refusal is gone, not merely bypassed."""
+    """Mo 4 Dec 2026 20:52 : allowed at any time. The old refusal is gone, not merely bypassed."""
     source = (pathlib.Path(__file__).resolve().parents[1] / 'app' / 'leave_cash_out.py').read_text(encoding='utf-8')
     assert 'refuse_unresolved_expired_carry_cash' not in source
 

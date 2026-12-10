@@ -1,8 +1,8 @@
 """The backup track on the machine's own disk: default folder, space figures, export with the key, confirmed cleanup.
 
-Mo, 7 Dec 2026 through Main: there is no always-connected external drive. Backups go to a folder on the internal
+Mo, 7 Dec 2026: there is no always-connected external drive. Backups go to a folder on the internal
 disk, the page shows the target and the free space, a backup leaves for a flash drive only when he asks for it, and
-nothing is deleted without his confirmation (Main, 7 Dec 2026 2:50 PM took automatic deletion out). Synthetic data
+nothing is deleted without his confirmation (7 Dec 2026 2:50 PM took automatic deletion out). Synthetic data
 only: the archives here are small files, not real backups.
 """
 from datetime import date, datetime, timedelta, timezone
@@ -57,7 +57,7 @@ def _run(db, archive: Path, *, status="success", minutes_ago=0, backup_type="man
 
 
 def test_the_machines_own_disk_is_a_valid_backup_target(tmp_path):
-    """The old rule refused the application's drive; that is superseded (Mo, 7 Dec 2026 through Main)."""
+    """The old rule refused the application's drive; that is superseded (Mo, 7 Dec 2026)."""
     target = tmp_path / "on_the_same_disk" / "backups"
     result = bw.validate_backup_root(str(target))
     assert result == target.resolve()
@@ -153,7 +153,7 @@ def test_export_copies_every_key_record_when_the_current_key_does_not_open_the_a
 
     The refusal this test used to pin took away the only copy that leaves the machine, and restoring in place is no
     replacement for a machine that is lost: the preserved record inside the folder may open the archive, and the page
-    says it was made with an older key (Main, 8 Dec 2026, correcting that refusal).
+    says it was made with an older key (8 Dec 2026, correcting that refusal).
     """
     import os
 
@@ -314,7 +314,7 @@ def test_startup_never_breaks_on_a_failing_alert(monkeypatch):
         Base.metadata.drop_all(engine)
         engine.dispose()
 
-# ---- C:\HotelHR holds the program, the database and the backups (Mo, 22 Nov 2026 19:27, through Main 8 Dec 2026) ----
+# ---- C:\HotelHR holds the program, the database and the backups (Mo, 22 Nov 2026 19:27, 8 Dec 2026) ----
 
 def test_on_windows_the_default_folder_is_the_hotel_backup_folder(tmp_path, monkeypatch):
     hotel = (tmp_path / "HotelHR").resolve()

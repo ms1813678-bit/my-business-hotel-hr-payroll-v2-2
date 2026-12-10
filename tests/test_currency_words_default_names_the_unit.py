@@ -2,7 +2,7 @@
 
 `currency_words(amount, unit=True)` is the guard: every current caller passes `unit=` by name, so the default protects
 the next caller - the one who forgets prints a complete sentence instead of words a bank cannot read. A default is only
-a guard while a test holds it (Main, 10 Dec 2026).
+a guard while a test holds it (10 Dec 2026).
 """
 import inspect
 from decimal import Decimal

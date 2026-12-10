@@ -1,6 +1,6 @@
 """Every money figure a page prints goes through a money filter.
 
-Main, 10 Dec 2026: fifteen places printed a money amount raw - no thousands separator, or two decimals where the page
+10 Dec 2026: fifteen places printed a money amount raw - no thousands separator, or two decimals where the page
 prints whole pounds - and not one of them turned a test red, because the date guard swept every template and money had no
 guard at all. This is that guard. It reads every `{{ }}` a template shows, ignores the ones inside a tag attribute (a
 value=, a min=, a data-), and refuses an expression whose last name is a money name unless it goes through a money
@@ -43,7 +43,7 @@ MONEY_FILTERS = ("fmt_money", "fmt_pounds", "money_text", "pay_preview_amount", 
 # A filter that renders something money cannot be: a count of records (`fmtcount` prints a grouped integer, no
 # decimals) or a month. A money word inside one of these is a figure of another kind - `metrics.advance_pending` is
 # `count(AdvanceRequest.id)` under «سلف قيد الإجراء» - so the guard reads the filter, not only the name
-# (Main, 10 Dec 2026: fix the matching, never add an allowlist entry).
+# (10 Dec 2026: fix the matching, never add an allowlist entry).
 NON_MONEY_FILTERS = ("fmtcount", "fmt_month", "month_label", "fmt_d", "fmt_dt", "fmt_time")
 
 # (file, expression) -> why it is allowed to print without a money filter. Keep this list short.
@@ -59,7 +59,7 @@ ALLOWED = {
     ("leave_workbench.html", "amount"): "a balance in days from the leave ledger",
     ("leave_zero_decision.html", "plan.zeroed_amount"): "zeroed days, printed beside the same value through days()",
     # Counts and days printed beside their own label. The widened guard flags any `total`, which is what caught
-    # `{{ row.total }}` as money (Main, 10 Dec 2026); these are the rows where the same word is a count of records.
+    # `{{ row.total }}` as money (10 Dec 2026); these are the rows where the same word is a count of records.
     ("attendance_months.html", "month.total"): "a count of day records in the month, under its own label",
     ("attendance_months.html", "month.blocking_total"): "a count of records blocking the month close",
     ("attendance_reconcile.html", "summary.total"): "a count of day records in the compared month",
@@ -85,7 +85,7 @@ def _expressions(html: str):
     """Every `{{ }}` in the template, attributes included.
 
     Attribute values were dropped before, so `value="{{ x.amount }}"` printed a raw amount that the guard never saw
-    (Main, 10 Dec 2026). A figure is a figure wherever it is printed.
+    (10 Dec 2026). A figure is a figure wherever it is printed.
     """
     for match in re.finditer(r"\{\{(.*?)\}\}", html, re.S):
         before = html[: match.start()]
@@ -107,7 +107,7 @@ def _expressions(html: str):
 def _is_money(expression: str) -> bool:
     """True when ANY name in the expression is a money name, whatever shape the expression has.
 
-    Reading only the last name left three holes (Main, 10 Dec 2026): `{{ row.total }}` (total was not in the set),
+    Reading only the last name left three holes (10 Dec 2026): `{{ row.total }}` (total was not in the set),
     `{{ x.amount|default('0') }}` (a non-money filter made the whole expression look formatted) and
     `{{ x.amount if flag else 0 }}` (the last name was the literal 0). The rule is the plain one: a money name
     anywhere in the expression must go through a money filter. Names that say what the figure IS - a count, a rate,
@@ -166,7 +166,7 @@ def test_every_allowlist_entry_carries_a_reason():
 
 
 def test_the_shapes_that_used_to_slip_through_are_caught():
-    """The three holes the reviewer injected, plus an attribute value the guard never read (Main, 10 Dec 2026)."""
+    """The three holes the reviewer injected, plus an attribute value the guard never read (10 Dec 2026)."""
     for expression in ("row.total", "x.amount|default('0')", "x.amount if flag else 0", "x.total if flag else 0"):
         assert _is_money(expression), expression
     assert list(_expressions('<input value="{{ x.amount }}">')) == ["x.amount"], "an attribute value is printed"
@@ -177,6 +177,6 @@ def test_a_figure_that_is_a_count_or_a_day_is_not_money():
     for expression in ("totals.count", "days_total", "allowance_gap_names", "due_word[lang]",
                        "source.salary_source", "values.salary_words_ar",
                        # The wider `total` rule must not flag a count or a day count that merely ends in `total`
-                       # (Main, 10 Dec 2026). The name is read whole, so these stay out without an allowlist entry.
+                       # (10 Dec 2026). The name is read whole, so these stay out without an allowlist entry.
                        "x.total_days", "run.total_count", "att_total_days"):
         assert not _is_money(expression), expression

@@ -6,7 +6,7 @@ from app.leave_release_preview import annual_release_preview
 
 
 @pytest.mark.parametrize(('hire', 'release'), [
-    # Mo 4 Dec 2026 20:55 (through Main): first day of the next calendar month after the hire date, and the hire date
+    # Mo 4 Dec 2026 20:55 : first day of the next calendar month after the hire date, and the hire date
     # itself when it is the 1st.
     (date(2026, 1, 1), date(2026, 1, 1)),
     (date(2026, 2, 25), date(2026, 3, 1)),

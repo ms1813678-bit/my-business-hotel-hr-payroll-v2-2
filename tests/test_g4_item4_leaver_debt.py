@@ -136,7 +136,7 @@ def test_reopen_drops_unpaid_debt_and_close_rebuilds_it(db):
     db.flush()  # autoflush is off: the reopen's delete is still pending in the session
     db.flush()
     assert db.scalars(select(EmployeeDebt)).all() == []
-    # Main, 9 Dec 2026: a reopen gives the installments back to the schedule instead of reversing them, so the close
+    # 9 Dec 2026: a reopen gives the installments back to the schedule instead of reversing them, so the close
     # collects them again and the debt comes back. `reversed` is kept for money actually returned.
     assert {i.status for i in db.scalars(select(AdvanceInstallment)).all()} == {"scheduled"}
     pw.approve_payroll_run(db, run, "hr"); pw.close_payroll_run(db, run, "fin")
@@ -144,7 +144,7 @@ def test_reopen_drops_unpaid_debt_and_close_rebuilds_it(db):
 
 
 def test_a_genuinely_reversed_installment_is_never_due_again(db):
-    """Main, 9 Dec 2026: `reversed` means the money was actually returned, and such an installment is not due. A
+    """9 Dec 2026: `reversed` means the money was actually returned, and such an installment is not due. A
     reopen does not produce it any more, so the two cases stay apart: here November was returned, the close collects
     December and January only, and the returned part is never charged again."""
     advance(db, 1, "5000", [NOV, DEC, JAN])

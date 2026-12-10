@@ -38,7 +38,7 @@ def test_register_does_nothing_when_off_and_adds_the_route_when_on():
     on = FastAPI()
     assert register_sync_routes(on, templates, enabled=True, role="main") is True
     assert "/sync/status" in _paths(on)
-    # The manager's conflict list is part of the same router and exists only when sync is on (Main, 9 Dec 2026).
+    # The manager's conflict list is part of the same router and exists only when sync is on (9 Dec 2026).
     assert "/sync/conflicts" in _paths(on)
 
 
@@ -49,7 +49,7 @@ def test_device_role_must_be_main_or_secondary():
     assert Settings(**base, sync_device_role='"main"').sync_device_role == "main"
     assert Settings(**base, sync_device_role="'secondary'").sync_device_role == "secondary"
     # The refusal names the value it read: an installer run that stopped here could not say which value it had, and
-    # every message after it pointed at the wrong cause (Main, 9 Dec 2026).
+    # every message after it pointed at the wrong cause (9 Dec 2026).
     with pytest.raises(ValueError) as refused:
         Settings(**base, sync_device_role="primary")
     assert 'primary' in str(refused.value)

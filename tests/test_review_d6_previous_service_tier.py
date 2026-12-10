@@ -8,7 +8,7 @@ owner's rule: the tier the workbook prints and the runs the month is earned from
 Source, so this is never dropped as somebody's guess: `/memory/knowledge/decisions/my-business-hotel-leave-attendance-rules.md`,
 section "Tiers (15 / 21 / 30 days) - Nov 30, 2026 rules", the 30-day bullet (line 27): "30 days when the employee reaches
 50 years of age, 10 years of service at the hotel, or 10 insurance years - whichever comes first (voice 00:43; 10 service
-years alone suffice, 01:26; reconfirmed Dec 1, 2026 19:31 and the business-rules guide corrected to match)". Main's
+years alone suffice, 01:26; reconfirmed Dec 1, 2026 19:31 and the business-rules guide corrected to match)". the
 9 Dec 2026 account that previous service had been added was his own error, corrected to Mo at 00:16 on 10 Dec 2026
 The rule is the hotel's own years plus the insurance counter; the code and this test follow it.
 """

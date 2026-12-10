@@ -19,7 +19,7 @@ from app.models import AuditLog, SyncRefusedPush, SyncRefusedPushRow
 log = logging.getLogger(__name__)
 
 # The four restore reasons keep their name for the readers that describe a restore refusal; the record itself no longer
-# filters on them (Main, 10 Dec 2026).
+# filters on them (10 Dec 2026).
 RESTORE_REASONS = frozenset({"device_epoch_newer", "device_counter_ahead", "device_epoch_older_decision_needed",
                              "epoch_mismatch"})
 MAX_ROWS = 5000
@@ -31,7 +31,7 @@ def record_refused_push(db, *, device_id, role, reason, device_epoch, main_epoch
 
     Any reason is recorded, not only the four restore reasons. A push refused for another reason used to leave the
     device with a bare reason string, no record and nothing on the administrator's screen, so the device sat there with
-    edits nobody could see or re-enter by hand (Main, 10 Dec 2026). The reason is kept as the refusal named it, cut to
+    edits nobody could see or re-enter by hand (10 Dec 2026). The reason is kept as the refusal named it, cut to
     the column's 64 characters only when a caller passes something longer.
     """
     reason = str(reason or "").strip()
@@ -62,7 +62,7 @@ def record_refused_push(db, *, device_id, role, reason, device_epoch, main_epoch
     except Exception:   # a logging fault of any kind must not turn the 409 refusal into a 500
         db.rollback()
         # Loud, with the traceback and the reason: a swallowed CheckViolation is how a refused push went unrecorded
-        # and the device stopped with nothing to show for it (Main, 10 Dec 2026).
+        # and the device stopped with nothing to show for it (10 Dec 2026).
         log.exception("could not record a refused push for device %s reason %s", device_id, reason)
         return None
 

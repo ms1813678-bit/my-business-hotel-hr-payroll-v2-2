@@ -46,7 +46,7 @@ def annual_month_accrued(tier: int, days_in_month: int, employed_days: int,
     employment are represented by employed_days. No six-month waiting period.
     The year carries the tier's own days and nothing else. 45 is the disability
     category of its own under article 124 of law 14/2025; the seven days for
-    hazardous work stay non-automatic and never arrive here as a tier (Main,
+    hazardous work stay non-automatic and never arrive here as a tier (
     9 Dec 2026).
     """
     if isinstance(tier, bool) or not isinstance(tier, int) or tier not in (15, 21, 30, 45):

@@ -86,7 +86,7 @@ def test_conflict_row_is_logged_without_main_seq_and_listed_for_the_administrato
     seen = []
     # main_values arrive as the change log's snapshot text, never as a bare Python value: the executor decodes them to
     # answer the device with what main kept (app/sync_executor.py::_answer_with_main_value). Passing "Z" here made the
-    # decoder reject a value production never sends (Main, 9 Dec 2026).
+    # decoder reject a value production never sends (9 Dec 2026).
     out = run(db, dev, rows, main_values={("employees", EMP, "full_name"): _encode("employees", EMP, "full_name", "Z")},
               seen=seen)
     assert out.outcome == APPLIED and out.conflicts == 1 and len(seen) == 1

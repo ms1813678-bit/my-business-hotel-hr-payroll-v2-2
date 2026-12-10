@@ -17,7 +17,7 @@ def _clean_refusal_records():
 
     The cases in this file read the record table as a whole (`count(SyncRefusedPush.id)`), so a row left by another
     case makes the next one pass or fail for the wrong reason. Cleaning before every case is what keeps a failure here
-    a statement about the code (Main, 10 Dec 2026).
+    a statement about the code (10 Dec 2026).
     """
     from app.db import engine
     with engine.begin() as conn:
@@ -152,7 +152,7 @@ def test_admin_list_and_mark_reviewed_change_only_status_reviewer_and_time(env):
 
 
 def test_record_function_takes_any_reason_and_ignores_a_row_without_a_counter(env):
-    """Main, 10 Dec 2026: the reason is no longer filtered. A row the record cannot name (no origin_counter) still
+    """10 Dec 2026: the reason is no longer filtered. A row the record cannot name (no origin_counter) still
     writes nothing, and neither does a blank reason."""
     with env.factory() as db:
         assert record_refused_push(db, device_id=env.fin, role="finance", reason="body_not_acceptable",
@@ -259,7 +259,7 @@ def test_any_exception_in_the_record_function_still_returns_the_refusal(env, mon
 
 
 def test_a_refused_session_for_any_reason_is_recorded(env):
-    """Main, 10 Dec 2026: a session the device cannot push is recorded whatever the reason names, so the administrator
+    """10 Dec 2026: a session the device cannot push is recorded whatever the reason names, so the administrator
     sees the stopped device instead of an empty screen."""
     from app.sync_refused_pushes import record_refused_push
     d = Dev(env.fin)

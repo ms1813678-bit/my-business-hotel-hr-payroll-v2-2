@@ -62,7 +62,7 @@ def _rows(db, record):
 def test_confirming_a_request_across_the_year_writes_one_row_per_year(db):
     record = _record(db, date(2026, 12, 29), date(2027, 1, 3), 6)
     # No balance in this fixture: the deduction is above the available days, so HR approves it explicitly
-    # (Main, 9 Dec 2026). These tests are about how the days split across earning years, not about approval.
+    # (9 Dec 2026). These tests are about how the days split across earning years, not about approval.
     confirm_leave(db, record, actor="synthetic", identity=IDENTITY,
                   overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     rows = _rows(db, record)
@@ -75,7 +75,7 @@ def test_confirming_a_request_across_the_year_writes_one_row_per_year(db):
 def test_cancelling_that_request_reverses_both_rows(db):
     record = _record(db, date(2026, 12, 29), date(2027, 1, 3), 6)
     # No balance in this fixture: the deduction is above the available days, so HR approves it explicitly
-    # (Main, 9 Dec 2026). These tests are about how the days split across earning years, not about approval.
+    # (9 Dec 2026). These tests are about how the days split across earning years, not about approval.
     confirm_leave(db, record, actor="synthetic", identity=IDENTITY,
                   overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     cancel_leave(db, record, actor="synthetic", reason="Synthetic cancel")
@@ -88,7 +88,7 @@ def test_cancelling_that_request_reverses_both_rows(db):
 def test_a_request_inside_one_year_still_writes_one_row(db):
     record = _record(db, date(2026, 3, 2), date(2026, 3, 4), 3)
     # No balance in this fixture: the deduction is above the available days, so HR approves it explicitly
-    # (Main, 9 Dec 2026). These tests are about how the days split across earning years, not about approval.
+    # (9 Dec 2026). These tests are about how the days split across earning years, not about approval.
     confirm_leave(db, record, actor="synthetic", identity=IDENTITY,
                   overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     rows = _rows(db, record)
@@ -99,7 +99,7 @@ def test_cancelling_after_the_dates_changed_reverses_what_was_posted(db):
     """Cancellation reverses the rows that exist, not a fresh split of the record's current dates (review, 9 Dec 2026)."""
     record = _record(db, date(2026, 12, 29), date(2027, 1, 3), 6)
     # No balance in this fixture: the deduction is above the available days, so HR approves it explicitly
-    # (Main, 9 Dec 2026). These tests are about how the days split across earning years, not about approval.
+    # (9 Dec 2026). These tests are about how the days split across earning years, not about approval.
     confirm_leave(db, record, actor="synthetic", identity=IDENTITY,
                   overdraft_approval=dict(reason='Synthetic HR approval of an above-balance request', approved_by='synthetic'))
     posted = [row for row in _rows(db, record) if row.transaction_type == "leave_use"]

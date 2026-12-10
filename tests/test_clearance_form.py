@@ -218,7 +218,7 @@ def test_decision_3_screen_shows_the_calculated_net_and_warns_on_a_difference():
     from app.i18n import EN, ZH
     template = (Path(__file__).resolve().parents[1] / "app" / "templates" / "forms_clearance.html").read_text(encoding="utf-8")
     assert "{% if connected and connected.calculated_net is not none %}" in template
-    # Mo approved this label (his reply "1" at 18:12:12 on 3 Dec, relayed by Main), so it lives in the catalog.
+    # Mo approved this label (his reply "1" at 18:12:12 on 3 Dec), so it lives in the catalog.
     assert "<span>صافي المستحقات المحسوب</span>" in template
     assert EN["صافي المستحقات المحسوب"] == "Calculated net dues"
     assert ZH["صافي المستحقات المحسوب"] == "计算出的应付净额"
@@ -249,7 +249,7 @@ def _page_count(tmp_path, docx_bytes, name):
 
 
 def test_every_long_field_at_seventy_characters_together_prints_one_page(tmp_path):
-    """FORMS-4 (Claude review through Main, 9 Dec 2026): one box at its longest made the Word sheet two pages, the
+    """FORMS-4 (Claude review, 9 Dec 2026): one box at its longest made the Word sheet two pages, the
     second carrying only the signature block.
 
     Measured on this box by rendering the Word sheet: with all five long text fields at 70 characters at the same

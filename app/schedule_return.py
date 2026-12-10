@@ -1,6 +1,6 @@
 """Weekly shift-schedule return (U3): verify the returned week workbook, validate every cell, store the week.
 
-Mo, 4 Dec 2026 18:10 (relayed by Main): the shift schedule with leaves is the second of the three attendance sources.
+Mo, 4 Dec 2026 18:10 : the shift schedule with leaves is the second of the three attendance sources.
 The system never creates shifts; it links, verifies and reviews. A week is exported empty (U2), the department manager
 fills each day with a shift start time, one leave name, or OFF, and returns the same file. This module is the return
 half: it refuses a file that is not this week's own file, reports every bad cell without writing anything, and writes
@@ -307,7 +307,7 @@ def parse_returned_week(db, payload: bytes) -> ParsedWeek:
         raise ScheduleReturnRefused("unsafe_workbook") from exc
     except (BadZipFile, OSError) as exc:
         # A PDF, a photo or an empty "PK" is not a workbook at all: HR gets the unreadable-file sentence, not a
-        # server error page (Main, 9 Dec 2026).
+        # server error page (9 Dec 2026).
         raise ScheduleReturnRefused("unreadable_workbook") from exc
     try:
         workbook = load_workbook(BytesIO(payload), data_only=False, keep_links=False)

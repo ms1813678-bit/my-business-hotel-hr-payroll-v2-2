@@ -5,7 +5,7 @@ Decisions (my-business-hotel-forms-and-scope-additions, Dec 2 2026):
 - Permission request: title "استمارة إذن تأخير وانصراف" (14:19), mockup 3, prints filled or blank (00:46, 00:48).
 - Leave request: the permission form's style, blank or filled; return date = day after the last leave day; a draft prints
   the balance before and after at request time (00:47-00:48, 16:35).
-Layout rule (Mo, 5 Dec 2026, relayed by Main 15:42): ONE sheet per form with ONE set of fields, never a per-language copy.
+Layout rule (Mo, 5 Dec 2026, 15:42): ONE sheet per form with ONE set of fields, never a per-language copy.
 Every field carries its Arabic label with the Chinese label under it in smaller type and one writing line; a choice is a row
 of tick boxes with the Arabic and Chinese name beside each box. The Arabic and Chinese UIs print that sheet; the English UI
 prints the same sheet in English only (Mo, 5 Dec 2026 18:36, "the English UI prints the form in English").
@@ -42,7 +42,7 @@ LEAVE_SECTIONS = (EMPLOYEE_ROWS,
 # The label keeps the approved string; the sheet draws one clean writing line after it.
 SIGNATURES = ("توقيع الموظف", "مدير الموارد البشرية")
 
-# English sheet only (Mo, 5 Dec 2026, through Main 18:41): the catalog's "إلى" reads "to" and would print as a field
+# English sheet only (Mo, 5 Dec 2026, 18:41): the catalog's "إلى" reads "to" and would print as a field
 # label, and the overtime title needs the same "Request Form" ending as the other three. Both stay in this module so the
 # shared catalog is not touched.
 ENGLISH_LABELS = {"إلى": "To"}

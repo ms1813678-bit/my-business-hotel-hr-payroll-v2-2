@@ -6,7 +6,7 @@ from decimal import Context, Decimal, DecimalException, Inexact, Rounded, localc
 # is far below this bound; caller must never truncate to enter this envelope.
 MAX_ARITHMETIC_DIGITS = 4096
 
-# Mo approved the largest single manual leave-balance adjustment on 6 Dec 2026 (through Main, batch 46): 60 days in
+# Mo approved the largest single manual leave-balance adjustment on 6 Dec 2026 (batch 46): 60 days in
 # one adjustment, in either direction. A larger change is refused outright, never trimmed to the limit.
 MAX_MANUAL_ADJUSTMENT_DAYS = Decimal("60")
 

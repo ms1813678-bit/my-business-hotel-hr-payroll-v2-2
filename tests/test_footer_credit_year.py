@@ -25,7 +25,7 @@ def test_the_credit_carries_2027_and_never_2026():
 
 
 def test_the_same_page_shows_the_same_name_on_every_render():
-    """The defect Main saw: one page, two names, a refresh apart."""
+    """The defect Instinct saw: one page, two names, a refresh apart."""
     client = TestClient(app)
     names = {_shown(client.get("/login").text) for _ in range(4)}
     assert len(names) == 1, names

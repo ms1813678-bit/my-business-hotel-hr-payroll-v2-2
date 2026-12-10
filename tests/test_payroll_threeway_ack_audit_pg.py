@@ -1,4 +1,4 @@
-"""Main, 5 Dec 2026: acknowledging the three-source review items on /payroll is a decision that carries the month, so
+"""5 Dec 2026: acknowledging the three-source review items on /payroll is a decision that carries the month, so
 the audit trail records who gave it, when, and which month it covered. Real PG; reuses the Group 4 migrated DB fixture."""
 from sqlalchemy import select
 

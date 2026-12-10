@@ -1,6 +1,6 @@
 """A code after the last service day is read the same way in every month.
 
-Reviewer's measurement (through Main, 9 Dec 2026): hire 25 Feb, last service day 15 Mar, an attendance code on
+Reviewer's measurement (9 Dec 2026): hire 25 Feb, last service day 15 Mar, an attendance code on
 20 Mar. Projecting March raised 'Day evidence outside service conflicts with source.' and closed the screen,
 while the same kind of row in April loaded and was flagged for review. Same input, two treatments: that is the
 defect. A day after the final service end is evidence the termination review reports

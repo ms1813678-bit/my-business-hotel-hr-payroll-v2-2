@@ -1,6 +1,6 @@
 """A payroll item keeps the overtime divisor it was created with.
 
-Mo's decision (5 Dec 2026 through Main): 8 hours for everyone, 9 for the departments HR names. The rule
+Mo's decision (5 Dec 2026): 8 hours for everyone, 9 for the departments HR names. The rule
 payroll_workflow._employee_snapshot_on_date already states is that payroll never uses a later-effective
 department for an earlier month, and the payslip prints the department on the 1st. The close used to read the
 live department for the divisor, so a transfer mid-month priced the whole month by today's department while

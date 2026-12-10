@@ -257,7 +257,7 @@ REASON_LABELS_AR = {
     ("absence_leave_conflict_reviewed", "HR reviewed absence deduction against confirmed paid leave."): "راجع مسؤول الموارد البشرية خصم الغياب مقابل إجازة مدفوعة مؤكدة.",
     ("payroll_run_approved", "HR administrator approved payroll after review."): "اعتمد مسؤول الموارد البشرية الرواتب بعد المراجعة.",
     ("payroll_item_identity_refreshed",
-     "Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026)."):
+     "Position and department follow the employee up to approval, which freezes them (10 Dec 2026)."):
         "المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.",
     ("payroll_run_closed", "Payroll period closed after approval."): "أُغلقت فترة الرواتب بعد الاعتماد.",
     ("payroll_run_created", "Created after approved attendance for the exact month."): "أُنشئ بعد حضور معتمد للشهر نفسه.",
@@ -284,7 +284,7 @@ _REASON_PATTERNS = [
      _re.compile(r"^Cancellation of leave record #(?P<n>\d+): (?P<suffix>.*)$"),
      "إلغاء سجل الإجازة رقم {n}: {suffix}"),
     # A rounding settlement says which way the half pound went: paid above the stored remainder, or left unpaid.
-    # Both used to print one English sentence with no direction (Muse's review of d8f8ab6 through Main, 9 Dec 2026).
+    # Both used to print one English sentence with no direction (Muse's review of d8f8ab6, 9 Dec 2026).
     ("payroll_payment_rounding_settled",
      _re.compile(r"^printed net (?P<p>[\d.]+) settled a stored remainder of (?P<r>[\d.]+): "
                  r"(?P<d>[\d.]+) paid above it$"),

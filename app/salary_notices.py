@@ -68,7 +68,7 @@ def salary_change_problem(db, emp, new, reason, when):
         return "amount_invalid"
     # The range is judged before the two-decimal check. quantize() raises InvalidOperation when the result would carry
     # more digits than the decimal context allows, so Decimal("1E+40"), Decimal("1e400") and a 29-digit entry came back
-    # as a 500 instead of amount_invalid (Claude review through Main, 9 Dec 2026, SAL-1).
+    # as a 500 instead of amount_invalid (Claude review, 9 Dec 2026, SAL-1).
     if new >= Decimal(10) ** 10:
         return "amount_invalid"
     try:

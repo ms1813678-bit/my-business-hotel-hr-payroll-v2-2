@@ -161,7 +161,7 @@ def normalize(text: str) -> str:
 # Mo approved الراتب as the interface word, and the assistant's phrase lists still
 # carry the المرتب forms people have been typing. Mapping the salary spellings onto
 # those forms inside normalize() means both spellings score byte-identically, so no
-# threshold, margin or near-tie moves (Main, 4 Dec 2026). One place to grow later.
+# threshold, margin or near-tie moves (4 Dec 2026). One place to grow later.
 _SALARY_SYNONYMS = (
     ("الرواتب", "المرتبات"),
     ("رواتب", "مرتبات"),

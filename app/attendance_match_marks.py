@@ -1,6 +1,6 @@
 """Read-time 'matches department file' marks for the HR daily review (item 3أ, option 2).
 
-Mo decided on 2026-11-28 (WhatsApp reply "2" at 20:43:53, relayed by Main):
+Mo decided on 2026-11-28 (WhatsApp reply "2" at 20:43:53):
 a day matched between the department Excel and the fingerprint file gets a
 "matches department file" mark with the comparison reference on the HR daily
 review screen. No hours are registered, payroll is untouched, and HR still

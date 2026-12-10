@@ -711,7 +711,7 @@ def test_a_wrong_pin_over_real_tls_changes_nothing_and_reaches_no_one(env, tmp_p
 
 
 def test_an_applied_push_that_recorded_conflicts_does_not_report_plain_success(env, tmp_path, wired):
-    """Main, 9 Dec 2026: the session applies and the counter moves, but those edits wait for the administrator. The
+    """9 Dec 2026: the session applies and the counter moves, but those edits wait for the administrator. The
     device used to print kind applied and the operator believed the change landed on main."""
     env = wired
     with env.factory() as db:
@@ -729,7 +729,7 @@ def test_an_applied_push_that_recorded_conflicts_does_not_report_plain_success(e
 
 
 def test_pairing_while_main_is_unreachable_says_network_not_a_traceback(wired, tmp_path):
-    """Main, 9 Dec 2026: the laptop tries to pair while the main computer is off. The person must read a network
+    """9 Dec 2026: the laptop tries to pair while the main computer is off. The person must read a network
     answer, not a Python traceback. The --finish branch already caught this; the first pairing did not."""
     c, said, _raw = go(["pair", "--url", "http://main", "--slot", "s-x", "--code-stdin"], wired, tmp_path,
                        spy=Spy(boom=OSError("connection refused")), stdin="ABCD-EFGH")

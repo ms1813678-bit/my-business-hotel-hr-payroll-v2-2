@@ -9,7 +9,7 @@
 <section class="notice"><form method="post" action="/forms/salary-certificate/issue">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}"><input type="hidden" name="digest" value="{{ source.digest }}">
 {# The clerk has now seen the typed figure beside the approved month total and the difference, from the server: the
-   next click issues the sheet with the typed figure (decision 2, Main, 9 Dec 2026). #}
+   next click issues the sheet with the typed figure (decision 2, 9 Dec 2026). #}
 
 <div class="form-grid">
 <label>اسم الموظف<input name="employee_name" value="{{ values.employee_name }}" maxlength="200" required></label>
@@ -18,7 +18,7 @@
 <label>تاريخ بداية الخدمة<input type="date" name="start_date" value="{{ values.start_date|iso_input }}" required></label>
 <label>تاريخ الشهادة<input type="date" name="date" value="{{ values.date|iso_input }}" required></label>
 {# The Latin name is optional: an empty one prints the Arabic name on the English sheet, so the form must not
-   refuse the issue (Mo through Main, 7 Dec 2026). #}
+   refuse the issue (Mo, 7 Dec 2026). #}
 <label>الاسم بالحروف اللاتينية<input name="latin_name" maxlength="80"></label>
 <label>اسم البنك بالعربية<input name="bank_ar" maxlength="80" required></label>
 <label>اسم البنك بالصينية والإنجليزية<input name="bank_zh" maxlength="80" required></label>

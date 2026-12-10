@@ -3,7 +3,7 @@
 The figure on a later item's carried_in_deduction used to be a bare number. Cancelling the month it came from left the
 deduction standing on the later month, still taken, and nothing could tell an applied carry from a released one. Each
 carry now names its source item and its target item and keeps a state, and a released carry never applies again
-(Main, 10 Dec 2026). The automatic release path is the one that matters: a cancelled month releases what it carried.
+(10 Dec 2026). The automatic release path is the one that matters: a cancelled month releases what it carried.
 """
 from decimal import Decimal
 

@@ -42,7 +42,7 @@ class AbsenceNotWholeDays(PayrollBlocked):
     code = "absence_not_whole"
 
 
-# The owner approved both sentences in all three languages (Mo, 7 Dec 2026 through Main). They are built here, not in
+# The owner approved both sentences in all three languages (Mo, 7 Dec 2026). They are built here, not in
 # the template, so a page carries one language only and no authored Arabic sits in a template waiting to be translated.
 _REFUSALS = {
     "midmonth_hours": {

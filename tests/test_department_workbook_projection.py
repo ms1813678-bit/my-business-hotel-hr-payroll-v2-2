@@ -130,7 +130,7 @@ def test_projection_digest_binds_the_day_segments_only_when_a_month_really_split
 
 
 def test_an_opening_basis_before_the_window_is_shown_from_the_window_start(projection_context):
-    """Main, 9 Dec 2026 (the reviewer's case): basis 25 Nov 2025 with a 2026 target was refused by a second guard under the
+    """9 Dec 2026 (the reviewer's case): basis 25 Nov 2025 with a 2026 target was refused by a second guard under the
     first one. A basis before the window is the same rule as a hire inside it: shown from the window start, and usage
     after the basis is still counted once, so clipping adds no accrual."""
     import pytest
@@ -148,7 +148,7 @@ def test_an_opening_basis_before_the_window_is_shown_from_the_window_start(proje
 
 
 def test_usage_before_the_window_start_still_counts_and_before_the_basis_does_not(source_context):  # noqa: F811
-    """Main, 9 Dec 2026: an opening basis recorded in November lost every usage of the rest of that year, so the employee
+    """9 Dec 2026: an opening basis recorded in November lost every usage of the rest of that year, so the employee
     gained those days back. Accrual is clipped at the window start; usage never is. Both directions here: with a basis
     before the two usage days they are deducted, and with a basis after them they are not."""
     from datetime import timedelta
@@ -181,7 +181,7 @@ def test_usage_before_the_window_start_still_counts_and_before_the_basis_does_no
 
 
 def test_the_export_refusal_prints_the_opening_date_in_arabic():
-    """Main, 9 Dec 2026: the refusal names the opening date, and an Arabic page prints it the Arabic way."""
+    """9 Dec 2026: the refusal names the opening date, and an Arabic page prints it the Arabic way."""
     from app.i18n import format_arabic_date
     assert format_arabic_date(date(2025, 11, 25)) == '25 نوفمبر 2025'
     assert format_arabic_date(date(2026, 1, 1)) == '1 يناير 2026'

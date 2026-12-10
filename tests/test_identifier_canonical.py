@@ -1,4 +1,4 @@
-"""Mo, 5 Dec 2026 00:39 (through Main): fingerprint numbers are Western digits only, and one number has one form.
+"""Mo, 5 Dec 2026 00:39 : fingerprint numbers are Western digits only, and one number has one form.
 
 Arabic-Indic and Persian digits convert to 0123456789, "7.0" from a spreadsheet is "7", and leading zeros go: "007" is the
 same fingerprint as "7". A code that is not all digits (HK-007) keeps its letters and case. A second employee that would

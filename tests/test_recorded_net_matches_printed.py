@@ -1,6 +1,6 @@
 """The net that is stored at approval is the net the paper shows, in whole pounds, and the gap is visible.
 
-Main, 10 Dec 2026: record the paid whole pounds, and show the rounding gap as a figure instead of leaving it in a
+10 Dec 2026: record the paid whole pounds, and show the rounding gap as a figure instead of leaving it in a
 half pound nobody was paid.
 """
 import re
@@ -41,7 +41,7 @@ def _printed_text(pdf: bytes) -> str:
 def test_the_stored_net_is_whole_pounds_and_the_paper_reaches_it(factory):
     """Two earnings lines that each carry 40 piastres: the arithmetic net is 6,100.80 and the paper shows 6,101.
 
-    Main, 10 Dec 2026: record the paid whole pounds at approval, and let the printed page reach the stored figure.
+    10 Dec 2026: record the paid whole pounds at approval, and let the printed page reach the stored figure.
     The payslip builder refuses a page whose lines cannot reach the stored net, so a build that returns a PDF is
     itself the proof that the paper adds up to the figure the item stores.
     """

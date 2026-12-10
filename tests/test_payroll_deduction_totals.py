@@ -1,4 +1,4 @@
-"""A cancelled deduction line must leave every total, not only the net (Main, 4 Dec 2026).
+"""A cancelled deduction line must leave every total, not only the net (4 Dec 2026).
 
 Cancelling used to reach the net through recompute_payroll_item alone: the payslip, the register, the reports,
 the pre-payroll review, the run screen's financials and the assistant's payroll report each summed the stored

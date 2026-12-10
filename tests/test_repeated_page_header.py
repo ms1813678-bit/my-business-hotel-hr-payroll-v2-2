@@ -3,7 +3,7 @@
 The hotel, the document and the period were drawn in the body of page one only, so a second sheet arrived with no idea
 what it was: the register, the payslip when its sections run long, the employee card, the monthly report and the custom
 reports all share one canvas (`_NumberedCanvas` in app/report_builder.py), and that canvas drew a footer only
-(reviewer's user journey on the paid head, 10 Dec 2026, through Main). The fix is in the canvas, once, and these tests
+(reviewer's user journey on the paid head, 10 Dec 2026). The fix is in the canvas, once, and these tests
 read the printed pages back.
 """
 

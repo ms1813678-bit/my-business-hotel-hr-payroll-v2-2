@@ -40,7 +40,7 @@ def test_print_setup_is_one_page_wide_with_the_title_rows_repeated():
 
 
 def test_a_sheet_with_no_logo_still_gets_its_page_setup(monkeypatch):
-    """PRINT-1 (Main 9 Dec 2026): the function returned as soon as the logo was missing, before any page setup, so
+    """PRINT-1 (9 Dec 2026): the function returned as soon as the logo was missing, before any page setup, so
     every Excel report printed on Letter with the default margins, no repeated header rows and no print area. The
     page setup is owed to the sheet whatever the picture does."""
     monkeypatch.setattr(app.print_layout, "xlsx_logo", lambda height_px=48: None)

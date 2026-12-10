@@ -37,7 +37,7 @@ REVIEW_DAY = date(2026, 11, 3)
 
 # A label and its value written into one run of text read as one sentence ("Reason The schedule has a shift..."). The
 # shared element is templates/_label_value.html; these counts are the templates still doing it by hand on 10 Dec 2026
-# (Main's instruction: the fix is a rule, so the number may go down and never up).
+# (the instruction: the fix is a rule, so the number may go down and never up).
 #
 # The count measures the defect, not every span that happens to sit near a value. Not counted:
 # a label that carries its own colon, which is the correct shape; a span in the middle of a sentence, where the words
@@ -524,7 +524,7 @@ def test_hr_sees_the_open_days_and_the_pass_form(client):
 
     assert page.status_code == 200
     assert "HK1" in page.text and "Housekeeping One" in page.text
-    # The day is read as a date, not as the stored ISO string (Main, 10 Dec 2026; the fmt_d filter exists for this).
+    # The day is read as a date, not as the stored ISO string (10 Dec 2026; the fmt_d filter exists for this).
     assert "03/11/2026" in page.text and "2026-11-03" not in page.text
     assert "ملف القسم يسجل إجازة أو غيابًا" in page.text
     assert "08:02" in page.text and ">A<" in page.text
@@ -532,7 +532,7 @@ def test_hr_sees_the_open_days_and_the_pass_form(client):
 
 
 def test_the_english_and_chinese_pages_carry_the_latin_name(client):
-    """Mo, 1 Dec 2026 (through Main, 10 Dec 2026): names are entered in Arabic and the Latin spelling is what the English
+    """Mo, 1 Dec 2026 (10 Dec 2026): names are entered in Arabic and the Latin spelling is what the English
     and Chinese pages print; a name HR typed in Latin is never overwritten. This employee has no stored Latin spelling,
     so the generator has to supply it."""
     from app.ar_translit import transliterate

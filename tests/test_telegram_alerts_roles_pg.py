@@ -6,7 +6,7 @@ Sources:
 - Mo, message Sun 22 Nov 2026 02:26 EET: every login to the system sends him an alert at once, and a lockout
   sends one too.
 - WRITER DEFAULTS, not Mo's words: alert only for names that match a real account; an inactive account
-  still counts as real (Main confirmed keep, 29 Nov 2026 00:58 EET).
+  still counts as real (Instinct confirmed keep, 29 Nov 2026 00:58 EET).
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -87,7 +87,7 @@ def test_name_match_for_a_real_account_ignores_case_and_outer_spaces(pg_alerts):
 
 def test_inactive_account_lockout_current_behaviour(pg_alerts):  # noqa: F811
     """An inactive account still EXISTS, so is_real_account is True and its lockout alerts once.
-    Pinned as the current behaviour; whether it should alert is an owner/Main decision."""
+    Pinned as the current behaviour; whether it should alert is an owner/Instinct decision."""
     factory, sent = pg_alerts
     _add(factory, "syn-off2", "finance", active=False)
     with TestClient(main.app) as client:

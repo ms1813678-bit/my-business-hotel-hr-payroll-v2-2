@@ -49,7 +49,7 @@ def certificate_basic_ceiling(source, language='ar'):
 def certificate_source(db, employee_id):
     """The salary a certificate prints, and the record of where every figure came from.
 
-    Mo, 1 Dec 2026 and 2 Dec 2026, restated through Main on 8 Dec 2026 (CERT-1): the certificate prints the salary in
+    Mo, 1 Dec 2026 and 2 Dec 2026, restated on 8 Dec 2026 (CERT-1): the certificate prints the salary in
     force on the first day of the month it is issued in, as one total - the basic salary plus every allowance and
     component recorded for that month. When that month has no payroll figures yet it falls back to the last month
     that recorded allowances, and only then to the employee file. A salary that has not taken effect yet is never
@@ -79,7 +79,7 @@ def certificate_source(db, employee_id):
         return None
 
     # The salary in force on the first day of the issued month, read from the same history snapshot payroll and the
-    # clearance prefill use (CERT-1, Mo through Main, 8 Dec 2026): a raise effective before that day is printed, a
+    # clearance prefill use (CERT-1, Mo, 8 Dec 2026): a raise effective before that day is printed, a
     # later one is not. Only when the history holds no salary does the certificate fall back, first to the last closed
     # month and then to the employee file, exactly as the docstring says.
     from app.payroll_workflow import _employee_snapshot_on_date
@@ -129,12 +129,12 @@ def certificate_source(db, employee_id):
     shown = printed_pounds(salary)
     # The sheet prints the words without the currency name inside the parentheses (decision CERT-F), so the field
     # shows that same form: the screen used to fill it with «ألف ومائتا جنيه وجنيهان», a required field the cashier
-    # could edit while the sheet recomputed the words from the figure and ignored the edit (Main, 10 Dec 2026).
+    # could edit while the sheet recomputed the words from the figure and ignored the edit (10 Dec 2026).
     # `unit=False` is asked for by name here: the certificate's own sentence already says «جنيه مصري فقط» / «埃及镑»,
-    # so the named form would print the currency twice (Main, 10 Dec 2026).
+    # so the named form would print the currency twice (10 Dec 2026).
     ar, zh = currency_words(shown, unit=False)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
-    # Main, 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
+    # 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
     # the name "national ID").
     passport = (employee.nationality or 'egyptian') != 'egyptian' and (employee.passport_number or '').strip()
     id_kind = 'passport' if passport else 'national'

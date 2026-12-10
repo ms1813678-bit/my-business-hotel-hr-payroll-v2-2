@@ -41,7 +41,7 @@ def test_anniversary_month_not_day_and_source_digest_includes_birth(source_conte
 
 
 def test_a_disability_flag_in_the_source_grants_45_and_a_version_1_source_reads_as_before(source_context):  # noqa: F811
-    """Law 14/2025, article 124 (Main, 9 Dec 2026): the 45-day category travels in source version 2.
+    """Law 14/2025, article 124 (9 Dec 2026): the 45-day category travels in source version 2.
 
     A source built before the bump carries no flag, so it reads exactly as it always did - no tier changes under a
     stored source - and a source rebuilt at version 2 grants 45 to an employee carrying the flag.

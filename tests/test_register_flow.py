@@ -164,7 +164,7 @@ def test_latin_name_used_on_en_zh_pdfs_with_arabic_fallback(factory):
         emp = db.scalar(select(Employee)); run, item = objs(db)
         # A row with no stored Latin name still shows one in the English and Chinese UIs: app/ar_translit.latin_name
         # transliterates the Arabic name. Printing the Arabic name there was the defect (Mo's decision,
-        # my-business-hotel-multilingual-data.md:14; Main, 10 Dec 2026).
+        # my-business-hotel-multilingual-data.md:14; 10 Dec 2026).
         from app.ar_translit import latin_name as _latin
         assert employee_name(emp, "en") == _latin(emp) == "Muzaf Tagariby"
         emp.full_name_latin = "Test Employee"

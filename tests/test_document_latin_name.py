@@ -1,4 +1,4 @@
-"""An English or Chinese document never carries the Arabic spelling (Main, 10 Dec 2026)."""
+"""An English or Chinese document never carries the Arabic spelling (10 Dec 2026)."""
 import re
 from types import SimpleNamespace
 
@@ -51,7 +51,7 @@ def test_the_english_sheet_prints_the_generated_name_not_the_arabic_one():
 
 
 def test_the_chinese_sheet_prints_the_generated_name_not_the_arabic_one():
-    """Main, 10 Dec 2026: the defect was in two places - the Chinese sentence carried the Arabic name as well."""
+    """10 Dec 2026: the defect was in two places - the Chinese sentence carried the Arabic name as well."""
     _ar, zh, _en = paragraphs(certificate_values())
     assert not any(ARABIC.search(line) for line in zh), zh
     assert any('Moh' in line for line in zh), zh

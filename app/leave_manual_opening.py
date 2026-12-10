@@ -129,7 +129,7 @@ def manual_opening_projection_inputs(*, reviews, facts):
             # figure: three existing tests measure exactly that (an opening before the target month counts post-basis
             # usage once; a February basis releases on 1 March; a basis after hire clips accrual and prior use once).
             # The wrong refusal closed the export, the return register, the leave register, policy impact, the balance
-            # explanation, reconciliation and the termination settlement at once (Main, 9 Dec 2026).
+            # explanation, reconciliation and the termination settlement at once (9 Dec 2026).
             raise ValueError('Opening basis needs effective-date clipped projection; full YTD addition refused.')
         amount = Decimal(review['days'])
         from app.department_workbook import _decimal

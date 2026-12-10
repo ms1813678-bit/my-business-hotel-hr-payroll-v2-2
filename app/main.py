@@ -294,7 +294,7 @@ def _startup_backup_alert() -> None:
     Mo's 3-day rule (29 Nov 2026 18:25, option 3) already reached the dashboard banner. On an install whose Windows
     scheduled task was never created, or was removed, that banner was the only sign, so the notice now also leaves
     through the same notify_if_stale path at every start. Its own 20-hour floor stops a restart loop from sending one
-    message per start (Main, 7 Dec 2026 1:13 PM).
+    message per start (7 Dec 2026 1:13 PM).
     """
     try:
         with SessionLocal() as db:
@@ -451,7 +451,7 @@ templates = Jinja2Templates(directory="app/templates")
 def _person_name_filter(context, employee):
     """An employee's name in the page's own language.
 
-    Mo, 1 Dec 2026 (through Main, 10 Dec 2026): names are entered in Arabic and the Latin spelling appears in the English
+    Mo, 1 Dec 2026 (10 Dec 2026): names are entered in Arabic and the Latin spelling appears in the English
     and Chinese pages; a name HR typed in Latin is never overwritten. One function decides the spelling
     (app/ar_translit.latin_name), so a template prints {{ e|person_name }} and never reaches for full_name itself.
     """
@@ -541,7 +541,7 @@ from app.report_builder import PartialPayrollMonth
 logger = logging.getLogger(__name__)
 
 # Two filters, because the page prints two kinds of number: an amount keeps its thousands separators, a count
-# does not (reviewer through Main, 9 Dec 2026, REP-2).
+# does not (reviewer, 9 Dec 2026, REP-2).
 templates.env.filters["fmtnum"] = _report_fmt_number
 templates.env.filters["fmtcount"] = _report_fmt_count
 
@@ -1405,7 +1405,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                     "danger": True,
                 })
-            # Mo, 7 Dec 2026 through Main: the machine's own disk is the target, so an install nobody configured is
+            # Mo, 7 Dec 2026: the machine's own disk is the target, so an install nobody configured is
             # not broken; it backs up into the default folder, and the banner says which folder that is.
             backup_root = get_backup_root(db)
             if backup_root is None:
@@ -1414,7 +1414,7 @@ def dashboard(request: Request, admin: AdminAccount = Depends(get_current_admin)
                     "value": None, "post": "",
                     "link": "/settings/backup", "link_label": "فتح النسخ الاحتياطي ←",
                 })
-            # Mo, 22 Nov 2026 19:27 through Main, 8 Dec 2026: the program, the database and the backups live in
+            # Mo, 22 Nov 2026 19:27, 8 Dec 2026: the program, the database and the backups live in
             # C:\HotelHR. Neither condition stops the program, and neither is a refusal: each says plainly that the
             # folder rule is not met, at startup, so nobody assumes it holds when it does not.
             if backup_root is None and default_backup_root_fell_back():
@@ -1562,7 +1562,7 @@ _AI_ROUTE_ERRORS = {
 def _write_identity(request, admin) -> dict:
     """The identity tuple a money-path write needs: who, which session, which restore epoch.
 
-    Mo, 5 Dec 2026 00:51-00:52 (through Main): a leave confirmed in a new year must carry the identity the gate checks, and
+    Mo, 5 Dec 2026 00:51-00:52 : a leave confirmed in a new year must carry the identity the gate checks, and
     the AI confirm action must carry the same identity as the route, so both paths are refused the same way."""
     try:
         session = request.session
@@ -2734,7 +2734,7 @@ def create_department(
         db.flush()
         if name.casefold() == "security":
             # The security paths match by id now, so a department created under this name is remembered at once
-            # (Mo's decision through Main, 9 Dec 2026, D-O1).
+            # (Mo's decision, 9 Dec 2026, D-O1).
             remember_security_department(db, department)
         db.add(AuditLog(
             actor=admin.username, action="department_created",
@@ -3326,7 +3326,7 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 # The screen's «available» is what this employee can still borrow this month, so it follows the same
                 # rule as creation: the 25% cap measures regular advances only, and an installment advance is outside
                 # it (item 4 of the payroll rules the owner approved on 16:32, 28 Nov 2026). Charging both kinds here
-                # printed «available 0.00» beside a form that would accept an installment (Main, 10 Dec 2026). The
+                # printed «available 0.00» beside a form that would accept an installment (10 Dec 2026). The
                 # installment is shown on its own line so the monthly instalment is still visible.
                 "available": max(Decimal("0.00"), cap - regular_outstanding),
             }
@@ -3931,7 +3931,7 @@ def payroll_run_page(
                 # It prints on its own line and it is inside the earnings and the net (rules item 1, Mo's explicit
                 # approval 28 Nov 2026 16:32, wamid ...MEI0NTI0MzcA), so this card reads earnings minus deductions
                 # equals the net it shows. The comment was here before the term was: a 42.86 cash-out printed a net of
-                # 3,643 above earnings of 3,600.00 (Main, 10 Dec 2026), so the term is the fix and the comment is not.
+                # 3,643 above earnings of 3,600.00 (10 Dec 2026), so the term is the fix and the comment is not.
                 + Decimal(item.leave_cash_amount or 0)
             )
             from app.payroll_workflow import deduction_line_amounts
@@ -4086,7 +4086,7 @@ def payroll_run_page(
         debt_item_ids = set(db.scalars(select(EmployeeDebt.payroll_item_id).where(
             EmployeeDebt.payroll_item_id.in_([it.id for it in items] or [-1]))))
         # A carried-in deduction now has a source month and a state, so the card can name where it came from and offer
-        # the one action that takes it off this month (Main, 10 Dec 2026).
+        # the one action that takes it off this month (10 Dec 2026).
         from app.models import PayrollCarryIn
         carried_in_sources = {
             row.target_item_id: row.source_item_id
@@ -4169,7 +4169,7 @@ PAYSLIP_DOES_NOT_ADD_UP = (
 
 
 def _latin_name_refusal(language: str) -> HTTPException:
-    """The refusal for a document with no Latin name to print, in the page's own language (Main, 10 Dec 2026)."""
+    """The refusal for a document with no Latin name to print, in the page's own language (10 Dec 2026)."""
     from app.ar_translit import LatinNameRequired
     from app.i18n import translate_text
 
@@ -4180,7 +4180,7 @@ def _payslip_refusal(refusal, language: str) -> HTTPException:
     """The 409 both payslip files answer with, in the page's own language.
 
     One handler for the PDF and the workbook: the same two refusals, the same sentences, the same code. The workbook
-    route caught neither, so a record that refuses to print reached HR as a server error (Main, 10 Dec 2026).
+    route caught neither, so a record that refuses to print reached HR as a server error (10 Dec 2026).
     """
     from app.i18n import translate_text
     from app.payslip import PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError
@@ -4215,14 +4215,14 @@ def payroll_item_payslip(
             raise HTTPException(status_code=403, detail="طباعة القسائم تبدأ بعد اعتماد كشف الرواتب من المدير المالي.")
         totals = payment_totals(db, item)
         # blank=1 prints the same payslip with every value left empty, to be filled by hand
-        # (Mo through Main, 5 Dec 2026: blank printing of the payslip).
+        # (Mo, 5 Dec 2026: blank printing of the payslip).
         from app.payslip import PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError
 
         try:
             pdf = build_payslip_pdf(run, item, totals, datetime.now(timezone.utc), language=request.state.language,
                                     blank=blank, settled_by_debt=_carried_amount_is_debt(db, item))
         except (PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError) as refusal:
-            # A page whose lines do not sum to its own net is never handed to an employee (Main, 10 Dec 2026). The
+            # A page whose lines do not sum to its own net is never handed to an employee (10 Dec 2026). The
             # message is an interface message, so it speaks the interface's language, not only the printed page's.
             raise _payslip_refusal(refusal, request.state.language) from refusal
         except LatinNameRequired as refusal:
@@ -5085,7 +5085,7 @@ def view_hr_report(
             # (item Q).
             result = build_report(db, selection, language=getattr(request.state, "language", "ar"))
     except PartialPayrollMonth as exc:
-        # Mo, 6 Dec 2026 (option 3 of three, through Main): a partial month is refused for payroll, and the page
+        # Mo, 6 Dec 2026 (option 3 of three): a partial month is refused for payroll, and the page
         # names the months that have to be whole.
         logger.warning("payroll report refused: partial month(s) %s", list(exc.months))
         return RedirectResponse("/reports?error=partial_month&months=" + ",".join(str(m) for m in exc.months)
@@ -6524,7 +6524,7 @@ def restore_preview_page(
     backup_id: int = 0,
     admin: AdminAccount = Depends(require_system_admin),
 ):
-    """The screen Mo approved (5 Dec 2026 00:43, through Main): what the restore would take back, then one explicit
+    """The screen Mo approved (5 Dec 2026 00:43): what the restore would take back, then one explicit
     confirmation. Nothing is restored from this page; the POST below still runs every gate."""
     from app.leave_preview_segments import effective_device_role
     from app.restore_preview import restore_loss_preview
@@ -6565,7 +6565,7 @@ def restore_backup_route(
     if reauth != "ok":
         return RedirectResponse("/settings/backup?error=auth", status_code=303)
     # The second confirmation is the checkbox on the preview screen, not a typed word (Mo, 5 Dec 2026 00:52, through
-    # Main). A request that skips the preview screen therefore cannot restore anything.
+    # Instinct). A request that skips the preview screen therefore cannot restore anything.
     if lost_acknowledged != "1" or not reason.strip():
         return RedirectResponse("/settings/backup?error=confirm", status_code=303)
     # Every restore begins with a new pre-restore backup, and new backups are
@@ -6808,7 +6808,7 @@ def create_employee(
             raise HTTPException(status_code=400, detail=NATIONAL_ID_ERROR)
     if not full_name or not position:
         raise HTTPException(status_code=400, detail="اسم الموظف والمسمى الوظيفي مطلوبان.")
-    # The same length checks the edit form runs (reviewer 3 through Main, 8 Dec 2026): the create path stored a value
+    # The same length checks the edit form runs (reviewer 3, 8 Dec 2026): the create path stored a value
     # longer than its column and failed at the database instead of at the form.
     for _name, _value in (("full_name", full_name), ("position", position), ("national_id", national_id),
                           ("phone", phone.strip()), ("address", address.strip())):
@@ -6855,7 +6855,7 @@ def create_employee(
         )
         db.add(employee)
         # The photo file is written only after the row exists: a create that failed on a duplicate or a bad value used
-        # to leave the uploaded image behind with no employee pointing at it (reviewer 3 through Main, 8 Dec 2026).
+        # to leave the uploaded image behind with no employee pointing at it (reviewer 3, 8 Dec 2026).
         db.flush()
         if photo is not None:
             employee.photo_path = _store_employee_photo(photo)
@@ -7053,7 +7053,7 @@ def _flag(value: str) -> bool:
 _PREVIOUS_SERVICE_YEARS_REQUIRED = "سنوات الخدمة السابقة لازم تكون عدد سنوات كاملة، صفر أو أكتر."
 _PREVIOUS_SERVICE_DATE_REQUIRED = "لازم تسجّل تاريخ سنوات الخدمة السابقة مع عدد السنوات."
 _PREVIOUS_SERVICE_DATE_INVALID = "تاريخ سنوات الخدمة السابقة غير صالح."
-# New sentence, flagged to Main for Mo's approval: the archive now asks for the real last working day, and a future one
+# New sentence, flagged to Instinct for Mo's approval: the archive now asks for the real last working day, and a future one
 # would date the end of service before it happened.
 LAST_WORK_DAY_FUTURE = "تاريخ آخر يوم عمل لا يمكن أن يكون في المستقبل."
 
@@ -7162,7 +7162,7 @@ def review_employee_data_change_request(
                 # Same rule as the edit form and the transfer: no effect before the hire date.
                 raise HTTPException(status_code=400, detail="تاريخ سريان التعديل لا يمكن أن يسبق تاريخ تعيين الموظف.")
             if effective_date > today_cairo():
-                # Same rule as the edit form and the transfer (reviewer 3 through Main, 8 Dec 2026): this review path
+                # Same rule as the edit form and the transfer (reviewer 3, 8 Dec 2026): this review path
                 # accepted a future effective date while the other two refused it.
                 raise HTTPException(status_code=400, detail="تاريخ سريان تعديل بيانات الموظف لا يمكن أن يكون في المستقبل.")
             if change_request.field_name not in EMPLOYEE_PHOTO_FIELDS:
@@ -7268,7 +7268,7 @@ def transfer_employee(
         if effective_date < employee.hire_date:
             raise HTTPException(status_code=400, detail="تاريخ النقل لا يمكن أن يسبق تاريخ تعيين الموظف.")
         # A month whose payroll is approved or closed is history: a transfer dated inside it would re-price days that
-        # were already paid (reviewer 3 through Main, 8 Dec 2026).
+        # were already paid (reviewer 3, 8 Dec 2026).
         closed_month = db.scalar(
             select(PayrollRun.period_start).where(
                 PayrollRun.period_start <= effective_date,
@@ -7304,7 +7304,7 @@ def transfer_employee(
         ))
         # The overtime rate divides by the department's divisor, taken from the department on the 1st. A month that
         # starts on or after the transfer date follows the new department; a month already running keeps the divisor
-        # it was priced with, and a closed one never changes (Mo's rule, 5 Dec 2026 through Main).
+        # it was priced with, and a closed one never changes (Mo's rule, 5 Dec 2026).
         from app.overtime_divisor import nine_hour_department_ids
         from app.payroll_workflow import recompute_payroll_item
         divisor = 9 if department_id in set(nine_hour_department_ids(db)) else 8
@@ -7336,7 +7336,7 @@ def archive_employee(
     The recorded rule is that service runs from the hire date to the last working day, and the clearance, the payroll
     days and the leave balance all read that end date. Archiving used to close the period on the day the clerk pressed
     the button, so a resignation recorded a week later moved the end of service, the final month's pay and the leave
-    balance with it (reviewer 3 through Main, 8 Dec 2026). Blank keeps today, which is the common case.
+    balance with it (reviewer 3, 8 Dec 2026). Blank keeps today, which is the common case.
     """
     reason = reason.strip()
     if not reason:
@@ -7361,7 +7361,7 @@ def archive_employee(
             raise HTTPException(status_code=400, detail="لا يمكن إنهاء فترة خدمة قبل تاريخ بدايتها.")
         if end > today:
             raise HTTPException(status_code=400, detail=LAST_WORK_DAY_FUTURE)
-        # EMP-1 (Main's decision, 8 Dec 2026): an open advance installment on an employee who has no salary left to
+        # EMP-1 (the decision, 8 Dec 2026): an open advance installment on an employee who has no salary left to
         # deduct it from disappears silently, so archiving is refused while one exists. Debt does not block: the hotel
         # never writes off a departed employee's debt, it stays on the record. Leave settlement belongs to the
         # clearance screens (item 9), which are not built yet.
@@ -7425,7 +7425,7 @@ def rehire_employee(
             raise HTTPException(status_code=409, detail="سجل فترة الخدمة السابقة غير مكتمل؛ راجع بيانات الأرشفة أولاً.")
         # A rehire may start on the day the previous service ended: item 55 rejects a future
         # hire date, so a same-day archive and rehire would otherwise be impossible
-        # (Main's decision, 5 Dec 2026 01:40, pending Mo's morning confirmation).
+        # (the decision, 5 Dec 2026 01:40, pending Mo's morning confirmation).
         if new_hire_date < previous_period.end_date:
             raise HTTPException(status_code=400, detail="تاريخ إعادة التعيين يجب أن يكون في يوم انتهاء فترة الخدمة السابقة أو بعده.")
         try:
@@ -7435,7 +7435,7 @@ def rehire_employee(
         employee.status = "active"
         # The original hire date is kept in the change log before it is overwritten: a rehire starts a new service
         # period and the old one keeps its own dates, but the employee file no longer shows where service began
-        # (reviewer 3 through Main, 8 Dec 2026).
+        # (reviewer 3, 8 Dec 2026).
         original_hire_date = employee.hire_date
         db.add(EmployeeChange(
             employee_id=employee.id, field_name="hire_date",
@@ -7589,7 +7589,7 @@ register_plugins(app, templates)
 
 
 # Build-time gate declaration: a route that reaches the exclusive credential gate without declaring it must stop the
-# application from starting, not answer 500 to the first clerk who uses it (Main, 10 Dec 2026). This runs after every
+# application from starting, not answer 500 to the first clerk who uses it (10 Dec 2026). This runs after every
 # router is included, so it sees the routes the app actually serves.
 from app.restore_lock import assert_gate_routes_declared
 

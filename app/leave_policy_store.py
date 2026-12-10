@@ -17,7 +17,7 @@ from app.restore_lock import acquire_authenticated_read_lock, read_restore_epoch
 # User defaults Nov23 16:45:27/16:45:42. Calendar confirmed18:35:51.
 # A constant is not a silently active stored policy. Initialization is explicit.
 # The third flag (annual_deduct_unpaid_absence) is off since Mo 4 Dec 2026 21:05: unpaid absence never reduces annual.
-# Mo 4 Dec 2026 22:04 (through Main): sickness does not reduce annual, so the default no longer deducts it.
+# Mo 4 Dec 2026 22:04 : sickness does not reduce annual, so the default no longer deducts it.
 OWNER_DEFAULT_POLICY = LeavePolicy(True, True, False, False, 'calendar', 'prorated', False, (90, 180))
 
 
@@ -35,7 +35,7 @@ def policy_read_guard(db, *, actor_id=None, session_id=None, session_version=Non
     if read_restore_epoch(db) != expected_epoch:
         raise ValueError('Restore epoch changed.')
     if system_principal is not None:
-        # Explicit system path (Main, 9 Dec 2026): a scheduled pass reads the confirmed opening source as its own
+        # Explicit system path (9 Dec 2026): a scheduled pass reads the confirmed opening source as its own
         # named principal, never by borrowing a person's session or inventing an id.
         from types import SimpleNamespace
         from app.system_guard import resolve_system_actor_id

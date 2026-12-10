@@ -120,7 +120,7 @@ def plan_session(*, role, device_id, rows, applied, last_counter, main_values, m
             return SessionPlan(RETURNED, warning=_warning(r, "hidden_field"))
         if op == "delete":
             # A delete is allowed for every entity the role may see at all, which is the same rule that decides which
-            # markers reach its device (Main, 9 Dec 2026). Create markers keep their own narrower rule below.
+            # markers reach its device (9 Dec 2026). Create markers keep their own narrower rule below.
             if e not in marker_entities(role):
                 return SessionPlan(RETURNED, warning=_warning(r, "not_editable"))
         elif not may_edit(role, e, MARKER_FIELD if op != "set" else f):

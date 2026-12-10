@@ -1,6 +1,6 @@
 """Which department is Security: the stored department id first, the name only as a fallback.
 
-Mo's decision through Main (9 Dec 2026, D-O1): match the security department by its stable id, with the name kept as a
+Mo's decision (9 Dec 2026, D-O1): match the security department by its stable id, with the name kept as a
 fallback. The roster, the monthly coverage check, the two three-way adapters and the alias loader each looked the
 literal name "Security" up, so renaming the department silently took all of them out - the roster refused with
 security_department_not_configured while the guards were still standing there.

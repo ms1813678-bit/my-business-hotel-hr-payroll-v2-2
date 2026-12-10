@@ -124,7 +124,7 @@ class SyncRunner:
     def refresh_scope(self):
         """The button behind the permission-definition banner: send what is pending, then ask for everything again.
 
-        Main, 9 Dec 2026. The order is the whole point: one ordinary sync runs first, so any change written on this
+        9 Dec 2026. The order is the whole point: one ordinary sync runs first, so any change written on this
         device reaches main before the cursor moves, and the manager is told nothing is lost. Only when that sync
         applied does the pull cursor go back to zero and the audit row that clears the banner get written; the next
         sync then pulls the whole definition again. A sync that did not apply changes nothing here.

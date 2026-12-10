@@ -95,7 +95,7 @@ def test_the_screen_says_when_the_evidence_is_unavailable_not_a_date_mismatch():
 
 
 def test_rehire_reset_computes_the_current_period_like_a_new_employee(history_context):
-    """Mo 4 Dec 2026 21:12 (through Main): when the hire date was reset on rehire, the current service period stands on
+    """Mo 4 Dec 2026 21:12 : when the hire date was reset on rehire, the current service period stands on
     its own. No rehire-scope question, no original-hire mismatch, and the earlier period's days and cash-outs do not
     count. The cap stays bounded by the current period."""
     db,e,args=setup(history_context)

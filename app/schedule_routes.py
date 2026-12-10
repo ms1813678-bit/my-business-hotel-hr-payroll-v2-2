@@ -7,7 +7,7 @@ returned filled; Security is monthly (U5); management has no schedule. The syste
 reviews. This screen moves the file and shows what came back. It creates no shift, changes no attendance and no money.
 
 Permission: the routes open under require_schedule_access (system_admin, finance, assistant_manager), a bundle of its own
-so require_staff_write does not open the assistant elsewhere. Decision: Mo, 4 Dec 2026 18:10 and 18:20 (through Main, 5 Dec):
+so require_staff_write does not open the assistant elsewhere. Decision: Mo, 4 Dec 2026 18:10 and 18:20 (5 Dec):
 the week goes out empty and comes back filled, and the assistant enters the returned schedule, so the screen is not HR alone.
 Accounts, passwords and backup stay with the system administrator. The screen shows no salary and no leave balance. The body
 applies app.write_guards.schedule_write_guard with the same three roles, so the screen follows the roles when it runs. The

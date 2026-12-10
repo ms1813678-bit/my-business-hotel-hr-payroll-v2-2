@@ -38,7 +38,7 @@ def annual_settlement_split(*, full_annual_entitlement=None, remaining, hire_dat
             or type(annual_release_proven) is not bool):
         raise ValueError('Explicit supported full entitlement, source year and hire/release evidence required.')
     amount = as_fraction(remaining)
-    # Mo 1 Dec 2026 19:28 (through Main): the cap is on the total cash for the source year, not per document, so
+    # Mo 1 Dec 2026 19:28 : the cap is on the total cash for the source year, not per document, so
     # cash already paid against the same year comes off the half before this document's cash is taken.
     paid = as_fraction(cash_already_paid)
     if paid < 0:

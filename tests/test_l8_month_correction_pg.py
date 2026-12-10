@@ -1,4 +1,4 @@
-"""2خ (Mo answer 2, relayed by Main): correction of a POSTED leave month by reversal + replacement with a written
+"""2خ (Mo answer 2): correction of a POSTED leave month by reversal + replacement with a written
 reason; the original receipt and its ledger rows are never edited or deleted. Real PG, synthetic, source amounts."""
 from datetime import date
 from fractions import Fraction
@@ -133,7 +133,7 @@ def test_correction_receipt_is_immutable(monthly):
 
 
 def test_downward_correction_below_already_consumed_is_accepted_and_carries_negative(monthly):
-    """Mo 4 Dec 2026 21:23, answer "1" (through Main): a downward correction that pushes the balance below zero is
+    """Mo 4 Dec 2026 21:23, answer "1" : a downward correction that pushes the balance below zero is
     accepted. W earned 4/7, 2/7 cashed out, balance 2/7; correcting W to 1/7 leaves -1/7, and that shortfall carries
     against future accruals because the balance is the running ledger sum."""
     from tests.test_leave_cash_out import cash

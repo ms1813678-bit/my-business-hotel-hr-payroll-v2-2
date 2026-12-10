@@ -3,7 +3,7 @@
 The financial manager saw 21.88 beside an employee and had nowhere to press: the card linked to the pay basis, the
 payslip, the Excel and the allowance table, and the edit panel showed the same figure in a bare number box. The minutes
 and the per-day price were already stored (the item's late_minutes and one PayrollItemDayRate row per charged day), so
-the page prints the sum instead of asking for trust (Main, 10 Dec 2026).
+the page prints the sum instead of asking for trust (10 Dec 2026).
 """
 from datetime import date
 from decimal import Decimal
@@ -73,7 +73,7 @@ def test_the_page_is_reachable_from_the_run_card():
     assert paths, [route.path for route in app.routes if hasattr(route, "path") and route.path.startswith("/payroll")][:20]
 
 
-# ---- the two defects the review measured on E-003 (Main, 10 Dec 2026) -------------------------------------------
+# ---- the two defects the review measured on E-003 (10 Dec 2026) -------------------------------------------
 
 def _item(lateness_stored, absence_stored=Decimal("0.00")):
     return PayrollItem(id=1, payroll_run_id=1, employee_id=1, employee_code_snapshot="E-003",

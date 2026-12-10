@@ -162,7 +162,7 @@ def test_finance_opens_the_screen_like_hr(schedule_client):
 
 
 def test_the_assistant_opens_the_screen_and_exports(schedule_client, monkeypatch):
-    """Mo, 4 Dec 2026 18:10/18:20 (through Main, 5 Dec): the assistant enters the returned schedule."""
+    """Mo, 4 Dec 2026 18:10/18:20 (5 Dec): the assistant enters the returned schedule."""
     client = schedule_client
     username = add_account(client, "sch-ass-%s" % uuid.uuid4().hex[:6], "assistant_manager")
     login(client, username)
@@ -224,7 +224,7 @@ def test_export_downloads_the_empty_week_and_records_its_number(schedule_client,
 
 
 def test_the_export_number_is_on_the_week_row_before_the_file_is_built(schedule_client, monkeypatch):
-    """Main's rule: export_id is saved on schedule_weeks before the file leaves. The builder is handed a session in which
+    """the rule: export_id is saved on schedule_weeks before the file leaves. The builder is handed a session in which
     the week row already carries that number, and the response is sent only after the commit."""
     client = schedule_client
     login(client)

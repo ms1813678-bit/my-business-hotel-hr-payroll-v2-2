@@ -144,7 +144,7 @@ def test_every_label_title_and_signature_has_a_chinese_line():
     assert forms_requests.permission_form().title_zh == "迟到和早退许可申请表"
 
 def test_english_sheet_says_to_and_writes_a_date_with_its_month_name(leave_data):
-    """English sheet only (Mo, 5 Dec 2026, through Main 18:41): the field label is "To", not the catalog's "to" that would
+    """English sheet only (Mo, 5 Dec 2026, 18:41): the field label is "To", not the catalog's "to" that would
     print lowercase, and a date reads 05 Dec 2026 so 05/12 cannot be taken for 12 May. The Arabic sheet keeps dd/mm/yyyy."""
     client, ids = leave_data
     login(client)
@@ -166,7 +166,7 @@ def test_english_sheet_says_to_and_writes_a_date_with_its_month_name(leave_data)
     assert slash_date in body and english_date not in body
 
 def test_the_employee_block_follows_the_sheet_language_and_fills_the_department(leave_data):
-    """Review of a0c3e1f (Main, 5 Dec 2026 18:50): the English sheet was printing the Arabic name, and the department
+    """Review of a0c3e1f (5 Dec 2026 18:50): the English sheet was printing the Arabic name, and the department
     printed empty on every filled form."""
     client, ids = leave_data
     login(client)
@@ -196,7 +196,7 @@ def test_the_employee_block_follows_the_sheet_language_and_fills_the_department(
 
 @pytest.mark.parametrize("language", ["ar", "en", "zh"])
 def test_every_leave_type_is_printed_with_its_box_and_exactly_one_ticked(leave_data, language):
-    """Main, 5 Dec 2026 19:00: a render showed one leave type where there should be four. Every active type is printed
+    """5 Dec 2026 19:00: a render showed one leave type where there should be four. Every active type is printed
     with its own box on all three sheets, and exactly one is ticked."""
     client, ids = leave_data
     login(client)
@@ -215,7 +215,7 @@ def test_every_leave_type_is_printed_with_its_box_and_exactly_one_ticked(leave_d
         assert body.count(name) == 1, (language, name)
 
 def test_a_long_leave_type_name_wraps_inside_its_box(leave_data):
-    """Main, 5 Dec 2026 19:04: a long type name ran over the box beside it. The name is printed whole and the box lets it
+    """5 Dec 2026 19:04: a long type name ran over the box beside it. The name is printed whole and the box lets it
     wrap instead of pushing past its column."""
     client, ids = leave_data
     login(client)

@@ -62,7 +62,7 @@ class ClearancePrefill:
     payroll_item_status: str | None  # status of that month's run, or None when no item exists
     payroll_item_id: int | None
     # The same dues before they were rounded to whole pounds. The debt gate acts on this, so a shortfall smaller than
-    # a pound still blocks instead of disappearing behind the printed figure (reviewer 3 through Main, 8 Dec 2026).
+    # a pound still blocks instead of disappearing behind the printed figure (reviewer 3, 8 Dec 2026).
     exact_net: NetDues | None = None
     payment_source: str = PAYMENT_SOURCE
     recorded_open_debt: Decimal = Decimal('0.00')  # EmployeeDebt rows (created when the last run closed), net of recorded payments
@@ -89,7 +89,7 @@ def last_service_end(db, employee_id):
 def advance_installments(db, employee_id):
     """(payroll_month, amount) of paid advances' installments that no run has applied and that are still due.
 
-    Only a scheduled installment is due (Mo via Main, 9 Dec 2026 — no message id, the same rule the payroll queries
+    Only a scheduled installment is due (Mo, 9 Dec 2026 — no message id, the same rule the payroll queries
     follow): a reversed one
     means the money was given back or the installment was cancelled, and a reopened run releases its installments
     back to scheduled, so nothing genuinely owed is lost by this filter.
@@ -187,7 +187,7 @@ def _net_of_deductions(db, emp, end, basic, salary, context, item):
 def printed_net_dues(salary: SalaryDueLine, leave: ClearanceLeaveLine, advance) -> NetDues:
     """The dues as the sheet states them: every line at whole pounds first, then the sum.
 
-    Rounding each line is what lets the printed sheet's lines add up to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main). Payroll
+    Rounding each line is what lets the printed sheet's lines add up to the total it states (Mo, 6 Dec 2026 22:17-22:19). Payroll
     rounds its net once instead, so the two figures can differ by a pound or two on the same month; that difference is
     expected and neither is adjusted to match the other.
     """
@@ -229,7 +229,7 @@ def prefill(db, employee_id, *, leave_fresh=None) -> ClearancePrefill:
     # follow, applied where the amount is kept. The settlement and payroll reach that whole pound by different routes,
     # so they are not the same figure:
     #   - here every line is taken to whole pounds first (the salary line, the leave line, the advance), then added up,
-    #     which is what the printed sheet needs: its lines add to the total it states (Mo, 6 Dec 2026 22:17-22:19, through Main);
+    #     which is what the printed sheet needs: its lines add to the total it states (Mo, 6 Dec 2026 22:17-22:19);
     #   - payroll rounds the net once, at the end (payroll_workflow.py: item.net_pay = printed_pounds(net)).
     # Half a pound on a line therefore moves the settlement by a pound while it moves the net by a pound too, but in a
     # different direction when the other lines are whole. Measured on 10 Dec 2026: 33.7% of the cases

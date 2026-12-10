@@ -43,13 +43,13 @@ class UnknownEmployedDay(ValueError):
     def __init__(self, employees, basis=None):
         self.employees = tuple(employees)
         # The opening basis the projection was asked for. The screen names it, because "a day has no register entry"
-        # without a date leaves the person guessing which month to complete (Main, 9 Dec 2026).
+        # without a date leaves the person guessing which month to complete (9 Dec 2026).
         self.basis = basis
         super().__init__('Unknown employed day prevents earned projection.')
 
 # One definition of an empty register cell, used by every check in this module. The same file used to call '\'\'' empty
 # in one check and evidence in another, so an employee with a service gap whose days are blank was refused with
-# "Remove the code on that day" when there was no code on it at all (reviewer, through Main, 9 Dec 2026).
+# "Remove the code on that day" when there was no code on it at all (reviewer, 9 Dec 2026).
 EMPTY_CELL = (None, '', '—')
 
 
@@ -88,7 +88,7 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
     basis_start = opening_effective_start or first
     if type(basis_start) is not date:
         raise ValueError('Opening basis must be a date.')
-    # Main, 9 Dec 2026: a hire in May is an ordinary case, so a basis inside the window is shown from its own date, and a
+    # 9 Dec 2026: a hire in May is an ordinary case, so a basis inside the window is shown from its own date, and a
     # basis before the window start is shown from the window start. Only a basis AFTER the selected month has no meaning.
     # Clipping here, before the range check, is the same clipping the month loop already applies: usage after the basis is
     # still counted once, so clipping adds no accrual.
@@ -116,14 +116,14 @@ def project_earned_workbook(*, facts: WorkbookSourceFacts, policy: LeavePolicy,
         entries = {date.fromisoformat(r['work_date']): r['code'] for r in source['register'] if r['employee_id'] == i}
         # The last day this employee is recorded as serving. A code after it is evidence the termination review
         # reports (register_evidence_after_final_service_end_requires_review), not a conflict, and it is read the
-        # same way whichever month is projected (Main, 9 Dec 2026: same input, same treatment).
+        # same way whichever month is projected (9 Dec 2026: same input, same treatment).
         final_service_end = max((end for _start, end in periods if end is not None), default=None)
         heavy = {date.fromisoformat(r['work_date']) for r in source.get('absence_weights', []) if r['employee_id'] == i}
         earned = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         used_before = dict.fromkeys(('A', 'H', 'W'), Decimal(0))
         # Usage on a day between the opening basis and the window start. The accrual is clipped at the window start, but
         # usage never is: an opening recorded in November must still carry the usage of the rest of that year, or the
-        # employee gains those days back (Main, 9 Dec 2026). Counted once, and only on a day the employee served.
+        # employee gains those days back (9 Dec 2026). Counted once, and only on a day the employee served.
         for row in source.get('pre_window_usage', ()):
             if row['employee_id'] != i or row['code'] not in used_before:
                 continue

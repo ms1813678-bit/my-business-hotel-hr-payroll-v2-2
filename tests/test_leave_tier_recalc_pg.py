@@ -1,4 +1,4 @@
-"""2026 tier recalculation review (Mo's answer 2 to question 9, relayed by Main): read-only preview, immutable batch,
+"""2026 tier recalculation review (Mo's answer 2 to question 9): read-only preview, immutable batch,
 per-employee HR manager decision, application only through the month correction. Real PG, synthetic data only."""
 from calendar import monthrange
 from dataclasses import replace

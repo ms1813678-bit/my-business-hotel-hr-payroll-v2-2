@@ -1,7 +1,7 @@
 """Actual HTTP reversal of a recorded cash-out: real auth, real CSRF, no guard monkeypatch.
 
 The receipt is recorded through the real review/confirm routes first, then reversed through the cancel route, so the
-screen HR actually uses is what is tested (Main, 10 Dec 2026). Synthetic data only.
+screen HR actually uses is what is tested (10 Dec 2026). Synthetic data only.
 """
 import re
 from decimal import Decimal

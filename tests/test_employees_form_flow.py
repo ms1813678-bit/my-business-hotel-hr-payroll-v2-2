@@ -158,7 +158,7 @@ def test_rendered_add_form_submits(emp_client):
 
 
 def test_modal_shown_to_finance_and_post_needs_csrf(emp_client):
-    """Decision 25 (finance writes like HR, relayed by Main; wording choice 3 at 15:44 on 3 Dec): the add-employee modal renders for finance; a forged CSRF post is still refused."""
+    """Decision 25 (finance writes like HR; wording choice 3 at 15:44 on 3 Dec): the add-employee modal renders for finance; a forged CSRF post is still refused."""
     client = emp_client
     _login(client, "emp-finance", FINANCE_PW)
     page = client.get("/employees")
@@ -202,7 +202,7 @@ def _salary_payload(form, name, salary):
 
 
 def test_basic_salary_is_limited_to_one_million_on_create(emp_client):
-    """Mo approved the maximum basic salary on 6 Dec 2026 (through Main): 1,000,000 EGP; zero stays refused."""
+    """Mo approved the maximum basic salary on 6 Dec 2026 : 1,000,000 EGP; zero stays refused."""
     client = emp_client
     _login(client, "emp-admin", ADMIN_PW)
     form = _add_form(client.get("/employees"))
@@ -239,7 +239,7 @@ def _add_employee(client, form, **overrides):
 
 
 def test_previous_service_is_optional_and_stored_with_its_date(emp_client):
-    """Main's queue item 1 (8 Dec 2026): the previous service is optional and carries the date it was recorded."""
+    """the queue item 1 (8 Dec 2026): the previous service is optional and carries the date it was recorded."""
     client = emp_client
     _login(client, "emp-admin", ADMIN_PW)
     form = _add_form(client.get("/employees"))
@@ -263,7 +263,7 @@ def test_previous_service_refuses_a_bad_year_or_a_year_without_its_date(emp_clie
 
 
 def test_the_two_entitlement_flags_are_gone_from_the_form(emp_client):
-    """Main, 9 Dec 2026: the disability category and hazardous work are removed from this version, so the form no
+    """9 Dec 2026: the disability category and hazardous work are removed from this version, so the form no
     longer asks for them and a posted value is ignored instead of stored."""
     client = emp_client
     _login(client, "emp-admin", ADMIN_PW)

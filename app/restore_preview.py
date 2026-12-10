@@ -1,6 +1,6 @@
 """What a restore would take back, shown before the administrator confirms it.
 
-Mo, 5 Dec 2026 00:43 (through Main): before a restore the system shows the newest closed month, approved run and recorded
+Mo, 5 Dec 2026 00:43 : before a restore the system shows the newest closed month, approved run and recorded
 payment that would be lost, and requires a second explicit confirmation. The list is read from the live database at the
 moment the confirmation screen opens; nothing here writes.
 """

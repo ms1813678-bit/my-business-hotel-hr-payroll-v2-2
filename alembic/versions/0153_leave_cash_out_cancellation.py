@@ -2,7 +2,7 @@
 
 A cash-out receipt writes one ledger debit and refuses every later read that does not verify. Recording one by mistake
 left the days gone and no way back: the receipt is immutable by design, and deleting it would break the ledger proof
-that the other modules rely on (Main, 10 Dec 2026). The receipt now carries its own cancellation record, and the money
+that the other modules rely on (10 Dec 2026). The receipt now carries its own cancellation record, and the money
 is put back by a counter credit with its own source key, so the ledger still adds up and the history says what happened.
 
 Revision ID: 0153_leave_cash_out_cancelled

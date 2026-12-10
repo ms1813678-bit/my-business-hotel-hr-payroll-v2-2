@@ -1,5 +1,5 @@
 """Item 4, letter j: the advance request-window exception (synthetic data, SQLite stand-in like test_advance_routes).
-Mo, 28 Nov 2026 20:11:44 (read in meaning, relayed by Main): advance requests stay allowed only on days 15-22 of the month, and an
+Mo, 28 Nov 2026 20:11:44 (read in meaning): advance requests stay allowed only on days 15-22 of the month, and an
 exception to that window exists. The mandatory written reason mirrors the cap-exception decision (29 Nov 2026 00:44:47). The roles that
 may grant it are an OPEN QUESTION to Mo (sent 30 Nov 2026 16:58); the tests read the parameterised WINDOW_EXCEPTION_ROLES, so his
 answer is a one-line change. Fixed "today" is 2026-11-17 (inside the window); day 10 is outside it, same month, not in the future."""

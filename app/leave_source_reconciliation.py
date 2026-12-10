@@ -99,7 +99,7 @@ def reconcile_selected_opening(db, *, selection_ids, department_id, month_start,
     # Projection source-reader also materializes ledger facts. Count before it.
     # The gate follows the caller: a reconciliation READ takes the shared restore gate, only a caller that goes on
     # to write passes writing=True and takes the exclusive one. Taking the exclusive gate inside a read that a
-    # request already holds the shared gate for made the request wait on itself (clearance 500, Main 10 Dec 2026).
+    # request already holds the shared gate for made the request wait on itself (clearance 500, 10 Dec 2026).
     from app.models import LeaveOpeningSelection
     if writing:
         from app.write_guards import leave_write_guard

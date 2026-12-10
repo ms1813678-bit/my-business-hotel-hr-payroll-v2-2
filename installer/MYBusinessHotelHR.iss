@@ -68,7 +68,7 @@ Name: "{group}\Stop {#AppName}"; Filename: "{sys}\WindowsPowerShell\v1.0\powersh
 ; Inno Setup does not treat a non-zero exit code from [Run] as a failure, and Abort does not stop Setup when it is
 ; called from CurStepChanged(ssPostInstall) - the wizard still reached "Setup completed successfully" with exit code 0
 ; while setup.ps1 had stopped. The Inno documentation for Abort names the event functions it works in, and
-; ssPostInstall is not one of them (Main, 9 Dec 2026, with the reference). The configuration step runs here and a
+; ssPostInstall is not one of them (9 Dec 2026, with the reference). The configuration step runs here and a
 ; failure ends the installer with a non-zero exit code, in a silent install too.
 ; A /VERYSILENT install has nobody at the console to read a message, so a failure also leaves SETUP-NOT-RUN.txt
 ; beside the program, and that note is deleted as soon as the configuration step succeeds.
@@ -123,7 +123,7 @@ begin
   WriteSetupNotRunNote();
   { The reason reaches the setup log even when nobody can see a message box: a silent install, or a run with /LOG=,
     otherwise ends with "The configuration step did not finish" and no word about why (Muse's review of d8f8ab6
-    through Main, 9 Dec 2026). }
+, 9 Dec 2026). }
   Log('Setup did not finish: ' + Reason);
   if not WizardSilent then
     MsgBox(Reason, mbCriticalError, MB_OK);
@@ -150,7 +150,7 @@ begin
   end;
   // The console of the child process is captured for a silent install, where nobody reads it: PowerShell's own
   // transcript keeps stdout only, and a Python traceback goes to stderr. A silent install therefore runs through cmd
-  // with both streams appended to one file beside the program, which the CI job uploads (Main, 9 Dec 2026). The
+  // with both streams appended to one file beside the program, which the CI job uploads (9 Dec 2026). The
   // interactive install keeps its visible window, because setup.ps1 asks the person questions there.
   if WizardSilent then
   begin

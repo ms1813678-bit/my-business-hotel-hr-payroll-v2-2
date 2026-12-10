@@ -109,7 +109,7 @@ def test_a_reward_approved_after_the_review_refuses_the_approval(pgapp):
 
 
 def test_a_run_with_no_review_screen_record_refuses_the_approval_and_names_the_item(pgapp):
-    """A run with no record of what the reviewer saw is refused, item by item (Main, 8 Dec 2026).
+    """A run with no record of what the reviewer saw is refused, item by item (8 Dec 2026).
 
     The record is written when the run screen saves figures. A run whose items were written by something other than
     that screen has no record for them, and the approval used to skip the comparison for the whole run: one item with
@@ -252,7 +252,7 @@ def test_a_reopened_run_refuses_the_approval_until_the_screen_shows_the_recomput
 
 
 def test_an_old_list_shaped_review_row_is_read_as_the_entries_it_recorded(pgapp):
-    """Main, 10 Dec 2026 (Muse defect 1 on `payroll_workflow.py:1885`): the old list shape is not an empty record.
+    """10 Dec 2026 (Muse defect 1 on `payroll_workflow.py:1885`): the old list shape is not an empty record.
 
     ec9bcd3 stored the entries themselves ("sa:12", "ai:7"), and reading that list as no marks made every entry the
     reviewer had already seen look new. The scenario is the one the watermark exists for: the sanction was already on
@@ -288,7 +288,7 @@ def test_an_old_list_shaped_review_row_is_read_as_the_entries_it_recorded(pgapp)
 
 
 def test_a_failed_review_record_is_a_page_and_the_run_does_not_change(pgapp, monkeypatch):
-    """Main, 8 Dec 2026 (item 7): the 503 path had no test.
+    """8 Dec 2026 (item 7): the 503 path had no test.
 
     The run screen records the figures it shows before approval. When that write fails, the screen says so on a
     proper error page and the run keeps every figure it had; nothing was approved and nothing changed.
@@ -319,7 +319,7 @@ def test_the_run_screen_shows_leave_cash_as_its_own_line_inside_the_net(pgapp):
     """Rules item 1, 26 Nov 2026: Mo's «موافق» 4:32:30 م,
     wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUyNkZCRUMyODA0ODQ4RjkwMUM1QUY5MEI0NTI0MzcA.
 
-    Main, 8 Dec 2026 (item 7): the report and the calculation had tests, the run screen had none. The cash is pay but
+    8 Dec 2026 (item 7): the report and the calculation had tests, the run screen had none. The cash is pay but
     not salary: it keeps its own named line, and it is inside the gross and the net so the screen's own figures add up
     (restored 10 Dec 2026). The earlier version of this test pinned the superseded rule of 8 Dec - it set the cash and
     then asserted the net had not moved, so it would have failed the moment the field priced itself.
@@ -346,7 +346,7 @@ def test_the_run_screen_shows_leave_cash_as_its_own_line_inside_the_net(pgapp):
 
 
 def test_a_transfer_inside_an_approved_payroll_month_is_refused(pgapp):
-    """Main, 8 Dec 2026 (item 7): the transfer chain had no test.
+    """8 Dec 2026 (item 7): the transfer chain had no test.
 
     A transfer dated inside a month whose payroll is approved or closed would re-price days that were already paid.
     """

@@ -216,7 +216,7 @@ def test_assistant_cannot_edit_employees_or_departments(env):
 @pytest.mark.parametrize("maker,reason", [
     # This table used to carry a delete row pinning delete_not_supported_yet: no device delete was accepted at all.
     # A delete is accepted now, and one for a record main does not have is a no-op rather than a refusal
-    # (Main, 9 Dec 2026), so that row lives in its own test below.
+    # (9 Dec 2026), so that row lives in its own test below.
     (lambda e, d: d.row("create", "employees", str(uuid.uuid4())), "employee_create_not_supported_yet"),
     (lambda e, d: d.row("set", "employees", e.emp_uid, "basic_salary", Decimal("5000"), Decimal("9000")),
      "salary_needs_effective_date_and_reason"),
@@ -233,7 +233,7 @@ def test_not_yet_changes_are_refused_by_name_and_nothing_is_applied(env, maker, 
 
 
 def test_a_delete_for_a_record_main_does_not_have_is_a_no_op_not_a_conflict(env):
-    """Main, 9 Dec 2026: a delete for a record main never had is not an error and not a conflict - the row is consumed,
+    """9 Dec 2026: a delete for a record main never had is not an error and not a conflict - the row is consumed,
     the device's counter chain continues, and nothing is created. Nothing needs to travel either: a record main never
     had was never exported, so no other device holds it."""
     d = Dev(env.adm)
@@ -372,7 +372,7 @@ def test_pull_after_push_gives_the_change_to_other_devices_but_not_back(env):
 
 
 def test_policy_table():
-    # Parity (Mo, 3 Dec 2026 22:58:13, relayed by Main): the finance device writes what a finance account writes on the
+    # Parity (Mo, 3 Dec 2026 22:58:13): the finance device writes what a finance account writes on the
     # main machine, so it matches the admin device on every synced field. Only the device-level main-only fields stay out.
     assert may_edit("finance", "employees", "full_name") and may_edit("finance", "leave_records", "reason")
     assert may_edit("finance", "departments", "name") and may_edit("finance", "leave_types", "name_ar")
@@ -386,7 +386,7 @@ def test_policy_table():
     assert not may_edit("system_admin", "employees", "department_uid")
     assert not may_edit("system_admin", "employees", "daily_hours")
     # Unchanged: may_edit judges a marker by what the role may CREATE. A delete is judged by what the role may SEE, in
-    # plan_session, so the assistant may delete a department and never a salary notice (Main, 9 Dec 2026).
+    # plan_session, so the assistant may delete a department and never a salary notice (9 Dec 2026).
     assert may_edit("assistant_manager", "leave_records", "*") and not may_edit("assistant_manager", "departments", "*")
     assert not may_edit("system_admin", "employees", "*") and not may_edit("nobody", "leave_records", "reason")
 
@@ -394,7 +394,7 @@ def test_policy_table():
 def test_precheck_returns_names_only():
     """It used to pin that any device delete is refused with delete_not_supported_yet. Deletes are accepted now, so this
     pins the rule that replaced it: a delete of an entity the role may not see is refused, and one it may see passes
-    precheck (Main, 9 Dec 2026)."""
+    precheck (9 Dec 2026)."""
     refused = [dict(origin_counter=3, op="delete", entity="salary_change_notices", field="*", uid="u", new_value=None)]
     assert precheck("assistant_manager", refused) == {"reason": "delete_not_allowed", "origin_counter": 3}
     allowed = [dict(origin_counter=3, op="delete", entity="leave_records", field="*", uid="u", new_value=None)]
@@ -1038,7 +1038,7 @@ def test_q4_returned_session_for_a_main_only_field_carries_the_message(env):
 
 
 def test_employee_hours_or_salary_invalid_end_to_end(env):
-    """Q4 gap: employee_hours_or_salary_invalid had no end-to-end test. Main holds an employee
+    """Q4 gap: employee_hours_or_salary_invalid had no end-to-end test. Instinct holds an employee
     whose daily_hours is outside (0, 24] (legacy or hand-edited data); a device session TOUCHING
     that employee is refused with that reason and applies nothing, and the device chains on the
     last accepted row for its next session about another record."""
@@ -1062,7 +1062,7 @@ def test_employee_hours_or_salary_invalid_end_to_end(env):
 
 
 def test_push_after_re_pairing_through_the_approve_flow_continues_the_chain_and_pull_works(env):
-    """A device is revoked and re-paired (code, then the administrator's approval). Main keeps its old log rows 1..N, so the
+    """A device is revoked and re-paired (code, then the administrator's approval). Instinct keeps its old log rows 1..N, so the
     counters must NOT be reset: the device continues at N+1 (a reset wedges it). The old token is dead; the device's own
     new token works for push and pull only after approval."""
     import hashlib
@@ -1116,8 +1116,8 @@ def test_push_after_re_pairing_through_the_approve_flow_continues_the_chain_and_
 
 
 def test_a_conflicted_field_converges_on_pull_and_the_conflict_stays_recorded(env):
-    """Main, 9 Dec 2026: a device whose edit lost kept showing its own value forever, because a conflicted row is consumed
-    without a main_seq stamp. Main now answers with its own value, so the next pull brings it, and the conflict row stays
+    """9 Dec 2026: a device whose edit lost kept showing its own value forever, because a conflicted row is consumed
+    without a main_seq stamp. Instinct now answers with its own value, so the next pull brings it, and the conflict row stays
     pending for the decision screen - the payroll report and the laptop must not disagree."""
     from app.sync_pull_routes import register_sync_pull_routes
     before = len(app.router.routes)

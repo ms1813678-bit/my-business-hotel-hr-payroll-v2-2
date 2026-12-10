@@ -1,6 +1,6 @@
 """A grant the automatic pass proved due for exclusion, waiting for HR's reviewed exclusion.
 
-The pass marks, it does not record (Main, 9 Dec 2026): the carry window is HR's decision for each employee, so the
+The pass marks, it does not record (9 Dec 2026): the carry window is HR's decision for each employee, so the
 automatic pass writes the day a grant became due and the reviewed manual screen records the exclusion itself. No row
 is written here, so a fresh database still holds only its own three tables (Mo, 27 Nov 2026).
 

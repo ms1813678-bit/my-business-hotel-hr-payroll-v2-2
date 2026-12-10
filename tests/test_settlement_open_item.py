@@ -1,6 +1,6 @@
 """Review D10: an entry that is neither deducted nor carried by a debt holds the settlement.
 
-Mo's case (9 Dec 2026, through Main): basic 4,000, a 2,000 sanction, a 5,000 advance. The pay could not take it all,
+Mo's case (9 Dec 2026): basic 4,000, a 2,000 sanction, a 5,000 advance. The pay could not take it all,
 the debt said 3,000, and an entry of 2,000 stayed open. The settlement finalized because only debts were counted, so
 the books closed while money was still owed.
 """

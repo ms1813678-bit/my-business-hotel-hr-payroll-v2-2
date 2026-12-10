@@ -1,7 +1,7 @@
 """Late entries: remember the month a late bonus, deduction or advance payment was really meant for.
 
 Additive only: nullable columns, no existing row changes. Rule (Mo's notes of 27 Nov 2026 23:40, 23:41 and
-23:51, read in meaning, relayed by Main): an entry about month M is accepted for M until the 5th of the next
+23:51, read in meaning): an entry about month M is accepted for M until the 5th of the next
 month; after that it goes into the current month with its reason and a "retroactive for M" label.
 advance_requests.paid_date is the payment date HR entered (HR's claim, audited), paid_at stays the click time.
 """

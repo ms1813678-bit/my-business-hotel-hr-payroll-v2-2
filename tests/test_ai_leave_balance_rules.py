@@ -98,7 +98,7 @@ def test_manual_writer_refuses_preview_span_before_ledger_or_audit_mutation():
 
 
 def test_a_single_manual_adjustment_is_limited_to_sixty_days():
-    """Mo approved the 60-day limit on 6 Dec 2026 (through Main): larger single adjustments are refused, never trimmed."""
+    """Mo approved the 60-day limit on 6 Dec 2026 : larger single adjustments are refused, never trimmed."""
     validate_manual_balance_change("adjustment", Decimal("60"))
     validate_manual_balance_change("adjustment", Decimal("-60"))
     for too_large in ("60.5", "-61", "365", "-1000"):

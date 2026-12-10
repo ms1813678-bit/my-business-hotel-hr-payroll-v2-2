@@ -1,6 +1,6 @@
 """A new deduction above the days available is HR's explicit decision, and only that case asks for one.
 
-Main, 9 Dec 2026: two kinds of negative balance. A new deduction above what is available needs the warning, a mandatory
+9 Dec 2026: two kinds of negative balance. A new deduction above what is available needs the warning, a mandatory
 reason and an audit row; a negative produced by reversing or adjusting days already recorded never asks for approval.
 """
 from datetime import date

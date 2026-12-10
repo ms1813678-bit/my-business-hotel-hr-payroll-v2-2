@@ -3,7 +3,7 @@
 The seed in 0016 gave sick leave `tracks_balance = True`, so the screen showed a sick balance beside the sick counter
 and the two numbers could disagree. The split rule follows `tracks_balance`, so a sick request crossing the year
 boundary would also have been split across two years, which is wrong for days of illness counted on a rolling window
-(Main, 9 Dec 2026).
+(9 Dec 2026).
 
 The seed only runs when the table is new, so a real installation keeps the old value unless this migration changes it.
 Any sick ledger rows a development database already holds are left exactly as they are and named in the audit log:

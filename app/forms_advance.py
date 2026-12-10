@@ -38,7 +38,7 @@ _EN_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 
 def _d(value: date | None, english: bool = False) -> str:
     """A printed date: dd/mm/yyyy, or 05 Dec 2026 on the English sheet so 05/12 cannot be read as 12 May
-    (Main, 5 Dec 2026 18:45, on Mo's word that the date format is not part of the approved design)."""
+    (5 Dec 2026 18:45, on Mo's word that the date format is not part of the approved design)."""
     if not value:
         return ""
     if english:
@@ -99,12 +99,12 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         printed = printed_pounds(data.amount)
         if kind_ar:
             # The field is only the words ("المبلغ بالحروف" / "大写金额"), with no sentence around it, so the currency
-            # has to be inside them (Main, 10 Dec 2026).
+            # has to be inside them (10 Dec 2026).
             ar, zh = currency_words(printed, unit=True)
             return (ar, zh)
         # One English spelling of an amount in the product: the form's own copy wrote lower case, dropped the "and"
         # and printed piastres as digits ("and 50 piastres"), so two documents from the same system reached the same
-        # employee in two styles (Main, 10 Dec 2026). The payslip's spelling wins.
+        # employee in two styles (10 Dec 2026). The payslip's spelling wins.
         return (currency_words_en(printed, unit=True) + ' only',)   # the words are the sentence here
 
     def v(value):
