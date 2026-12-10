@@ -60,32 +60,18 @@ GLUED_EXCEPTIONS = {
     ("employees.html", "ساعات يومية"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
     ("employees.html", "رقم البصمة"): "stacked card: .meta-item is a flex column, the label already sits on its own line",
     ("payroll_run.html", "مسير رواتب"): "page title: «مسير رواتب» plus the month, a heading, not a label with a value",
+    ("dashboard.html", "أهلًا بك،"): "greeting: «أهلًا بك،» plus the name, not a label with a value",
+    ("audit.html", "صفحة"): "count sentence: «صفحة 3 / 12»",
+    ("leave_tier_recalc.html", "صار"): "prose: «كان X صار Y», a sentence with two values in it",
+    ("restore_preview.html", "بمبلغ"): "prose connector: «آخر دفعة مسجلة ... بمبلغ X»",
 }
-GLUED_TOTAL = 23
+GLUED_TOTAL = 4
 GLUED_TEMPLATES = frozenset({
-    "advances.html",
-    "attendance_import.html",
-    "attendance_import_issues.html",
-    "attendance_punch_review.html",
-    "attendance_review.html",
     "audit.html",
     "dashboard.html",
-    "employees.html",
-    "leave.html",
-    "leave_balance_explanation.html",
-    "leave_departments.html",
-    "leave_reconciliation_approval.html",
-    "leave_reconciliation_editor.html",
     "leave_tier_recalc.html",
-    "overtime_day_review.html",
-    "payroll_run.html",
     "restore_preview.html",
-    "security_roster.html",
-    "shift_day_review.html",
-    "staff_actions.html",
-    "sync_refused.html",
 })
-
 
 def _glued_pairs(html: str) -> list[tuple[str, str]]:
     """Label/value pairs written as one run of text, with the shapes that are not that defect left out."""

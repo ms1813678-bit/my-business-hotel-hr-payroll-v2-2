@@ -17,7 +17,7 @@
 
     {% if batch %}
     <section class="notice">
-      <h2><span>دفعة الاستيراد رقم</span> {{ batch.id }}</h2>
+      <h2><span class="kv-pair"><span class="kv-label">دفعة الاستيراد رقم</span><span class="kv-value">{{ batch.id }}</span></span></h2>
       <p>الملف: {{ batch.original_filename }}</p>
       <p><span>الحالة:</span> {{ batch.status|status_label }} <span>—</span> <span>الملاحظات غير المحسومة:</span> {{ batch.issue_count }}</p>
       <p><a href="/attendance/import/{{ batch.id }}/download">تحميل الملف الأصلي</a></p>
@@ -26,7 +26,7 @@
 
     {% for issue in issues %}
     <section class="notice">
-      <h2><span>المشكلة رقم</span> {{ issue.id }} <span>—</span> {{ issue.reason|reason_text }}</h2>
+      <h2><span class="kv-pair"><span class="kv-label">المشكلة رقم</span><span class="kv-value">{{ issue.id }}</span></span> <span>—</span> {{ issue.reason|reason_text }}</h2>
       <p><span>الورقة:</span> {{ issue.source_sheet or "غير محددة" }} <span>—</span> <span>الصف:</span> {{ issue.source_row or "غير محدد" }}</p>
       <p>القيمة الأصلية: {{ issue.raw_value or "غير متاحة" }}</p>
       {% if issue.resolved_at %}

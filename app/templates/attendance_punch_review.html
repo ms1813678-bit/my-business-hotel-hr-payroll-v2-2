@@ -33,7 +33,7 @@
 </section>
 {% for card in view.cards %}
 <section class="notice">
-  <h2><span>الموظف</span> <bdi data-no-translate>{{ card.employee_code }} {{ card.employee_name }}</bdi> <span>—</span> <bdi dir="ltr">{{ card.work_date }}</bdi>
+  <h2><span class="kv-pair"><span class="kv-label">الموظف</span><span class="kv-value"><bdi data-no-translate>{{ card.employee_code }} {{ card.employee_name }}</bdi></span></span> <span>—</span> <bdi dir="ltr">{{ card.work_date }}</bdi>
     {% if card.is_duplicate %}<span>مكررة</span>{% else %}<span>غير مقروءة</span>{% endif %}</h2>
   <p><span>الخلية الأصلية:</span> <bdi dir="ltr" data-no-translate>{{ card.raw_cell }}</bdi></p>
   {% if card.punch_times %}<p><span>البصمات المحفوظة:</span> <bdi dir="ltr">{{ card.punch_times|join(' · ') }}</bdi></p>{% endif %}
