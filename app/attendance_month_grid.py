@@ -403,14 +403,27 @@ def _day_code(value):
     return None, 'unknown_day_code'
 
 
+def _row_is_all_missing_evidence(row):
+    """A row the sheet never wrote: every one of its days is missing evidence. A row with one unknown letter
+    is not this row, and counting it here would dress a single cell's defect as the sheet's."""
+    return bool(row.days) and all(day.reason == 'row_incomplete' for day in row.days)
+
+
+def _sheet_defect_share(incomplete, total):
+    """Four rows in five, and never from a single row: one employee's short row is his row's defect, and
+    calling it the sheet's would hide the row that needs fixing."""
+    if total < 2:
+        return False
+    return incomplete / total >= 0.8
+
+
 def _sheet_diagnosis(rows):
     """The sheet's own defect, when almost every row is missing evidence for the same reason: its rows do
     not reach the last day column, so the count columns at the end are empty or the rows were never
-    extended or coloured past the last day. Four rows in five is the threshold: below that the defect is a
-    row's, and the per-row reasons are the honest answer."""
+    extended or coloured past the last day."""
     total = len(rows)
-    incomplete = sum(1 for row in rows if row.days and all(day.reason == 'row_incomplete' for day in row.days))
-    if total < 2 or incomplete / total < 0.8:
+    incomplete = sum(1 for row in rows if _row_is_all_missing_evidence(row))
+    if not _sheet_defect_share(incomplete, total):
         return None
     return SheetDiagnosis('sheet_not_extended_to_last_day',
                           'الشيت مش واصل لآخر عمود يوم: الصفوف مش ممتدة أو مش محدّدة لآخر عمود، أو أعمدة '

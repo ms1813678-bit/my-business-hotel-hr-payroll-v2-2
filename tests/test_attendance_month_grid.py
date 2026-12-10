@@ -528,3 +528,64 @@ def test_the_sheet_diagnosis_goes_red_when_it_is_raised_on_a_healthy_sheet(monke
            lambda rows: grid.SheetDiagnosis('sheet_not_extended_to_last_day', 'x', len(rows), len(rows)))
     assert resolve(payload).diagnosis is not None
     assert resolve(payload).importable is False
+
+
+# ---- the import gate, the share, and the single employee ------------------------------------------
+
+_FIVE = [GridEmployee(1, '1', 'سامح', date(2025, 1, 1)),
+         GridEmployee(2, '2', 'حسام', date(2025, 1, 1)),
+         GridEmployee(3, '3', 'رانيا', date(2025, 1, 1)),
+         GridEmployee(4, '4', 'سعاد', date(2025, 1, 1)),
+         GridEmployee(5, '5', 'كريم', date(2025, 1, 1))]
+
+def test_a_row_that_is_missing_evidence_blocks_the_import_even_without_a_sheet_diagnosis():
+    """The gate the whole reader exists for: a day that is not evidence means nothing is imported. Here the
+    defect is one row's, so there is no sheet diagnosis, and the file must still be refused."""
+    result = resolve(build(short_rows=('2',)))
+    assert result.diagnosis is None
+    assert result.importable is False
+    assert sum(row.insufficient_days for row in result.rows) == 31
+
+
+def test_the_import_gate_goes_red_when_it_is_made_to_always_pass(monkeypatch):
+    payload = build(short_rows=('2',))
+    assert resolve(payload).importable is False
+    monkeypatch.setattr(grid.MonthGridResolution, 'importable', property(lambda self: True))
+    assert resolve(payload).importable is True
+
+
+def test_a_row_with_one_unreadable_cell_is_not_counted_as_a_row_the_sheet_never_wrote():
+    """Three rows are missing evidence and a fourth carries one unreadable cell beside its missing days: that
+    row is not a row the sheet never wrote, and counting it would tip a sheet of five rows to four in five."""
+    rows = [('1', 'سامح', {}), ('2', 'حسام', {}), ('3', 'رانيا', {}), ('4', 'سعاد', {}),
+            ('5', 'كريم', {1: 'A'})]
+    result = resolve(build(rows=rows, short_rows=('1', '2', '3', '4'), overrides={('4', 7): 'X'}),
+                     employees=_FIVE)
+    assert result.diagnosis is None
+    assert result.importable is False
+
+
+def test_the_share_rule_goes_red_when_one_missing_day_counts_as_a_missing_row(monkeypatch):
+    rows = [('1', 'سامح', {}), ('2', 'حسام', {}), ('3', 'رانيا', {}), ('4', 'سعاد', {}),
+            ('5', 'كريم', {1: 'A'})]
+    payload = build(rows=rows, short_rows=('1', '2', '3', '4'), overrides={('4', 7): 'X'})
+    assert resolve(payload, employees=_FIVE).diagnosis is None
+    _patch(monkeypatch, '_row_is_all_missing_evidence',
+           lambda row: any(day.reason == 'row_incomplete' for day in row.days))
+    assert resolve(payload, employees=_FIVE).diagnosis is not None
+
+
+def test_a_single_employee_with_a_short_row_has_no_sheet_diagnosis():
+    """One employee's short row is his row's defect. A sheet-level sentence would send HR to extend a sheet
+    that is fine and leave the row that is not."""
+    result = resolve(build(rows=[('1', 'سامح', {1: 'A'})], short_rows=('1',)))
+    assert result.diagnosis is None
+    assert {day.reason for day in result.rows[0].days} == {'row_incomplete'}
+    assert result.importable is False
+
+
+def test_the_single_employee_rule_goes_red_when_the_row_count_is_not_checked(monkeypatch):
+    payload = build(rows=[('1', 'سامح', {1: 'A'})], short_rows=('1',))
+    assert resolve(payload).diagnosis is None
+    _patch(monkeypatch, '_sheet_defect_share', lambda incomplete, total: incomplete / total >= 0.8)
+    assert resolve(payload).diagnosis is not None
