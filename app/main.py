@@ -649,6 +649,18 @@ def _attendance_notes_display(value, language):
     return "; ".join(parts)
 
 
+def _fmt_time(value):
+    """A clock time as the owner reads it: 08:00, never 08:00:00."""
+    if value is None:
+        return "—"
+    if hasattr(value, "strftime"):
+        return value.strftime("%H:%M")
+    text = str(value)
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})(?::\d{2}(\.\d+)?)?", text.strip())
+    return f"{int(match.group(1)):02d}:{match.group(2)}" if match else text
+
+
+templates.env.filters["fmt_time"] = _fmt_time
 templates.env.filters["fmt_dt"] = _fmt_dt
 templates.env.filters["method_label"] = method_label
 templates.env.globals["PAYMENT_METHODS"] = PAYMENT_METHODS

@@ -482,11 +482,13 @@ def mark_advance_paid(
     _audit(
         db, actor=actor, action="advance_paid", request=request,
         old="approved", new="paid",
-        reason=(f"Payment confirmed by HR administrator; payment date entered by HR {paid_on.isoformat()} "
-                f"(HR's claim); first deduction month {first_month.isoformat()} "
+        # Dates in this sentence are read by the owner on /audit, so they print the way every other date on the
+        # program prints, not as ISO (Main, 10 Dec 2026).
+        reason=(f"Payment confirmed by HR administrator; payment date entered by HR {paid_on:%d/%m/%Y} "
+                f"(HR's claim); first deduction month {first_month:%d/%m/%Y} "
                 f"(start delay {start_delay_months} month(s)) (request month "
-                f"{previous_month.isoformat()})"
-                + (f"; retroactive for {retroactive_for.isoformat()}: {reason}" if retroactive_for else "")
+                f"{previous_month:%d/%m/%Y})"
+                + (f"; retroactive for {retroactive_for:%d/%m/%Y}: {reason}" if retroactive_for else "")
                 + "."),
     )
     from app.payroll_workflow import refresh_draft_for_month

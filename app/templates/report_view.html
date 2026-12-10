@@ -3,11 +3,11 @@
 {% block title %}{{ result.title }} | M.Y. Business Hotel{% endblock %}
 {% block body_class %}report-print{% endblock %}
 {% block content %}
-{% set print_title %}<span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}{% endset %}
+{% set print_title %}<span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0]|fmt_dt }}</span> <span>{{ period_month[1]|fmt_dt }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}{% endset %}
 {% include "_print_header.html" %}
 <div class="strip">
   <div>
-    <h1><span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0] }}</span> <span>{{ period_month[1] }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}</h1>
+    <h1><span>{{ result.title }}</span> — {% if period_month %}<span>{{ period_month[0]|fmt_dt }}</span> <span>{{ period_month[1]|fmt_dt }}</span>{% else %}<span>{{ result.period_label }}</span>{% endif %}</h1>
     <div class="meta"><span>الفترة:</span> {{ result.start_date.strftime('%d/%m/%Y') }} – {{ result.end_date.strftime('%d/%m/%Y') }} · <span>{{ result.scope_label }}</span> · <span>{{ result.status_label }}</span> · {{ result.employee_count }} {% if request.state.language == 'en' and result.employee_count == 1 %}<span data-no-translate>Employee</span>{% elif request.state.language == 'en' %}<span data-no-translate>Employees</span>{% elif request.state.language == 'zh' %}<span data-no-translate>名员工</span>{% else %}<span>موظف</span>{% endif %}</div>
   </div>
   {% if payroll_warning %}<p class="badge badge-warning" role="status"><span>{{ payroll_warning }}</span></p>{% endif %}

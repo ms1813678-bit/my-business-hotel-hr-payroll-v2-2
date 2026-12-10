@@ -9,7 +9,7 @@
 {% if saved %}<section class="notice" id="termination-decision-saved"><h2>تم حفظ القرار</h2><p>سجل تدقيق فقط. لم يُخصم أي رصيد ولم يُرحّل أي مبلغ ولم يُرسل إلى المستحقات.</p></section>{% endif %}
 <section class="notice"><h2>الرصيد السنوي المتبقي حتى آخر يوم عمل</h2><table><tbody>
 <tr><td>الرصيد حتى آخر يوم عمل (حسب قواعد الإجازات)</td><td><bdi>{{ info.texts.through }}</bdi></td></tr>
-<tr><td>تاريخ تقييم الإفراج</td><td><bdi>{{ info.release_on }}</bdi></td></tr>
+<tr><td>تاريخ تقييم الإفراج</td><td><bdi>{{ info.release_on|fmt_dt }}</bdi></td></tr>
 {% if info.cashout_days > 0 %}<tr><td>أيام سبق صرفها نقدا (تُخصم تلقائيا من الحد)</td><td><bdi>{{ info.texts.cashout }}</bdi></td></tr>{% endif %}
 <tr><td>الحد الأعلى للأيام المقررة</td><td><bdi>{{ info.texts.cap }}</bdi></td></tr>
 <tr><td>للعلم: الرصيد المكتسب قبل الإفراج</td><td><bdi>{{ info.texts.earned }}</bdi></td></tr>
@@ -26,7 +26,7 @@
 <div class="form-grid">
 <label>القرار<span class="field-hint">{{ field_hint('leave_termination_decision','mode') }}</span><select name="mode"><option value="none"{% if mode == 'none' %} selected{% endif %}>لا شيء</option><option value="all"{% if mode == 'all' %} selected{% endif %}>كل الرصيد المتبقي</option><option value="days"{% if mode == 'days' %} selected{% endif %}>عدد أيام محدد</option></select></label>
 <label>عدد الأيام (عند اختيار عدد محدد)<span class="field-hint">{{ field_hint('leave_termination_decision','days') }}</span><input name="days" value="{{ days }}" maxlength="130" inputmode="decimal"></label>
-<label>بند الراتب للأساس (للعلم)<span class="field-hint">{{ field_hint('leave_termination_decision','payroll_item_id') }}</span><select name="payroll_item_id"><option value="">بدون</option>{% for item, run in items %}<option value="{{ item.id }}"{% if payroll_item_id == item.id|string %} selected{% endif %}>{{ run.period_start }} — {{ run.period_end }}</option>{% endfor %}</select></label>
+<label>بند الراتب للأساس (للعلم)<span class="field-hint">{{ field_hint('leave_termination_decision','payroll_item_id') }}</span><select name="payroll_item_id"><option value="">بدون</option>{% for item, run in items %}<option value="{{ item.id }}"{% if payroll_item_id == item.id|string %} selected{% endif %}>{{ run.period_start|fmt_dt }} — {{ run.period_end|fmt_dt }}</option>{% endfor %}</select></label>
 <label>السبب<span class="field-hint">{{ field_hint('leave_termination_decision','reason') }}</span><input name="reason" value="{{ reason }}" maxlength="1000"></label>
 </div>
 <label><input type="checkbox" name="human_confirmed" value="yes"> أؤكد أن هذا قراري عند مخالصة إنهاء الخدمة</label><span class="field-hint">{{ field_hint('leave_termination_decision','human_confirmed') }}</span>
@@ -37,7 +37,7 @@
 <tr><td>الأيام المقررة</td><td><bdi>{{ preview_days }}</bdi></td></tr>
 <tr><td>المبلغ للعلم (الأساسي فقط، على 30)</td><td>{% if amount is none %}غير متاح — اختر بند راتب وأياما موجبة{% else %}<bdi>{{ amount.cash_egp|fmt_money }}</bdi>{% endif %}</td></tr>
 </tbody></table>{% endif %}{% if basis %}<h3>أساس الراتب المختار</h3><table><tbody>
-<tr><td>الفترة</td><td><bdi>{{ basis.period_start }} — {{ basis.period_end }}</bdi></td></tr>
+<tr><td>الفترة</td><td><bdi>{{ basis.period_start|fmt_dt }} — {{ basis.period_end|fmt_dt }}</bdi></td></tr>
 <tr><td>حالة المسير</td><td><bdi>{{ basis.run_status|status_label }}</bdi></td></tr>
 <tr><td>الموظف</td><td><bdi>{{ basis.employee_code }}</bdi></td></tr>
 <tr><td>الراتب الأساسي</td><td><bdi>{{ basis.basic_salary|fmt_money }}</bdi></td></tr>

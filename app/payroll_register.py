@@ -451,13 +451,12 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     numeric_columns = n_cols - 3
     need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
     narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
-    # The date column is measured on the widest cell it must hold: two dates in one cell, or the longest word of the
-    # header, which is allowed to break over two lines inside the column (Main, 9 Dec 2026).
-    header_words = L("تاريخ الصرف").split()
-    # Measured in the font the header is drawn in: with the Arabic face, a Chinese «支付日期» measured narrower than
-    # it prints and the word broke over two lines inside its own column (Main, 10 Dec 2026, 03:46).
-    paid_w = max([stringWidth(text, font_name, num_style.fontSize)
-                  for text in list(paid_labels.values()) + ["—"] + header_words]) + 12
+    # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
+    # "Payment" above "Date" in a sheet that goes to the general manager (Main, 10 Dec 2026). The column is measured
+    # on the full label in the font the header is drawn in, so a Chinese «支付日期» cannot measure narrower than it
+    # prints.
+    header_labels = list(paid_labels.values()) + ["تاريخ الصرف"]
+    paid_w = max([stringWidth(text, font_name, num_style.fontSize) for text in header_labels + ["—"]]) + 12
     fixed = max(width * 0.16, 40 * mm)
     room = width - paid_w - narrow - fixed
     if room / numeric_columns < need:

@@ -1,13 +1,13 @@
 {% extends 'base.html' %}{% set active_nav='payroll' %}{% block title %}مراجعة الوقت الإضافي اليوم{% endblock %}{% block content %}
 {{ page_intro('overtime_day_review') }}
 <h1>مراجعة الوقت الإضافي اليوم</h1><h2>{{ item.employee_name_snapshot }} · {{ item.employee_code_snapshot }}</h2>
-<p><a href="/payroll/runs/{{ run.id }}">العودة للمسير</a> · {{ run.period_start }} <span>إلى</span> {{ run.period_end }}</p>
+<p><a href="/payroll/runs/{{ run.id }}">العودة للمسير</a> · {{ run.period_start|fmt_dt }} <span>إلى</span> {{ run.period_end|fmt_dt }}</p>
 {% if error %}<section class="notice error">{% if error_text %}{{ error_text }}{% else %}لم يتم التأكيد. تغير المصدر أو انتهت المراجعة أو أن البيانات غير مكتملة. راجع السجل الحالي وأعد المراجعة.{% endif %}</section>{% endif %}
 <section class="notice"><p><span>الساعات تدخل يدويًا وتقارن بحضور نفس اليوم. قسمة الإضافي 8 ساعات للكل و9 للأقسام المحددة في الإعدادات، للسعر فقط وليست جدول ورديات. الأساسي المحفوظ</span> {{ item.salary_basis }} <span>. سعر الساعة = الراتب الأساسي ÷ (30 × ساعات اليوم)، دون أي مكافأة.</span></p><p>تأكيد اليوم ليس صرفًا ولا اعتمادًا نهائيًا للمسير. التصحيح يحفظ القرار السابق ويضيف بديلًا مع السبب.</p></section>
 {% if run.status in ['draft','reopened'] %}
 <section class="notice"><form method="post" action="/payroll/items/{{ item.id }}/overtime-days/review">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="predecessor_id" value="">
-<label>اليوم<span class="field-hint">{{ field_hint('overtime_day_review','work_date') }}</span><input type="date" name="work_date" min="{{ run.period_start }}" max="{{ run.period_end }}" required></label>
+<label>اليوم<span class="field-hint">{{ field_hint('overtime_day_review','work_date') }}</span><input type="date" name="work_date" min="{{ run.period_start|fmt_dt }}" max="{{ run.period_end|fmt_dt }}" required></label>
 <label>الساعات اليدوية<span class="field-hint">{{ field_hint('overtime_day_review','manual_hours') }}</span><input name="manual_hours" inputmode="decimal" maxlength="13" required dir="ltr"></label>
 <p><span>أساس ساعات اليوم لحساب السعر</span>: <b>{{ divisor }}</b></p>
 <label>السبب، مطلوب عند تجاوز زيادة الحضور<span class="field-hint">{{ field_hint('overtime_day_review','reason') }}</span><textarea name="reason" maxlength="2000"></textarea></label><button>مراجعة يوم جديد قبل التأكيد</button></form></section>

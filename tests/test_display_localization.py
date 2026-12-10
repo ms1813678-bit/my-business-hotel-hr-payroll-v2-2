@@ -62,9 +62,13 @@ _HELPER_KEY = re.compile(r"^field_hint\(")
 _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 # Recorded exclusions, by kind, each with the reason it is not a date on a screen. The second test fails when a
 # recorded exclusion stops occurring, so a dead exception cannot keep guarding itself.
+_LABEL_OR_YEAR = re.compile(
+    r"\.get\(|type_name\(|\bif\b.+?\belse\b|\b\w+_year\b"
+)
 _RECORDED_EXCLUSIONS = {
     "helper key": "field_hint('screen','field') returns a hint key, not a date",
     "url value": "a urlencode()d filter value is a query parameter, not text on a screen",
+    "label or year": "a label choice, a dict lookup or a four-digit year prints words or a year, not a date",
 }
 
 
@@ -88,8 +92,18 @@ def _raw_timestamp_prints():
                 continue
             if _inside_tag_attribute(text, match.start()):
                 continue
-            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m)\b|strftime", expression)
-            if "isoformat()" in expression or (re.search(r"\b\w+_(at|date|dates)\b", expression) and not formatted):
+            # A label choice, a dictionary lookup or a plain year number is not a date: those print words or a
+            # four-digit year, and the name rule was catching them by the key they read.
+            if _LABEL_OR_YEAR.search(expression):
+                used.add("label or year")
+                continue
+            # A date is recognised by the filter it goes through, not only by the name it carries: `_on`, `_start`,
+            # `_end`, `_time`, `_from`, `_to`, `_day`, `_month` and `_year` were slipping past the name rule
+            # (Muse review, Main, 10 Dec 2026).
+            formatted = re.search(r"\|\s*(fmt_dt|fmt_d|fmt_m|fmt_time)\b", expression)
+            program_strftime = re.search(r"strftime\(\s*['\"](%H:%M|%d/%m/%Y %H:%M|%d/%m/%Y)['\"]\s*\)", expression)
+            date_name = re.search(r"\b\w+_(at|date|dates|on|start|end|time|from|to|day|month|year)\b", expression)
+            if "isoformat()" in expression or (date_name and not (formatted or program_strftime)):
                 found.append((path.name, expression))
     return found, used
 

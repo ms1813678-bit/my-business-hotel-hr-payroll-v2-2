@@ -12,7 +12,7 @@
 <div class="table-wrap"><table id="insurance-table"><thead><tr><th>الموظف</th><th>تاريخ التعيين</th><th>السنوات المدخلة</th><th>تاريخ الإدخال</th><th>تاريخ الميلاد</th><th>المحسوب اليوم</th><th>تبدأ فئة 30 يوما</th><th></th></tr></thead><tbody>
 {% for r in rows %}<tr{% if edit and edit.id == r.id %} class="hl"{% endif %}><td><bdi>{{ r.code }} · {{ r.name }}</bdi></td><td><bdi dir="ltr">{{ r.hire }}</bdi></td>
 <td>{% if r.years is none %}<span class="muted">لم تدخل</span>{% else %}<bdi>{{ r.years }}</bdi>{% endif %}</td>
-<td>{% if r.entered_on is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.entered_on }}</bdi>{% endif %}</td>
+<td>{% if r.entered_on is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.entered_on|fmt_d }}</bdi>{% endif %}</td>
 <td>{% if r.birth is none %}<span class="muted">-</span>{% else %}<bdi dir="ltr">{{ r.birth }}</bdi>{% endif %}</td>
 <td>{% if r.counted is none %}<span class="muted">-</span>{% else %}<strong><bdi>{{ r.counted }}</bdi></strong>{% endif %}</td>
 <td>{% if r.thirty is none %}<span class="muted">-</span>{% elif r.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ r.thirty }}</bdi>{% endif %}</td>
@@ -24,7 +24,7 @@
 {% if preview %}<h3>معاينة قبل الحفظ</h3>
 <table id="insurance-preview"><thead><tr><th>البند</th><th>قبل التعديل</th><th>بعد التعديل</th></tr></thead><tbody>
 <tr><td>السنوات المدخلة</td><td><bdi>{{ preview.before.years if preview.before.years is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.years if preview.after.years is not none else '-' }}</bdi></strong></td></tr>
-<tr><td>تاريخ الإدخال</td><td><bdi dir="ltr">{{ preview.before.entered_on or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.entered_on or '-' }}</bdi></strong></td></tr>
+<tr><td>تاريخ الإدخال</td><td><bdi dir="ltr">{{ preview.before.entered_on|fmt_d }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.entered_on|fmt_d }}</bdi></strong></td></tr>
 <tr><td>تاريخ الميلاد</td><td><bdi dir="ltr">{{ preview.before.birth or '-' }}</bdi></td><td><strong><bdi dir="ltr">{{ preview.after.birth or '-' }}</bdi></strong></td></tr>
 <tr><td>المحسوب اليوم</td><td><bdi>{{ preview.before.counted if preview.before.counted is not none else '-' }}</bdi></td><td><strong><bdi>{{ preview.after.counted if preview.after.counted is not none else '-' }}</bdi></strong></td></tr>
 <tr><td>تبدأ فئة 30 يوما</td><td>{% if preview.before.thirty == 'started' %}بدأت{% else %}<bdi dir="ltr">{{ preview.before.thirty or '-' }}</bdi>{% endif %}</td><td>{% if preview.after.thirty == 'started' %}بدأت{% else %}<strong><bdi dir="ltr">{{ preview.after.thirty or '-' }}</bdi></strong>{% endif %}</td></tr>
