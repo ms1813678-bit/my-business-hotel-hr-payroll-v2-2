@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 
+from calendar import monthrange
 from decimal import Decimal
 from io import BytesIO
 
@@ -87,6 +88,10 @@ def deduction_day_detail(item) -> list:
     A month whose salary changed inside it has no single daily price, and the detail is where that becomes visible.
     An item with no stored rows (built before the day rates existed) returns nothing: the sheet prints no basis it
     cannot show rather than a rate that never applied to every day.
+
+    The rate here is the monthly basic in force on that day, not a day's price: the divisor that turns it into the
+    deduction is printed with every line, so a reader can redo the arithmetic on the sheet and reach the figure
+    beside it (Main, 10 Dec 2026: the note printed "8,000 × 1" next to a deduction of 857, which reads as 24,000).
     """
     from app.payroll_workflow import _stored_day_rates
 
@@ -95,6 +100,10 @@ def deduction_day_detail(item) -> list:
     if getattr(item, "lateness_manual", False):
         order.pop("lateness", None)
         order.pop("early_leave", None)
+    # The same for absence days HR typed as a number: those days carry no dates, the figure is not priced from the
+    # rows, and a basis the sheet did not use would be a false explanation of the amount beside it.
+    if getattr(item, "absence_days_manual", False):
+        order.pop("absence", None)
     detail = []
     for (kind, day), row in sorted(_stored_day_rates(item).items(),
                                    key=lambda kv: (kv[0][1], order.get(kv[0][0], 9))):
@@ -104,6 +113,68 @@ def deduction_day_detail(item) -> list:
                        "quantity": Decimal(str(row.quantity)),
                        "label": "خصم الغياب" if kind == "absence" else "خصم تأخير/انصراف مبكر"})
     return detail
+
+
+def _detail_lines(head: str, terms: list, tail: str, font_name: str, size: float, width: float,
+                  latin_font: str | None = None) -> list:
+    """The per-day basis packed into printed lines that each fit, the label on the first and the result on the last.
+
+    The arithmetic is one left-to-right run inside an Arabic line, and a right-to-left paragraph that has to wrap an
+    over-long run puts its last part on the first line: the days printed newest first and the result landed before the
+    figures it belongs to (Main, 10 Dec 2026). Each line is short enough to stay on one visual line, so the order is
+    the order printed.
+    """
+    import re
+
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    # A term that the packer thinks just fits can still be wrapped by the paragraph, so the line is kept short of
+    # the frame: the reshaped Arabic glyphs and the two fonts a Chinese line mixes both measure a little narrower here
+    # than they print.
+    limit = width * 0.90
+
+    def wide(text):
+        """The line's width in the fonts it is drawn in: a Chinese page draws its digits in the Latin font."""
+        if latin_font is None:
+            return stringWidth(text, font_name, size)
+        total = 0.0
+        for part in re.split(r"([\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+)", text):
+            if part:
+                total += stringWidth(part, font_name if re.fullmatch(
+                    r"[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+", part) else latin_font, size)
+        return total
+
+    lines, current = [], ""
+    for term in terms:
+        candidate = term if not current else f"{current} · {term}"
+        # The label is on the first line only, so only that line is measured with it.
+        lead = head if not lines else ""
+        if current and wide(lead + candidate) > limit:
+            lines.append(current)
+            current = term
+        else:
+            current = candidate
+    closing = f"{current} {tail}" if current else tail
+    lead = head if not lines else ""
+    if current and wide(lead + closing) > limit:
+        # The result stays on a line that carries a figure, so nobody reads it as the result of the line above.
+        terms_on_line = current.split(" · ")
+        if len(terms_on_line) > 1:
+            lines.append(" · ".join(terms_on_line[:-1]))
+            current = f"{terms_on_line[-1]} {tail}"
+        else:
+            lines.append(current)
+            current = tail
+    else:
+        current = closing
+    lines.append(current)
+    return [head + lines[0]] + lines[1:]
+
+
+def _rate_text(value) -> str:
+    """A stored monthly basic as the reader needs it to redo the division: its piastres only when it has any."""
+    text = f"{Decimal(str(value)):,.2f}"
+    return text[:-3] if text.endswith(".00") else text
 
 
 def _quantity_text(value: Decimal) -> str:
@@ -491,12 +562,45 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         grouped: dict = {}
         for row in day_detail:
             grouped.setdefault(row["label"], []).append(row)
+        # Every line carries its own divisor and the group's own result, so the note can be checked by hand: absence is
+        # the rate in force on the day divided by the month's real days, lateness is that rate times the minutes over
+        # (daily hours × 30 × 60). Both are the formulas the engine priced the month with, so the figure the reader
+        # reaches is the figure printed beside the line (Main, 10 Dec 2026).
+        from app.payroll_math import absence_deduction_for_days, lateness_deduction_for_days
+
         for line_label_text, rows in grouped.items():
-            basis = " · ".join(
-                f"{row['day'].strftime('%d/%m/%Y')} {fmt_pounds(row['rate'])} × {_quantity_text(row['quantity'])}"
-                for row in rows
-            )
-            story.append(Paragraph(cell_(f"{L(line_label_text)}: {basis}"), detail_style))
+            if rows[0]["kind"] == "absence":
+                days_in_month = monthrange(rows[0]["day"].year, rows[0]["day"].month)[1]
+                basis = " · ".join(
+                    f"{row['day'].strftime('%d/%m/%Y')} {_rate_text(row['rate'])} ÷ {days_in_month} × "
+                    f"{_quantity_text(row['quantity'])}"
+                    for row in rows
+                )
+                line_total = absence_deduction_for_days(
+                    {row["day"]: row["rate"] * row["quantity"] for row in rows}, days_in_month)
+            else:
+                hours_text = _quantity_text(Decimal(str(item.daily_hours)))
+                basis = " · ".join(
+                    f"{row['day'].strftime('%d/%m/%Y')} {_rate_text(row['rate'])} × "
+                    f"{_quantity_text(row['quantity'])} ÷ ({hours_text} × 30 × 60)"
+                    for row in rows
+                )
+                line_total = lateness_deduction_for_days(
+                    {(row["day"], "early" if row["kind"] == "early_leave" else "late"):
+                     (row["rate"], int(row["quantity"])) for row in rows},
+                    Decimal(str(item.daily_hours)))
+            terms = basis.split(" · ")
+            head_text = f"{L(line_label_text)}: "
+            for index, text in enumerate(_detail_lines(head_text, terms, f"= {fmt_pounds(line_total)}",
+                                                       font_name, detail_style.fontSize, available_width,
+                                                       latin_font=arabic_font if language == "zh" else None)):
+                if rtl:
+                    # The label stays at the right of the line; the arithmetic is one left-to-right run beside it.
+                    # An LRE/PDF pair, not the newer isolates: the bidi library the PDF cells run through refuses the
+                    # isolate characters and the sheet stops printing.
+                    text = (head_text + "\u202a" + text[len(head_text):] + "\u202c" if index == 0
+                            else "\u202a" + text + "\u202c")
+                story.append(Paragraph(cell_(text), detail_style))
 
     # Net never prints below zero: the shortfall is carried on its own line (see the words below). A blank payslip
     # has no amounts at all (Mo's blank-printing decision, 5 Dec 2026), so the subtraction must not run on None

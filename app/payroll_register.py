@@ -366,7 +366,105 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # not drop information the workbook has). The header is the short approved label «تاريخ الصرف», so it fits the
     # column; the workbook keeps the longer «تاريخ الصرف الفعلي».
     columns += [("paid", L("تاريخ الصرف"))]
+
+    def rev(row):
+        return list(reversed(row)) if rtl else list(row)
+
     n_cols = len(columns)
+    paid_labels = _paid_dates(db, items)
+
+    # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
+    # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
+    # (Main, 7 Dec 2026, batch 50 item 4). Each figure column is measured on its own figures and on its own header: a
+    # column wide enough for 12,345.67 was not wide enough for the label above it, so the English page cut "Basic after
+    # proration" and the Chinese page split a word in half (Main, 10 Dec 2026). A column is measured with its own total
+    # too, because the total row prints a sum under it and a sum is a digit wider than the figures above. The width is
+    # settled here, before any cell is built: a reportlab Paragraph keeps the font size it was created with, so
+    # shrinking a style after the rows exist changes the measurement and not the page.
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    def column_texts(getter):
+        return ([_money(_dec(getter(item))) for item in items]
+                + [_money(printed_total([_dec(getter(item)) for item in items]))])
+
+    figure_texts = []
+    for column in earn_cols:
+        figure_texts.append(column_texts(column[2]))
+    figure_texts.append([_money(_printed_earn(item, earn_cols)) for item in items] + [_money(totals_earn)])
+    for column in ded_cols:
+        figure_texts.append(column_texts(column[2]))
+    if has_ded:
+        figure_texts.append([_money(_printed_ded(item, ded_cols)) for item in items] + [_money(totals_ded)])
+    if has_carry:
+        figure_texts.append(column_texts(lambda item: item.carried_out_amount))
+    figure_texts.append([_money(_net_column(item)) for item in items] + [_money(totals_net)])
+    if has_leave_cash:
+        for column in OUTSIDE_COLUMNS:
+            figure_texts.append(column_texts(column[2]))
+    numeric_columns = n_cols - 3
+    assert len(figure_texts) == numeric_columns, (len(figure_texts), numeric_columns)
+
+    pad = 10  # room for the cell's own padding on both sides
+
+    def amount_widths():
+        """The width each figure column needs for its own figures. A zero prints a dash, narrower than any figure."""
+        return [max([stringWidth(text, arabic_font, num_style.fontSize) for text in column] or [0]) + pad
+                for column in figure_texts]
+
+    def label_widths(whole_label):
+        """The header's width in the font it is drawn in: the whole label, or the widest word it may break between."""
+        widths = []
+        for _key, label in columns[2:-1]:
+            words = [label] if whole_label else (label.split() or [label])
+            widths.append(max(stringWidth(word, font_name, sub_style.fontSize) for word in words) + pad)
+        return widths
+
+    narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
+    # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
+    # "Payment" above "Date" in a sheet that goes to the general manager (Main, 10 Dec 2026). The label is measured in
+    # the page's own language, because measuring the Arabic label in a Latin font measured nothing and left the
+    # English header unmeasured.
+    header_labels = list(paid_labels.values()) + [L("تاريخ الصرف")]
+    paid_w = max([stringWidth(text, font_name, sub_style.fontSize) for text in header_labels]
+                 + [stringWidth("—", arabic_font, num_style.fontSize)]) + 12
+    fixed = max(width * 0.16, 40 * mm)
+
+    def figure_room():
+        return width - paid_w - narrow - fixed
+
+    # The order of concessions, so nothing breaks while anything else can give: the whole label on one line; then the
+    # label breaking between its words; then the figures a point smaller, then the header type, each down to a floor a
+    # printed sheet is still read at; then the name column and the cell padding. A figure is never broken and never
+    # clipped, which is what the earlier equal share and the later proportional squeeze both did.
+    figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(True))]
+    if sum(figure_widths) > figure_room():
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    # Each side gives way only for its own reason: the figures shrink when the figures alone no longer fit, the header
+    # type when the labels alone no longer do. Shrinking the figures for a header problem made a wide sheet print its
+    # money a point smaller than it had to.
+    while sum(amount_widths()) > figure_room() and num_style.fontSize > 6.0:
+        num_style.fontSize = max(6.0, num_style.fontSize - 0.5)
+        num_style.leading = num_style.fontSize + 2.5
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    while sum(label_widths(False)) > figure_room() and sub_style.fontSize > 5.5:
+        sub_style.fontSize = max(5.5, sub_style.fontSize - 0.5)
+        sub_style.leading = sub_style.fontSize + 2.0
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    if sum(figure_widths) > figure_room():
+        fixed = 26 * mm
+    if sum(figure_widths) > figure_room():
+        pad = 6
+        figure_widths = [max(a, b) for a, b in zip(amount_widths(), label_widths(False))]
+    if sum(figure_widths) > figure_room():
+        # A sheet carrying every column at once can still be wider than the page: the header gives up its word then,
+        # and the figure keeps its own width.
+        figure_widths = amount_widths()
+    room = figure_room()
+    spare = room - sum(figure_widths)
+    if spare > 0:
+        # What the figures and labels do not need is shared out, so the table still fills the page.
+        figure_widths = [w + spare / numeric_columns for w in figure_widths]
+    widths = rev([narrow, fixed] + figure_widths + [paid_w])
 
     def num(value, zero_dash=True):
         value = _dec(value)
@@ -375,8 +473,6 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
         if printed_pounds(value) == 0 and zero_dash:
             return Paragraph('<font color="%s">–</font>' % MUTED, num_style)
         return Paragraph(_money(value), num_style)
-
-    paid_labels = _paid_dates(db, items)
 
     def paid_label(item):
         return paid_labels.get(item.id, "—")
@@ -432,48 +528,8 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     group_row = [""] * n_cols
     label_row = [Paragraph(cell_(label), sub_style) for _, label in columns]
 
-    def rev(row):
-        return list(reversed(row)) if rtl else list(row)
-
     data = [rev(group_row), rev(label_row)] + [rev(r) for r in rows] + [rev(total_row)]
 
-    # Column widths are measured, not shared out evenly: with eleven columns and up, an equal share was about 10 mm,
-    # narrower than a figure like 12,345.67 at 8pt, so a number broke across two lines and read as "12,34 / 5.67"
-    # (Main, 7 Dec 2026, batch 50 item 4). The figures take the width they need, the name column takes what is left,
-    # and if even that does not fit, the figures print a point smaller rather than break.
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-    amounts = [_money(_dec(getter(item))) for getter in list(earn_getters.values()) + list(ded_getters.values())
-               for item in items]
-    amounts += [_money(_net_column(item)) for item in items]
-    amounts += [_money(c[2](item)) for c in OUTSIDE_COLUMNS for item in items]
-    amounts += [_money(_dec(item.carried_out_amount)) for item in items]
-    amounts += [_money(totals_net), _money(totals_earn), _money(totals_ded)]
-    numeric_columns = n_cols - 3
-    need = max(stringWidth(text, arabic_font, num_style.fontSize) for text in amounts) + 10  # 3pt padding each side
-    narrow = max(8 * mm, stringWidth(str(len(items)), arabic_font, 8) + 8)
-    # The date column holds the whole header on one line, not its longest word: a header broken over two lines read
-    # "Payment" above "Date" in a sheet that goes to the general manager (Main, 10 Dec 2026). The column is measured
-    # on the full label in the font the header is drawn in, so a Chinese «支付日期» cannot measure narrower than it
-    # prints.
-    header_labels = list(paid_labels.values()) + ["تاريخ الصرف"]
-    paid_w = max([stringWidth(text, font_name, num_style.fontSize) for text in header_labels + ["—"]]) + 12
-    fixed = max(width * 0.16, 40 * mm)
-    room = width - paid_w - narrow - fixed
-    if room / numeric_columns < need:
-        # The figures need more room than is left: shrink them, not the name column, so the employee cell keeps
-        # printing the name above the code and the department on one line each.
-        scale = room / (numeric_columns * need)
-        num_style.fontSize = max(6.0, 8 * scale)
-        num_style.leading = num_style.fontSize + 2.5
-        need *= scale
-        room = width - paid_w - narrow - fixed
-    flexible = max(need, room / numeric_columns)
-    if flexible * numeric_columns > room:
-        # The font floor is reached: take the last millimetres from the name column rather than squeeze the table,
-        # which reportlab would do by shrinking every column at once.
-        fixed = max(26 * mm, width - paid_w - narrow - numeric_columns * need)
-        flexible = need
-    widths = rev([narrow, fixed] + [flexible] * numeric_columns + [paid_w])
     def span_cols(start, count):  # logical start index -> drawing indexes
         if not rtl:
             return start, start + count - 1

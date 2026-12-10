@@ -483,3 +483,42 @@ def test_no_stored_code_reaches_an_answer_in_any_language():
     assert "أقساط" in formatters["advance"](reports["advance"], "ar")
     assert "جزاء" in formatters["staff"](reports["staff"], "ar")
     assert "معتمد" in formatters["payroll"](reports["payroll"], "ar")
+
+
+def test_an_english_or_chinese_reply_spells_the_name_the_way_the_sheet_does():
+    """Main, 10 Dec 2026: the English reply said "MY-0001 — أحمد محمد علي" while that person's English payslip read
+    "Ahmed Mohamed Ali". The replies are text, not a page, so they held the stored Arabic string."""
+    employee = {
+        "items": [{"code": "MY-0001", "name": "أحمد محمد علي", "status": "active", "department": "Maintenance",
+                   "branch": "—", "position": "Maintenance Technician", "hire_date": "2025-01-01",
+                   "basic_salary": "8000", "daily_hours": "8"}],
+        "note": "note_readonly_employee",
+    }
+    payroll = {
+        "month": "2026-02", "status": "approved", "pay_date": "01/03/2026",
+        "items": [{"code": "MY-0001", "name": "أحمد محمد علي", "base_salary": "8000", "bonuses": "300",
+                   "deductions": "0", "net_pay": "8300", "paid": "0"}],
+    }
+    leave = {"employees": [{"code": "MY-0001", "name": "أحمد محمد علي", "balances": []}],
+             "note": "note_readonly_leave"}
+    advance = {"items": [{"id": 1, "code": "MY-0001", "name": "أحمد محمد علي", "amount": "500", "type": "loan",
+                          "status": "approved", "remaining_installments": 2, "remaining_amount": "300"}],
+               "note": "note_readonly_advances"}
+    staff = {"month": "2026-02", "items": [{"id": 1, "code": "MY-0001", "name": "أحمد محمد علي", "kind": "sanction",
+                                            "title": "تأخير", "status": "approved", "amount": "60"}],
+             "note": "note_readonly_staff"}
+
+    replies = {
+        "employee": queries.format_employee_report(employee, "en"),
+        "payroll": queries.format_payroll_report(payroll, "en"),
+        "leave": queries.format_leave_balance(leave, "en"),
+        "advance": queries.format_advance_report(advance, "en"),
+        "staff": queries.format_staff_actions(staff, "en"),
+        "employee-zh": queries.format_employee_report(employee, "zh"),
+        "leave-zh": queries.format_leave_balance(leave, "zh"),
+    }
+    for where, text in replies.items():
+        assert "Ahmed Mohamed Ali" in text, (where, text)
+        assert "أحمد" not in text, (where, text)
+    # The Arabic reply keeps the name as it is stored.
+    assert "أحمد محمد علي" in queries.format_employee_report(employee, "ar")
