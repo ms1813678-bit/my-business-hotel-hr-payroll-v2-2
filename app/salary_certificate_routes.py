@@ -16,7 +16,7 @@ from app.models import AdminAccount, AuditLog, Employee
 from app.overtime_day_award import authority
 from app.employee_limits import MAX_BASIC_SALARY
 from app.print_amounts import fmt_pounds, printed_pounds
-from app.salary_certificate import certificate_source
+from app.salary_certificate import certificate_basic_ceiling, certificate_source
 from app.salary_certificate_text import (FIELDS, HOTEL_NAME, SIGNATURES, TITLES, blank_sheets, language_of,
                                          sheets, validate, word_document)
 
@@ -68,6 +68,7 @@ def certificate_router(templates):
             if employee_id is not None:
                 try:
                     source, values = certificate_source(db, employee_id)
+                    certificate_basic_ceiling(source, language_of(getattr(request.state, 'language', None)))
                 except ValueError as exc:
                     error = str(exc)
                 if source is not None and typed:
@@ -120,6 +121,8 @@ def certificate_router(templates):
                 from sqlalchemy import text
                 db.execute(text('LOCK TABLE employees, employee_service_periods, payroll_runs, payroll_items, payroll_item_allowances IN SHARE MODE'))
                 source, initial = certificate_source(db, employee_id)
+                # The ceiling is checked here, on the stored record, not only in the form that fills it.
+                certificate_basic_ceiling(source, language_of(getattr(request.state, 'language', None)))
                 if str(form.get('digest', '')) != source['digest']:
                     raise ValueError('تغير مصدر البيانات. افتح المراجعة من جديد قبل الإصدار.')
                 language = language_of(getattr(request.state, 'language', None))

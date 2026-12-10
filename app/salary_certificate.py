@@ -29,7 +29,20 @@ def basic_salary_within_ceiling(basic) -> None:
     """
     from app.employee_limits import MAX_BASIC_SALARY
     if Decimal(str(basic)) > MAX_BASIC_SALARY:
-        raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح')
+        raise CertificateRefused('الراتب الأساسي أكبر من الحد المسموح وهو مليون جنيه. راجع الراتب في ملف الموظف قبل إصدار الشهادة.')
+
+
+def certificate_basic_ceiling(source, language='ar'):
+    """Refuse a certificate built from a record whose basic salary is above the ceiling, in the page's language.
+
+    A record can reach the table through sync or restore with a figure the form would never accept, and the certificate
+    would print it (Main, 10 Dec 2026). The ceiling is a check of its own, not a side effect of the number check.
+    """
+    from app.i18n import translate_text
+    try:
+        basic_salary_within_ceiling(source['basic'])
+    except CertificateRefused as exc:
+        raise CertificateRefused(translate_text(str(exc), language)) from exc
 
 
 def certificate_source(db, employee_id):

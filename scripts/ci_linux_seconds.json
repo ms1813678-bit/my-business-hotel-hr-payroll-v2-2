@@ -5,7 +5,9 @@
     "590a0650/Linux47643395646",
     "local wall measurement: tests/test_g8b_ai_page_helpers.py (renamed to tests/g8b_page_helpers.py, a helper pytest does not collect), tests/test_m1a.py, tests/test_session_expiry_answers.py",
     "local wall measurement: tests/test_sync_status_sentences_not_codes.py (2 s, interpreter startup excluded)",
-    "local wall measurement on 10 Dec 2026: tests/test_employee_basic_constraint.py (4.57 s), tests/test_screen_money_rounding.py (1.11 s), interpreter startup excluded"
+    "local wall measurement on 10 Dec 2026: tests/test_employee_basic_constraint.py (4.57 s), tests/test_screen_money_rounding.py (1.11 s), interpreter startup excluded",
+    "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_money_imports.py (2.90 s), tests/test_restore_gate_authority_exempt.py (1.06 s), tests/test_templates_guard.py (1.61 s)",
+    "local wall measurement on 10 Dec 2026 (pytest report time, interpreter startup excluded): tests/test_salary_certificate_ceiling.py (1.21 s)"
   ],
   "seconds": {
     "tests/test_a1_department_asof.py": 8,
@@ -795,6 +797,10 @@
     "tests/test_zero_expiry_races_pg.py": 62,
     "tests/test_zero_independent_review.py": 11,
     "tests/test_zero_ui_owner_adversarial.py": 1,
-    "tests/test_zh_pdf_font_embedded.py": 5
+    "tests/test_zh_pdf_font_embedded.py": 5,
+    "tests/test_money_imports.py": 3,
+    "tests/test_restore_gate_authority_exempt.py": 1,
+    "tests/test_templates_guard.py": 2,
+    "tests/test_salary_certificate_ceiling.py": 1
   }
 }

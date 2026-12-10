@@ -276,7 +276,10 @@ def test_linux_timing_map_covers_the_tracked_inventory():
     seconds=json.loads((root/'scripts/ci_linux_seconds.json').read_text(encoding='utf-8'))['seconds']
     tracked=sorted(f for f in subprocess.check_output(['git','-C',str(root),'ls-files','tests'],text=True).splitlines()
                    if Path(f).name.startswith('test_') and f.endswith('.py') and f not in runner.CYCLE_FILES)
-    assert sorted(seconds)==tracked
+    missing=sorted(set(tracked)-set(seconds)); extra=sorted(set(seconds)-set(tracked))
+    assert sorted(seconds)==tracked, (
+        f"scripts/ci_linux_seconds.json does not match the tracked test files. "
+        f"Add a measured weight for each missing file: {missing}. Remove the entries for files that no longer exist: {extra}.")
     assert all(type(v) is int and v>0 for v in seconds.values())
 
 
@@ -390,7 +393,12 @@ def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
     # 9 Dec 2026, timing map completeness: tests/test_sync_status_sentences_not_codes.py was tracked but missing from the
     # map; it joins at a measured 2 s and the 12-chunk optimum measures 589 s, so the bound moves to 589 s (65.4% of the
     # cap); the balance ratio is 1.23 and 13 chunks stays refused.
-    assert max(weights)<=589 and max(weights)<=1.45*min(weights)
+    # 10 Dec 2026, timing map completeness again: tests/test_money_imports.py, tests/test_restore_gate_authority_exempt.py
+    # and tests/test_templates_guard.py joined the inventory at measured 3 s, 1 s and 2 s, so the 12-chunk optimum
+    # measures 591 s and the bound moves with it (65.7% of the cap); the balance ratio is 1.23 and 13 chunks stays refused.
+    # 10 Dec 2026, the salary-certificate ceiling test: tests/test_salary_certificate_ceiling.py joins at a measured
+    # 1 s, so the 12-chunk optimum measures 593 s and the bound moves with it (65.9% of the cap); 13 chunks stays refused.
+    assert max(weights)<=593 and max(weights)<=1.45*min(weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
