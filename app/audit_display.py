@@ -302,6 +302,9 @@ def _pattern_reason_ar(action: str, reason: str):
     return None
 
 
+_STORED_CODE = _re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
+
+
 def reason_label(action: str, reason: str, language: str) -> str:
     """Localize known app-generated reasons; preserve all other payloads."""
     if not reason:
@@ -310,10 +313,17 @@ def reason_label(action: str, reason: str, language: str) -> str:
     if label_ar is not None:
         return _translate_text(label_ar, language)
     patterned = _pattern_reason_ar(action, reason)
-    if patterned is None:
-        return reason
-    template_ar, values = patterned
-    return _translate_text(template_ar, language).format(**values)
+    if patterned is not None:
+        template_ar, values = patterned
+        return _translate_text(template_ar, language).format(**values)
+    # A stored code whose action does not match the pair the map expects still reaches the screen as a code. The
+    # screen has a label for it, so print the label: a row written by an older build is not a reason to show the
+    # manager a token (Main, 10 Dec 2026, 02:39). Only snake_case codes are touched; a typed note stays verbatim.
+    if _STORED_CODE.match(reason.strip()):
+        code_label_ar = ACTION_LABELS.get(reason.strip())
+        if code_label_ar is not None:
+            return _translate_text(code_label_ar, language)
+    return reason
 
 
 # --- System-generated workflow reasons (balance history, employee changes) ---
@@ -349,6 +359,12 @@ def system_reason(value: str, language: str) -> str:
 # a stored code reaches the audit screen through ACTION_LABELS, and a code with no label prints as the code itself
 # (Main, 9 Dec 2026).
 ACTION_LABELS.update({
+    # The three sync reason codes below also live in REASON_LABELS_AR as the second half of an (action, reason)
+    # pair. A row written by an older build, or by a path that stores a different action, missed that pair and
+    # printed the raw code in all three languages on /settings/audit (Main, 10 Dec 2026, 02:39).
+    'main_is_reference': 'الجهاز الرئيسي هو المرجع، فحلّت قيمته محل قيمة الجهاز',
+    'permission_definition_changed': 'تغيّرت تعريفات الصلاحيات',
+    'full_refresh_requested': 'طُلب تحديث كامل للبيانات',
     'absence_day_weight_set': 'تحديد وزن يوم غياب',
     'account_reenabled_with_reset': 'إعادة تفعيل حساب مع إعادة تعيين بيانات الدخول',
     'advance_cap_exception': 'استثناء من حد السلفة',
