@@ -445,6 +445,31 @@ templates = Jinja2Templates(directory="app/templates")
 
 
 @jinja2.pass_context
+def _person_name_filter(context, employee):
+    """An employee's name in the page's own language.
+
+    Mo, 1 Dec 2026 (through Main, 10 Dec 2026): names are entered in Arabic and the Latin spelling appears in the English
+    and Chinese pages; a name HR typed in Latin is never overwritten. One function decides the spelling
+    (app/ar_translit.latin_name), so a template prints {{ e|person_name }} and never reaches for full_name itself.
+    """
+    if employee is None:
+        return ""
+    request = context.get("request")
+    language = getattr(getattr(request, "state", None), "language", "ar") or "ar"
+    if language in ("en", "zh"):
+        from app.ar_translit import latin_name
+        latin = latin_name(employee)
+        if latin:
+            return latin
+    if isinstance(employee, dict):
+        return employee.get("full_name") or ""
+    return getattr(employee, "full_name", "") or ""
+
+
+templates.env.filters["person_name"] = _person_name_filter
+
+
+@jinja2.pass_context
 def _reason_text_filter(context, value):
     request = context.get("request")
     return reason_text(value, getattr(getattr(request, "state", None), "language", "ar"))

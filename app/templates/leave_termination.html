@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
 {% block title %}أدلة إنهاء الخدمة{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>أدلة إنهاء الخدمة</h1><p>{{ employee.full_name }} — <bdi>{{ employee.code }}</bdi></p></div></header>
+<header class="topbar"><div><h1>أدلة إنهاء الخدمة</h1><p>{{ (employee|person_name) }} — <bdi>{{ employee.code }}</bdi></p></div></header>
 <section class="notice"><p>عرض أدلة للقراءة فقط. لا يخصم ولا يسوي ولا يرحل أي مبلغ تلقائيا.</p></section>
 <section class="notice"><form method="get" action="/leave/termination-evidence/{{ selection_id }}"><label>تاريخ نهاية العمل المسجل<input type="date" name="end_work_date" value="{{ end_work_date }}" required></label><span>يجب أن يطابق نهاية آخر فترة خدمة مسجلة</span><button class="primary">عرض</button></form></section>
 {% if mismatch %}<section class="notice"><p><span class="badge badge-warning">تاريخ نهاية العمل لا يطابق نهاية آخر فترة خدمة مسجلة</span></p></section>{% endif %}

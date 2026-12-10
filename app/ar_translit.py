@@ -122,6 +122,20 @@ def latin_name(employee) -> str:
     return transliterate(arabic) or arabic
 
 
+def document_person_name(item, language: str) -> str:
+    """The name a document carries: the Latin spelling on an English or Chinese sheet, the Arabic on an Arabic one.
+
+    Mo, 1 Dec 2026: the Latin spelling appears on the English and Chinese pages. A payroll item freezes the name it was
+    paid under, and the Latin snapshot is only stored when HR typed one, so an employee entered in Arabic only reached
+    the English register and payslip as Arabic (Main, 10 Dec 2026). The frozen Arabic snapshot is spelled here.
+    """
+    arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
+    if language not in ("en", "zh"):
+        return arabic
+    latin = (getattr(item, "employee_name_latin_snapshot", None) or "").strip()
+    return latin or transliterate(arabic) or arabic
+
+
 def transliterate(name: str) -> str:
     """Latin spelling of an Arabic person name. Always Latin letters; '' only for text with no Arabic letters."""
     words = [w for w in re.split(r"\s+", (name or "").strip()) if w]

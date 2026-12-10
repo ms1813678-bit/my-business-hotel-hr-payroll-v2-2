@@ -32,20 +32,26 @@ def item_position(item, language: str) -> str:
 
 
 def employee_name(employee, language: str) -> str:
-    """Arabic UI: the Arabic name. EN and ZH UIs: the Latin-letter name; legacy rows without one show the Arabic name."""
+    """Arabic UI: the Arabic name. EN and ZH UIs: the Latin-letter name, generated when HR stored none.
+
+    Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling appears in the English and Chinese pages, so a
+    live employee's name is spelled by app/ar_translit.latin_name (the stored Latin spelling wins inside it) instead of
+    reading the column here (Main, 10 Dec 2026: one fix in this file rather than one per screen).
+    """
     if language in ("en", "zh"):
-        latin = (getattr(employee, "full_name_latin", None) or "").strip()
-        if latin:
-            return latin
+        from app.ar_translit import latin_name
+        return latin_name(employee) or (employee.full_name or "")
     return employee.full_name or ""
 
 
 def item_employee_name(item, language: str) -> str:
-    if language in ("en", "zh"):
-        latin = (getattr(item, "employee_name_latin_snapshot", None) or "").strip()
-        if latin:
-            return latin
-    return item.employee_name_snapshot or ""
+    """A frozen payroll or document snapshot: the Latin spelling on EN and ZH sheets, the Arabic on an Arabic one.
+
+    The snapshot is written when the payroll run is built, so a run closed before the Latin snapshot was filled still
+    carries an empty one: the spelling is produced here at print time as well (Main, 10 Dec 2026).
+    """
+    from app.ar_translit import document_person_name
+    return document_person_name(item, language)
 
 
 def branch_name(branch, language: str) -> str:

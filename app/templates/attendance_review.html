@@ -24,7 +24,7 @@
         <span class="field-hint">{{ field_hint('attendance_review','employee_id') }}</span><select id="manual-employee" name="employee_id" required>
           <option value="">اختر الموظف</option>
           {% for employee in employees %}
-          <option value="{{ employee.id }}">{{ employee.full_name }} <span>—</span> {{ employee.code }}</option>
+          <option value="{{ employee.id }}">{{ (employee|person_name) }} <span>—</span> {{ employee.code }}</option>
           {% endfor %}
         </select>
         <label for="manual-date">تاريخ العمل</label>

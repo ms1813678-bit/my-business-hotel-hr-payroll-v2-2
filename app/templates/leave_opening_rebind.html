@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
 {% block title %}إعادة ربط المصدر بعد الاستعادة{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>إعادة ربط المصدر بعد الاستعادة</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
+<header class="topbar"><div><h1>إعادة ربط المصدر بعد الاستعادة</h1><p>{{ employee.code }} · {{ (employee|person_name) }}</p></div></header>
 <section class="notice"><p>اربط مصدرًا مؤكدًا جديدًا بالمصدر المؤرشف بعد الاستعادة، بنفس الموظف والأرصدة وتاريخ البداية والسياسة.</p><p>لا رصيد افتتاحي ثانٍ، ولا تغيير في بيانات الحسابات أو كلمات المرور أو سجلات المصدر القديمة.</p></section>
 {% if review %}{% set plan=review.plan %}<section class="notice" id="rebind-review"><h2>راجع قبل التأكيد</h2><dl class="form-grid">
 <div><dt>المصدر المؤرشف</dt><dd><bdi class="source-id">{{ plan.old_selection_id }}</bdi></dd></div><div><dt>المصدر المؤكد الجديد</dt><dd><bdi class="source-id">{{ plan.new_selection_id }}</bdi></dd></div>

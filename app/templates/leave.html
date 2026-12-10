@@ -35,7 +35,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <span class="field-hint">{{ field_hint('leave','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }}</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('leave','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }}</option>{% endfor %}</select>
         </label>
         <label>نوع الإجازة
           <span class="field-hint">{{ field_hint('leave','leave_type_id') }}</span><select name="leave_type_id" required>{% for t in leave_types %}<option value="{{ t.id }}">{{ leave_type_name(t, request.state.language) }}</option>{% endfor %}</select>
@@ -60,7 +60,7 @@
     <form method="post" action="/leave/balances">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
-        <label>الموظف<span class="field-hint">{{ field_hint('leave','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }}</option>{% endfor %}</select></label>
+        <label>الموظف<span class="field-hint">{{ field_hint('leave','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }}</option>{% endfor %}</select></label>
         <label>نوع الرصيد<span class="field-hint">{{ field_hint('leave','leave_type_id') }}</span><select name="leave_type_id" required>{% for t in leave_types if t.tracks_balance %}<option value="{{ t.id }}">{{ leave_type_name(t, request.state.language) }}</option>{% endfor %}</select></label>
         <label>نوع الحركة<span class="field-hint">{{ field_hint('leave','transaction_type') }}</span><select name="transaction_type"><option value="opening">رصيد افتتاحي</option><option value="adjustment">تسوية</option></select></label>
         <label>عدد الأيام<span class="field-hint">{{ field_hint('leave','days_delta') }}</span><input type="number" name="days_delta" step="any" required></label>
@@ -75,7 +75,7 @@
   <section class="notice">
     <h2>أرصدة الموظفين الحالية</h2>
     <div class="table-wrap"><table><thead><tr><th>الموظف</th>{% for t in leave_types if t.tracks_balance %}<th>{{ leave_type_name(t, request.state.language) }}</th>{% endfor %}<th><span>مرضية سنة</span> {{ sick_year }}</th><th>تنبيه المرضي</th><th><span>الشهادة</span></th></tr></thead><tbody>
-    {% for e in employees %}<tr><td>{{ e.code }} — {{ e.full_name }}</td>
+    {% for e in employees %}<tr><td>{{ e.code }} — {{ (e|person_name) }}</td>
       {% for t in leave_types if t.tracks_balance %}<td>{{ balances.get(e.id|string ~ ':' ~ t.id|string, 0) }}</td>{% endfor %}
       {% set sk=sick_counter[e.id] %}<td>{{ sk.days }}</td><td>{% if sk.reached %}<span>بلغ الحد</span> {{ sk.reached|last }}{% else %}<span>لم يبلغ أي حد</span>{% endif %}{% if sk.program_only_days %}<br><small class="badge badge-warning"><span>أيام مدخلة في البرنامج ولم تُسجل بعد في إكسل الحضور</span> {{ sk.program_only_days|length }}: <bdi>{{ sk.program_only_days[:5]|join(' · ') }}{% if sk.program_only_days|length > 5 %} …{% endif %}</bdi></small>{% endif %}</td><td>{% if sk.missing_certificate %}<small><span>أيام بلا شهادة طبية</span> {{ sk.missing_certificate }}</small>{% endif %}{% if sk.missing_certificate and sk.unknown_certificate %}<br>{% endif %}{% if sk.unknown_certificate %}<small><span>غير معروف (لم تُسجَّل حالة الشهادة)</span> {{ sk.unknown_certificate }}</small>{% endif %}{% if not sk.missing_certificate and not sk.unknown_certificate %}—{% endif %}</td>
     </tr>{% else %}<tr><td colspan="11">لا يوجد موظفون حاليون.</td></tr>{% endfor %}

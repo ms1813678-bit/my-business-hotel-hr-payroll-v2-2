@@ -43,7 +43,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <label>الموظف
-          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }} ({{ e.basic_salary }})</option>{% endfor %}</select>
+          <span class="field-hint">{{ field_hint('advances','employee_id') }}</span><select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }} ({{ e.basic_salary }})</option>{% endfor %}</select>
         </label>
         <label>تاريخ الطلب<span class="field-hint">{{ field_hint('advances','request_date') }}</span><input type="date" name="request_date" max="{{ today }}" required></label>
         <label>نوع السلفة
@@ -88,7 +88,7 @@
     {% for e in employees %}
     {% set s = advance_summary.get(e.id) %}
     <tr>
-      <td>{{ e.code }} — {{ e.full_name }}</td>
+      <td>{{ e.code }} — {{ (e|person_name) }}</td>
       <td>{% if s.latest %}<bdi>{{ s.latest.amount|fmt_money }}</bdi> <span>ج.م</span> · {{ s.latest.request_date|fmt_d }}{% else %}—{% endif %}</td>
       <td><bdi>{{ s.total|fmt_money }}</bdi> <span>ج.م</span></td>
       <td><bdi>{{ s.deducted|fmt_money }}</bdi> <span>ج.م</span></td>

@@ -688,7 +688,8 @@ def _bl_person(employee) -> str:
         from app.ar_translit import latin_name
         return latin_name(employee) or employee.full_name
     # A single-language report prints the name that language prints everywhere else (Main, 7 Dec 2026, item K): the
-    # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one.
+    # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one. A name HR entered in
+    # Arabic only has no stored Latin spelling, so it is spelled here (Main, 10 Dec 2026).
     from app.localized_names import employee_name
     return employee_name(employee, _LANG.get())
 

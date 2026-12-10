@@ -1,0 +1,13 @@
+{# A label and its value as two elements (Main, 10 Dec 2026).
+
+   `{{ kv('السبب', value) }}` puts the label on its own line and the value under it; `inline=True` keeps them on one line
+   with the label carrying a colon, for a row inside a table. `{% call kv_block('الفرق') %}...{% endcall %}` does the same
+   for a value built from several pieces. Either way the label and the value are separate elements: never one text node,
+   which a reader takes for one sentence. #}
+{% macro kv(label, value, inline=False) -%}
+<div class="kv{% if inline %} kv-inline{% endif %}"><span class="kv-label">{{ label }}</span><span class="kv-value">{{ value }}</span></div>
+{%- endmacro %}
+
+{% macro kv_block(label, inline=False) -%}
+<div class="kv{% if inline %} kv-inline{% endif %}"><span class="kv-label">{{ label }}</span><span class="kv-value">{{ caller() }}</span></div>
+{%- endmacro %}

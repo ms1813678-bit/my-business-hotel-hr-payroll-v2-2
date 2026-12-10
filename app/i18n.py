@@ -8059,7 +8059,7 @@ for _ar, _en, _zh in [
     ('فيه حركات مسجّلة على الأرصدة دي بالفعل، ومش بنعتبرها مكافئة. استخدم تعديل مُراجَع.', 'Entries are already recorded against these balances, and they do not count as offsetting them. Use a reviewed adjustment.', '这些余额上已有记录，且不视为已抵销。请使用经审核的调整。'),
     ('فيه سجلات إجازات مسجّلة على الأرصدة دي، ومش بنعتبرها منعكسة. استخدم تعديل مُراجَع.', 'Leave records are already posted against these balances, and they do not count as reversed. Use a reviewed adjustment.', '这些余额上已有休假记录，且不视为已冲销。请使用经审核的调整。'),
     ('كشف الرواتب لسه ما اتعتمدش من المدير المالي. سجّل الاستلام بعد الاعتماد.', 'The payroll register has not been approved by the finance manager yet. Record the receipt after approval.', '工资表尚未经财务经理批准。请在批准后登记签收。'),
-    ('لازم ترفع ملف القسم وملف البصمة، وحجم كل واحد لحد عشرة ميجا.', 'You must upload the department workbook and the fingerprint file, each up to ten megabytes.', '必须上传部门工作簿和指纹文件，每个最大十兆字节。'),
+    ('لازم ترفع ملف القسم وملف البصمة، وحجم كل واحد لحد عشرة ميجا.', 'You must upload the department workbook and the fingerprint file, each up to ten megabytes.', '必须上传部门工作簿和指纹文件，每个最大 10 MB。'),
     ('مرجع التصدير مش معروف للنظام. افتح الشاشة من جديد.', 'The system does not recognise the export reference. Open the screen again.', '系统无法识别导出参照。请重新打开页面。'),
     ('مرجع المصدر المحفوظ مش مطابق. أعد فتح المجموعة من جديد.', 'The saved source reference does not match. Open the group again.', '已保存的来源参照不一致。请重新打开该组。'),
     ('مصادر الأرصدة اللي مختارة مش متطابقة أو مش متاحة. راجع اختيار المصدر وحاول تاني.', 'The balance sources you chose do not match or are not available. Check the source choice and try again.', '所选的余额来源不一致或不可用。请核对来源选择后重试。'),
@@ -8087,7 +8087,7 @@ for _ar, _en, _zh in [
 # Main, 10 Dec 2026: the sync status tables headed a column of table names as "الجدول", which the catalog already
 # translates for the shift schedule; and a count of one read "1 Rows waiting" / "1 Values changed".
 for _ar, _en, _zh in [
-    ('اسم الجدول', 'Table', '表'),
+    ('اسم الجدول', 'Table name', '表名'),
     ('صف واحد مستني', 'Row waiting', '待处理行'),
     ('قيمة اتغيّرت بنسخة الجهاز الرئيسي', 'Value changed by the main device copy', '已由主设备副本更改的值'),
 ]:

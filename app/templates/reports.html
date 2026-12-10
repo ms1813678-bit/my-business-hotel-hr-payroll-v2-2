@@ -89,7 +89,7 @@
         <span class="field-hint">{{ field_hint('reports','employee_id') }}</span><select name="employee_id">
           <option value="">كل الموظفين</option>
           {% for employee in employees %}
-          <option value="{{ employee.id }}" {% if selection.employee_id == employee.id %}selected{% endif %}>{{ employee.code }} — {{ employee.full_name }}</option>
+          <option value="{{ employee.id }}" {% if selection.employee_id == employee.id %}selected{% endif %}>{{ employee.code }} — {{ (employee|person_name) }}</option>
           {% endfor %}
         </select>
       </label>

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.payment_methods import PAYMENT_METHODS
 from app.print_amounts import printed_pounds
+from app.ar_translit import latin_name, transliterate
 from app.models import CAIRO_TZ, PayrollReviewFigure, utcnow
 from app.models import (
     AdvanceInstallment,
@@ -884,7 +885,13 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
             employee_id=employee_id,
             employee_code_snapshot=employee.code,
             employee_name_snapshot=employee_snapshot["full_name"],
-            employee_name_latin_snapshot=(employee.full_name_latin if employee.full_name == employee_snapshot["full_name"] else None),
+            # The Latin spelling is stored with the run (Main, 10 Dec 2026): the stored one when HR typed it, otherwise the
+            # spelling of the frozen name. A name changed after the run keeps its own snapshot, so the spelling follows
+            # the frozen name in that case.
+            employee_name_latin_snapshot=(
+                latin_name(employee) if employee.full_name == employee_snapshot["full_name"]
+                else (transliterate(employee_snapshot["full_name"]) or None)
+            ),
             department_name_snapshot=(
                 getattr(departments_by_id.get(snapshot_department_id), "name", None) or ""
             ),

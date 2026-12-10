@@ -33,6 +33,60 @@ START = date(2026, 11, 1)
 END = date(2026, 11, 30)
 AUTO_DAY = date(2026, 11, 2)
 REVIEW_DAY = date(2026, 11, 3)
+
+# A label and its value written into one run of text read as one sentence ("Reason The schedule has a shift..."). The
+# shared element is templates/_label_value.html; these counts are the templates still doing it by hand on 10 Dec 2026
+# (Main's instruction: the fix is a rule, so the number may go down and never up).
+GLUED_LABEL = re.compile(r'<span>[^<>{}]{1,60}</span>(\s*:\s*|\s+)(<bdi|<strong|\{\{)')
+GLUED_TOTAL = 244
+GLUED_TEMPLATES = frozenset({
+    "accounts.html",
+    "advance_policy.html",
+    "advances.html",
+    "ai.html",
+    "attendance_import.html",
+    "attendance_import_issues.html",
+    "attendance_months.html",
+    "attendance_punch_review.html",
+    "attendance_reconcile.html",
+    "attendance_review.html",
+    "audit.html",
+    "backup.html",
+    "dashboard.html",
+    "employees.html",
+    "experience_certificate.html",
+    "forms_clearance.html",
+    "leave.html",
+    "leave_annual_settlement.html",
+    "leave_balance_explanation.html",
+    "leave_cash_out.html",
+    "leave_departments.html",
+    "leave_month_close_preview.html",
+    "leave_month_earning.html",
+    "leave_month_review.html",
+    "leave_policies.html",
+    "leave_policy_impact.html",
+    "leave_reconciliation_approval.html",
+    "leave_reconciliation_editor.html",
+    "leave_tier_recalc.html",
+    "overtime_day_preview.html",
+    "overtime_day_review.html",
+    "pay_basis_preview.html",
+    "payroll_allowances.html",
+    "payroll_run.html",
+    "payslip_receipt.html",
+    "report_view.html",
+    "restore_preview.html",
+    "salary_certificate.html",
+    "security_roster.html",
+    "shift_day_review.html",
+    "staff_actions.html",
+    "sync_now.html",
+    "sync_refused.html",
+    "sync_repair_pending.html",
+    "threeway_review.html",
+})
+
 EMPTY_DAY = date(2026, 11, 4)
 
 
@@ -462,6 +516,30 @@ def test_the_english_and_chinese_pages_carry_the_latin_name(client):
         page = client.get("/attendance/threeway-review?year=2026&month=11").text
         assert "منى" not in page, f"the {language} page still carries the Arabic name"
         assert latin in page, f"the {language} page does not carry the Latin name"
+
+
+def test_the_reason_and_the_difference_are_a_label_and_a_value(client):
+    """Main, 10 Dec 2026: "Reason The schedule has a shift for this day..." was read as one sentence, because the label
+    and its value sat in one run of text. The screen uses templates/_label_value.html now."""
+    _login(client)
+    page = client.get("/attendance/threeway-review?year=2026&month=11").text
+    assert 'class="kv-label">السبب</span>' in page
+    assert 'class="kv-label">الفرق</span>' in page
+    assert 'class="kv-value">' in page
+    assert "<span>السبب</span>" not in page and "<span>الفرق</span>" not in page
+
+
+def test_no_new_screen_glues_a_label_to_its_value():
+    """The ratchet: the templates still writing a label and its value by hand may shrink, never grow."""
+    from pathlib import Path
+
+    found = {}
+    for template in Path("app/templates").rglob("*.html"):
+        count = len(GLUED_LABEL.findall(template.read_text(encoding="utf-8")))
+        if count:
+            found[template.name] = count
+    assert set(found) <= GLUED_TEMPLATES, f"new templates gluing a label to its value: {sorted(set(found) - GLUED_TEMPLATES)}"
+    assert sum(found.values()) <= GLUED_TOTAL, f"{sum(found.values())} glued labels, was {GLUED_TOTAL}"
 
 
 @pytest.mark.parametrize("username", ["fin", "asst"])

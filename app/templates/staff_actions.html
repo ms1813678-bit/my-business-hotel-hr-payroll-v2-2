@@ -38,7 +38,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>الموظف
         <select name="employee_id" id="adj-emp" required>
-          {% for e in employees %}<option value="{{ e.id }}" data-timeline='{{ basic_timelines[e.id]|tojson }}'>{{ e.code }} - {{ e.full_name }}</option>{% endfor %}
+          {% for e in employees %}<option value="{{ e.id }}" data-timeline='{{ basic_timelines[e.id]|tojson }}'>{{ e.code }} - {{ (e|person_name) }}</option>{% endfor %}
         </select></label>
       <label>شهر الحضور الخاطئ <span class="field-hint">{{ field_hint('staff_actions','attendance_month') }}</span><input type="month" name="attendance_month" id="adj-month" required></label>
       <label>نوع التسوية
@@ -238,7 +238,7 @@
         <span id="sub-sanction" hidden>جزاء غير مالي على الموظف</span>
         <div class="form-grid">
           <label>الموظف
-            <select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ e.full_name }}</option>{% endfor %}</select>
+            <select name="employee_id" required>{% for e in employees %}<option value="{{ e.id }}">{{ e.code }} — {{ (e|person_name) }}</option>{% endfor %}</select>
           </label>
           <label>عنوان الإجراء<span class="field-hint">{{ field_hint('staff_actions','title') }}</span><input name="title" maxlength="200" required></label>
           <label class="fin-field">المبلغ (ج.م)<span class="field-hint">{{ field_hint('staff_actions','amount') }}</span><input type="number" name="amount" min="0.01" step="0.01"></label>

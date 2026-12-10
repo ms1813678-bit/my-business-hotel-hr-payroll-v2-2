@@ -200,3 +200,17 @@ def test_every_literal_template_sentence_translates_after_the_plugin_text_is_mer
     # scan stopped reading templates, not that the app got smaller.
     assert checked > 2000, f"the scan only found {checked} literal sentences: it is not reading the templates"
     assert not leftovers, "template sentences with no catalog key:\n" + "\n".join(leftovers[:40])
+
+
+def test_no_template_prints_a_raw_employee_name():
+    """Mo, 1 Dec 2026: names are entered in Arabic and the Latin spelling is what the English and Chinese pages print.
+    A template asks for the spelling through the person_name filter; the only raw full_name left is HR's own input field
+    on the employees screen, where the Arabic name is what is being edited (Main, 10 Dec 2026)."""
+    from pathlib import Path
+
+    offenders = []
+    for template in Path("app/templates").rglob("*.html"):
+        for number, line in enumerate(template.read_text(encoding="utf-8").splitlines(), 1):
+            if ".full_name" in line and 'name="full_name"' not in line and "full_name_latin" not in line:
+                offenders.append(f"{template.name}:{number}")
+    assert offenders == [], offenders

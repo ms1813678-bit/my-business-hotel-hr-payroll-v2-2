@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
 {% block title %}تخصيص استعمال الترحيل{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>تخصيص استعمال الترحيل</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
+<header class="topbar"><div><h1>تخصيص استعمال الترحيل</h1><p>{{ employee.code }} · {{ (employee|person_name) }}</p></div></header>
 <section class="notice"><p>اربط يوم إجازة مسجلًا بمنحة ترحيل محددة. لا خصم ثانٍ ولا صرف نقدي ولا إنشاء إجازة جديدة.</p><p>المبلغ الأصلي للمنحة ليس رصيدًا متبقيًا؛ المراجعة تتحقق من الاستعمالات السابقة والمصدر قبل الحفظ.</p></section>
 {% macro type_name(kind) %}{% set names={'annual':{'ar':'سنوي','en':'Annual leave','zh':'年假'},'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{% set entry=names.get(kind.code) %}{{ entry[request.state.language] if entry else (kind.name_zh if request.state.language == 'zh' and kind.name_zh else kind.name_en if request.state.language == 'en' and kind.name_en else kind.name_ar) }}{% endmacro %}
 {% if review or saved %}{% set plan=(review or saved).plan %}

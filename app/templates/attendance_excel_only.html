@@ -22,7 +22,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="eo-emp">الموظف</label>
     <select id="eo-emp" name="employee_id" required>
-      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ (e|person_name) }}</option>{% endfor %}
     </select>
     <label for="eo-reason">السبب</label>
     <input id="eo-reason" type="text" name="reason" maxlength="500">
@@ -38,7 +38,7 @@
     <tbody>
     {% for flag, e in rows %}
       <tr>
-        <td data-no-translate>{{ e.code }} {{ e.full_name }}</td>
+        <td data-no-translate>{{ e.code }} {{ (e|person_name) }}</td>
         <td data-no-translate>{{ flag.set_by }}</td>
         <td data-no-translate>{{ flag.reason or "" }}</td>
         <td>

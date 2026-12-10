@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% set active_nav='leave' %}
 {% block title %}استبعاد الترحيل المنتهي{% endblock %}
 {% block content %}
-<header class="topbar"><div><h1>استبعاد الترحيل المنتهي</h1><p>{{ employee.code }} · {{ employee.full_name }}</p></div></header>
+<header class="topbar"><div><h1>استبعاد الترحيل المنتهي</h1><p>{{ employee.code }} · {{ (employee|person_name) }}</p></div></header>
 {{ page_intro('leave_carry_expiry') }}
 <section class="notice"><p>استبعاد صريح بعد نهاية مدة المنحة فقط، دون تصفير تلقائي أو صرف نقدي.</p><p>تحتاج المراجعة إلى كل شهور العمل خلال مدة المنحة وتخصيص كل يوم استعمال مسجل، لمنع خصمه مرتين.</p></section>
 {% macro type_name(kind) %}{% set names={'annual':{'ar':'سنوي','en':'Annual leave','zh':'年假'},'weekly_rest':{'ar':'راحة أسبوعية','en':'Weekly rest','zh':'每周休息'},'official_holiday':{'ar':'عطلة رسمية','en':'Official holiday','zh':'法定假日'}} %}{% set entry=names.get(kind.code) %}{{ entry[request.state.language] if entry else (kind.name_zh if request.state.language == 'zh' and kind.name_zh else kind.name_en if request.state.language == 'en' and kind.name_en else kind.name_ar) }}{% endmacro %}

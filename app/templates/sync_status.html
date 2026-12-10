@@ -1,9 +1,9 @@
-{% extends 'base.html' %}{% set active_nav='settings' %}{% block title %}حالة المزامنة{% endblock %}{% block content %}
+{% extends 'base.html' %}{% from "_label_value.html" import kv %}{% set active_nav='settings' %}{% block title %}حالة المزامنة{% endblock %}{% block content %}
 <h1>حالة المزامنة</h1>
 {{ page_intro('sync_status') }}
 <section class="notice"><p>مزامنة الأجهزة تجريبية ومغلقة افتراضيًا. هذه الصفحة تعرض الحالة فقط ولا تنقل أي بيانات.</p>
-<p><span>دور هذا الجهاز</span>: <strong>{% if device_role == 'main' %}<span>الجهاز الرئيسي</span>{% else %}<span>جهاز ثانوي</span>{% endif %}</strong></p>
-<p><span>رقم عصر الاستعادة</span>: <span dir="ltr">{{ restore_epoch or '—' }}</span></p></section>
+{{ kv('دور هذا الجهاز', ('الجهاز الرئيسي' if device_role == 'main' else 'جهاز ثانوي')) }}
+{{ kv('رقم عصر الاستعادة', restore_epoch or '—', inline=True) }}</section>
 {% if scope_changed %}<section class="notice error">
 <p>توجد بيانات جديدة لم تُنزَّل على هذا الجهاز بعد.</p>
 <p>اضغط «تحديث بيانات الجهاز» لتنزيلها كاملة. أي عمل مسجَّل على هذا الجهاز يُرسَل إلى الجهاز الرئيسي أولًا، ولا يُفقد منه شيء.</p>

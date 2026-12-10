@@ -22,7 +22,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="lp-emp">الموظف</label>
     <select id="lp-emp" name="employee_id" required>
-      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ (e|person_name) }}</option>{% endfor %}
     </select>
     <label for="lp-date">التاريخ</label>
     <input id="lp-date" type="date" name="work_date" required>
@@ -47,7 +47,7 @@
   {% for perm, emp in rows %}
   <form method="post" action="/attendance/lateness-permissions/{{ perm.id }}/remove">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <bdi data-no-translate>{{ emp.code }} {{ emp.full_name }}</bdi> —
+    <bdi data-no-translate>{{ emp.code }} {{ (emp|person_name) }}</bdi> —
     <bdi dir="ltr">{{ perm.work_date }}</bdi> —
     <span>{% if perm.kind == 'late' %}تأخير في الحضور{% else %}انصراف مبكر{% endif %}</span> —
     <span>{% if perm.code == 'P15' %}ربع ساعة{% else %}ساعتان{% endif %}</span>
@@ -64,7 +64,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="lw-emp">الموظف</label>
     <select id="lw-emp" name="employee_id" required>
-      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ (e|person_name) }}</option>{% endfor %}
     </select>
     <label for="lw-date">التاريخ</label>
     <input id="lw-date" type="date" name="work_date" required>
@@ -76,7 +76,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="lm-emp">الموظف</label>
     <select id="lm-emp" name="employee_id" required>
-      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ e.full_name }}</option>{% endfor %}
+      {% for e in employees %}<option value="{{ e.id }}" data-no-translate>{{ e.code }} {{ (e|person_name) }}</option>{% endfor %}
     </select>
     <input type="hidden" name="month" value="{{ month.strftime('%Y-%m') }}">
     <bdi dir="ltr">{{ month.strftime('%Y-%m') }}</bdi>
@@ -87,7 +87,7 @@
   {% for w, emp in waivers %}
   <form method="post" action="/attendance/lateness-permissions/waivers/{{ w.id }}/remove">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <bdi data-no-translate>{{ emp.code }} {{ emp.full_name }}</bdi> —
+    <bdi data-no-translate>{{ emp.code }} {{ (emp|person_name) }}</bdi> —
     {% if w.scope == 'day' %}<bdi dir="ltr">{{ w.work_date }}</bdi>{% else %}<span>الشهر كله</span>{% endif %} —
     <bdi data-no-translate>{{ w.reason }}</bdi>
     <button type="submit">التراجع عن إلغاء الخصم</button>
