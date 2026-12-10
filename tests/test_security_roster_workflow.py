@@ -264,3 +264,29 @@ def test_three_guards_with_one_off_and_a_gap_stay_refused(roster_db):
     }
     day = prepare_security_roster(db, parsed)["days"][0]
     assert day["can_confirm"] is False
+
+
+def test_a_conflicting_approval_does_not_throw_away_the_callers_transaction(roster_db, monkeypatch):
+    """Review, 10 Dec 2026: the handler rolled the whole session back, so a day that failed to save also undid every
+    other day the caller had approved in the same transaction. The failure is undone in a savepoint now."""
+    from sqlalchemy.exc import IntegrityError
+    db, employees, admin = roster_db
+    parsed = _parsed(employees)
+    day = prepare_security_roster(db, parsed)["days"][0]
+    db.add(AuditLog(actor="admin", action="work_done_before_the_failed_day", entity_type="security_roster",
+                    entity_id="2026-11-01", new_value="x", reason="approved an earlier day"))
+    db.flush()
+    original_flush = db.flush
+
+    def conflicting_flush(*args, **kwargs):
+        if db.new:
+            raise IntegrityError("INSERT", {}, Exception("unique constraint conflict"))
+        return original_flush(*args, **kwargs)
+
+    monkeypatch.setattr(db, "flush", conflicting_flush)
+    with pytest.raises(ValueError, match="conflict_or_persistence_failure"):
+        confirm_security_roster_day(db, day["work_date"], day["roster"], admin, [])
+    monkeypatch.undo()
+    assert db.scalar(select(func.count()).select_from(AuditLog)
+                     .where(AuditLog.action == "work_done_before_the_failed_day")) == 1
+    assert db.scalar(select(func.count()).select_from(SecurityShiftAssignment)) == 0
