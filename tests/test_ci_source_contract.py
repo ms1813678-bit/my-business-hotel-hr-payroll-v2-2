@@ -244,6 +244,53 @@ def test_children_have_bounded_migration_and_suite_timeouts():
     assert '[version]$_.Name' not in WORKFLOW.read_text(encoding="utf-8")
 
 
+def _best_contiguous_ratio(weights, count):
+    """The smallest max/min ratio any contiguous split of `weights` into `count` chunks can reach.
+
+    Independent of scripts.run_ci_suite on purpose: the shipped planner and this bound must not share the code that
+    decides what "balanced" means, or the check would only be agreeing with itself.
+    """
+    prefix=[0]
+    for weight in weights:
+        prefix.append(prefix[-1]+weight)
+    size=len(weights)
+    layers=[[None]*(size+1) for _ in range(count+1)]
+    layers[0][0]=[(float('inf'),0)]
+    for c in range(1,count+1):
+        for j in range(c,size+1):
+            candidates=[]
+            for i in range(c-1,j):
+                if not layers[c-1][i]:
+                    continue
+                segment=prefix[j]-prefix[i]
+                for smallest,largest in layers[c-1][i]:
+                    candidates.append((min(smallest,segment),max(largest,segment)))
+            if not candidates:
+                continue
+            candidates.sort(key=lambda pair:(-pair[0],pair[1]))
+            kept=[];best=float('inf')
+            for pair in candidates:
+                if pair[1]<best:
+                    kept.append(pair);best=pair[1]
+            layers[c][j]=kept
+    return min(largest/smallest for smallest,largest in layers[count][size])
+
+
+def test_the_balance_check_rejects_a_lopsided_split():
+    """The derived check has to bite: a plan that ignores the weights is refused by the same comparison."""
+    import json
+    from pathlib import Path
+    root=WORKFLOW.parents[2]
+    seconds=json.loads((root/'scripts/ci_linux_seconds.json').read_text(encoding='utf-8'))['seconds']
+    files=sorted(seconds)
+    weights=[seconds[f] for f in files]
+    optimal=_best_contiguous_ratio(weights,6)
+    even=len(files)//6
+    lopsided=[files[:even*5],files[even*5:]]
+    planned=[sum(seconds[f] for f in group) for group in lopsided]
+    assert max(planned)/min(planned)>optimal*1.02
+
+
 def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
     """Run 47643395646 lost session 3 of 5 to the 1800 s cap at 73% with every test passing.
 
@@ -270,7 +317,14 @@ def test_linux_plan_fits_the_session_cap_and_the_job_ceiling():
     # a 7.4% spread that a 1.05 window cannot hold, while every session keeps 41% of its cap in hand.
     assert max(planned)<=runner.SESSION_TIMEOUT*runner.LINUX_PLAN_HEADROOM
     assert max(planned)<=0.70*runner.SESSION_TIMEOUT
-    assert max(planned)<=1.10*min(planned)
+    # The balance check is derived, never a constant: this file computes the best max/min ratio any contiguous split
+    # into the same number of sessions can reach, and the shipped plan has to sit within 2% of it. A fixed window
+    # (this assertion used to be `<= 1.10 * min`) can be widened to make a bad plan pass; this one moves with the
+    # measured map, so adding a heavy file or changing the chunker shows up as a failure instead. Context, measured
+    # 10 Dec 2026 on the 824-file map: shipped 1.085 against an optimum of 1.061, which is why the split rule changed
+    # as well as the check.
+    optimal=_best_contiguous_ratio([seconds[f] for f in files],runner.LINUX_CHUNKS)
+    assert max(planned)/min(planned)<=optimal*1.02
 
 
 def test_linux_timing_map_covers_the_tracked_inventory():
