@@ -87,8 +87,11 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
 
     1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
     hundred, thousand or million takes the construct numeral with a singular noun: مائتا جنيه, ألفا جنيه, مليونا جنيه.
-    A number that splits into a head and a one or two tail is two counted amounts and each carries its own noun:
-    101 is مائة جنيه وجنيه واحد, 201 is مائتا جنيه وجنيه واحد (source: none - inherited from 2ada13d3).
+    A number whose last two digits are 01 counts as one number, not as a head plus a one-pound tail: 401 is
+    أربعمائة وواحد جنيهًا, the same shape as 445, and 7,401 is سبعة آلاف وأربعمائة وواحد جنيهًا (Main, 10 Dec 2026: the
+    split form «أربعمائة جنيه وجنيه واحد» is correct Arabic but reads as a legal clause, and the same function printed
+    6,391 as «وواحد وتسعون جنيهًا», so the two numbers disagreed in style). A two-pound tail keeps its dual:
+    202 is مائتا جنيه وجنيهان.
     """
     # unit=False leaves the currency name out where it stands beside the number, for a sentence that already names the
     # currency around the words: 5,001 prints «خمسة آلاف وجنيه واحد», not «خمسة آلاف جنيه وجنيه واحد» inside a
@@ -105,7 +108,9 @@ def _ar_counted(n, singular, dual, plural, accusative, unit=True):
         return f'{_ar(n)} {plural}' if unit else _ar(n)
     if 11 <= last2 <= 99:
         return f'{_ar(n)} {accusative}' if unit else _ar(n)
-    if last2 in (1, 2):                      # 101, 201, 1,002: two counted amounts, so each carries its own noun
+    if last2 == 1:                           # 101, 401, 1,001: one number, so the noun is the accusative singular
+        return f'{_ar(n)} {accusative}' if unit else _ar(n)
+    if last2 == 2:                           # 102, 202, 1,002: a two-pound tail is its own counted amount, the dual
         return f'{_ar_counted(n - last2, singular, dual, plural, accusative, unit)} و' \
                f'{_ar_counted(last2, singular, dual, plural, accusative)}'
     return f'{_ar_construct(n)} {singular}' if unit else _ar_construct(n)
