@@ -810,7 +810,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         # 438ce82). Net never prints below zero: a shortfall is carried on its own line, and currency_words refuses a
         # negative amount.
         words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
-        words_ar, words_zh = currency_words(words_amount)
+        words_ar, words_zh = currency_words(words_amount, unit=False)
         if language == "ar":
             words_text = f"فقط {words_ar}"
         elif language == "zh":
@@ -1023,7 +1023,7 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # to be built from gross minus the printed lines, which is a different number whenever the lines cannot absorb the
     # rounding difference (reviewer3 H1 on 438ce82).
     words_amount = net
-    words_ar, words_zh = currency_words(words_amount)
+    words_ar, words_zh = currency_words(words_amount, unit=False)
     if language == "ar":
         words_text = f"فقط {words_ar}"
     elif language == "zh":

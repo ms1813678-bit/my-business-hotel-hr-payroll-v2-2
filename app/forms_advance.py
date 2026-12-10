@@ -98,7 +98,7 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         # 1,001 beside "and 50 piastres" (batch 50 item 1).
         printed = printed_pounds(data.amount)
         if kind_ar:
-            ar, zh = currency_words(printed)
+            ar, zh = currency_words(printed, unit=False)
             return (ar, zh)
         # One English spelling of an amount in the product: the form's own copy wrote lower case, dropped the "and"
         # and printed piastres as digits ("and 50 piastres"), so two documents from the same system reached the same
