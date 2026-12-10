@@ -101,6 +101,22 @@ def test_employee_card_pdf(client):
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
 
 
+def _card_text(pdf):
+    """The text a reader sees on the card. pdftotext shapes Arabic into presentation forms, so the read is NFKC."""
+    import shutil
+    import subprocess
+    import tempfile
+    import unicodedata
+    from pathlib import Path
+    if shutil.which("pdftotext") is None:
+        pytest.skip("pdftotext is needed to read the printed card back")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "card.pdf"
+        path.write_bytes(pdf)
+        out = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, text=True, check=True)
+    return unicodedata.normalize("NFKC", out.stdout)
+
+
 def test_employee_card_changelog_auto_filled(factory):
     from datetime import datetime, timezone
     from app.employee_card_pdf import build_employee_card_pdf
@@ -114,10 +130,12 @@ def test_employee_card_changelog_auto_filled(factory):
         db.commit()
         for lang in ("ar", "en", "zh"):
             pdf = build_employee_card_pdf(db, emp, datetime.now(timezone.utc), lang)
-            # Every language has to be a PDF and has to show the new salary, so the comparison is per language: the
-            # old form (`pdf != empty or lang != "en"`) was true for ar and zh whatever the card held.
+            # Every language has to be a PDF and has to print the new salary. The bytes are not the check: two cards
+            # built from the same rows differ byte for byte (the PDF carries its own creation data), so a byte
+            # comparison passes whatever the card holds. The printed text is the evidence.
             assert pdf.startswith(b"%PDF"), lang
-            assert pdf != before[lang], f"the {lang} card did not change with the salary"
+            assert "6000" in _card_text(pdf), f"the {lang} card does not print the new salary"
+            assert "6000" not in _card_text(before[lang]), f"the {lang} card printed the new salary before the change"
 
 
 def test_localized_names_fallback_and_pdfs(factory):
