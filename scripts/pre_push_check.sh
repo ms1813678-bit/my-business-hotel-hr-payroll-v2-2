@@ -3,7 +3,9 @@
 #
 # 1. Every tracked tests/test_*.py has a measured weight in scripts/ci_linux_seconds.json. The Linux plan refuses to
 #    distribute an unweighted file and the run dies in planning, so a missing weight means the push tests nothing.
-# 2. ruff on the Python files this branch changes. A lint error is cheaper to find here than in a ninety-minute run.
+# 2. ruff on the Python files this branch changes, counting only the errors this branch adds. A lint error is cheaper to
+#    find here than in a ninety-minute run, and several of those files carry debt from before the branch, so the check
+#    compares each file at the base with the same file now instead of asking whether the file is clean.
 # 3. The i18n gate, because an uncatalogued screen sentence kills the run in planning.
 #
 # Usage: scripts/pre_push_check.sh [base-ref]        base-ref defaults to origin/ui-overhaul
@@ -52,11 +54,12 @@ rm -f "$i18n_log"
 
 changed=$(git diff --name-only "$base"...HEAD -- '*.py' 2>/dev/null)
 if [ -n "$changed" ]; then
-  if ! "${RUFF:-ruff}" check $changed; then
-    echo "FAIL: ruff reports errors in files this branch changes"
+  if ! ruff_added=$("${PYTHON:-python3}" scripts/pre_push_ruff_delta.py "$base" $changed); then
+    echo "FAIL: ruff reports errors this branch adds:"
+    printf '%s\n' "$ruff_added" | sed 's/^/  /'
     status=1
   fi
 fi
 
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, ruff clean on changed files)"
+[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, i18n gate clean, no ruff error added)"
 exit "$status"
