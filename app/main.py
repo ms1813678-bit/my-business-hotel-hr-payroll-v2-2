@@ -3273,8 +3273,12 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
                 "regular_outstanding": regular_outstanding,
                 "installment_outstanding": installment_outstanding,
                 "limit": cap,
-                # a delegated decision of 10 Dec 2026: both kinds of advance are charged against the same month cap.
-                "available": max(Decimal("0.00"), cap - regular_outstanding - installment_outstanding),
+                # The screen's «available» is what this employee can still borrow this month, so it follows the same
+                # rule as creation: the 25% cap measures regular advances only, and an installment advance is outside
+                # it (item 4 of the payroll rules the owner approved on 16:32, 28 Nov 2026). Charging both kinds here
+                # printed «available 0.00» beside a form that would accept an installment (Main, 10 Dec 2026). The
+                # installment is shown on its own line so the monthly instalment is still visible.
+                "available": max(Decimal("0.00"), cap - regular_outstanding),
             }
         for employee in employees:
             if advance_summary.get(employee.id) is None:

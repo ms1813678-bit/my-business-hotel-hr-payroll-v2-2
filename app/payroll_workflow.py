@@ -2198,6 +2198,53 @@ def _daily_overtime_evidence(db: Session, items) -> bool:
     return any(it.overtime_daily_digest is not None or current_awards(db, it.id) for it in items)
 
 
+def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> list[str]:
+    """Bring each item's position and department snapshots up to the employee's current values.
+
+    Money already follows a change made mid-month (a basic salary change is split by date), but the sheet described the
+    employee as they were when the draft was created: an employee promoted on the 15th, in a run drafted on the 5th and
+    approved on the 30th, was handed a payslip carrying the old title. Main's decision of 10 Dec 2026 (a technical
+    decision, no owner decision covers it): the position and the department follow the employee up to the approval and
+    are frozen by it, because the approval is the moment of payment and the sheet is the record of it.
+
+    Called from `approve_payroll_run` only. An approved run is never touched again.
+    """
+    from app.models import Department
+
+    # Read the items back: the approval refreshes entries before this runs, and a row handed in earlier may no longer be
+    # the row the run holds.
+    db.flush()
+    changed = []
+    for item in db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all():
+        employee = db.get(Employee, item.employee_id)
+        if employee is None:
+            continue
+        department = db.get(Department, employee.department_id) if employee.department_id else None
+        wanted = {
+            "position_snapshot": employee.position or "",
+            "position_en_snapshot": employee.position_en,
+            "position_zh_snapshot": employee.position_zh,
+            "department_name_snapshot": getattr(department, "name", None) or "",
+            "department_name_en_snapshot": getattr(department, "name_en", None),
+            "department_name_zh_snapshot": getattr(department, "name_zh", None),
+        }
+        moved = {field: (getattr(item, field, None), value) for field, value in wanted.items()
+                 if getattr(item, field, None) != value}
+        if not moved:
+            continue
+        for field, (_old, value) in moved.items():
+            setattr(item, field, value)
+        db.add(AuditLog(
+            actor=actor, action="payroll_item_identity_refreshed", entity_type="payroll_item",
+            entity_id=str(item.id),
+            old_value="; ".join(f"{field}={old}" for field, (old, _new) in moved.items()),
+            new_value="; ".join(f"{field}={new}" for field, (_old, new) in moved.items()),
+            reason="Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026).",
+        ))
+        changed.append(item.employee_code_snapshot)
+    return changed
+
+
 def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | None = None, *,
                         reason: str | None = None) -> None:
     if run.status not in {"draft", "reopened"}:
@@ -2284,6 +2331,10 @@ def approve_payroll_run(db: Session, run: PayrollRun, actor: str, today: date | 
         # Every change came from entries the reviewer's screen already had, so the figures the approval brings in are
         # the figures it records.
         capture_reviewed_figures(db, run, actor)
+    # The sheet is frozen at the approval, so it must describe the employee as they are at that moment (Main,
+    # 10 Dec 2026). Runs after the reviewed-figures comparison, which measures money only, so a title change neither
+    # trips it nor hides a figure change.
+    refresh_identity_snapshots(db, run, actor=actor)
     old = run.status
     run.status = "approved"
     run.approved_by = actor
