@@ -67,6 +67,8 @@ import jinja2  # noqa: E402
 
 def _env():
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ROOT / "app" / "templates")))
+    from tests.app_template_env import configured
+    configured(env)
     env.globals["field_hint"] = help_texts.field_hint
     env.globals["page_intro"] = help_texts.page_intro
     return env
