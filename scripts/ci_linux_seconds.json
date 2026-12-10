@@ -848,6 +848,7 @@
     "tests/test_system_reason_language_purity.py": 2,
     "tests/test_termination_evidence_read_gate.py": 2,
     "tests/test_ci_weights_cover_every_test_file.py": 1,
-    "tests/test_migration_0152_downgrade_pg.py": 4
+    "tests/test_migration_0152_downgrade_pg.py": 4,
+    "tests/test_staff_action_reversal_after_capture.py": 2
   }
 }

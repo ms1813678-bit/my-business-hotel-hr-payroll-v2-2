@@ -3754,6 +3754,7 @@ ZH.update({
     "بدون أجر": "无薪",
 })
 EN.update({
+    "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "The action could not be cancelled. Write a clear reason. An action already carried into an approved or closed run is not removed from here: record an opposite entry for the same amount in next month's run.",
     # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
     "إلغاء تأكيد الصرف": "Reverse the payment confirmation",
     "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "Only a paid advance can have its payment confirmation reversed.",
@@ -3803,6 +3804,7 @@ EN.update({
     "سجلت الموارد البشرية أن الموظف اطلع على الإخطار.": "HR recorded that the employee viewed the notice.",
 })
 ZH.update({
+    "تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.": "无法取消该操作。请填写明确原因。已进入已批准或已关闭工资单的操作不能在此撤销：请在下一个月的工资单中录入同金额的反向操作。",
     # The advance payment reversal, on the advances page (Main, 10 Dec 2026).
     "إلغاء تأكيد الصرف": "撤销付款确认",
     "إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.": "只有已支付的预支款才能撤销付款确认。",

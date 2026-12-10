@@ -23,7 +23,7 @@
     {% elif error == "refund_exceeds" %}عدد الأيام أكبر من أيام الغياب المخصومة في راتب الشهر ده.
     {% elif error == "refund" %}تعذر تسجيل الاسترداد. تأكد من الموظف والشهر والأيام المحددة والسبب.
     {% elif error == "approve" %}تعذر اعتماد الإجراء. تأكد أنه ما زال مسودة.
-    {% elif error == "cancel" %}تعذر إلغاء الإجراء. يجب إدخال سبب واضح وألا يكون قد طُبق على الرواتب.
+    {% elif error == "cancel" %}تعذر إلغاء الإجراء. اكتب سببًا واضحًا. الإجراء اللي اترحّل على مسير معتمد أو مقفول مش بيتشال من هنا: اعمل إجراءً عكسي بنفس المبلغ في مسير الشهر الجاي.
     {% elif error == "ack" %}تعذر تسجيل إفادة الموظف. يجب اعتماد الإجراء أولًا، وإدخال ملاحظة عند رفض الاطلاع.
     {% else %}السجل المطلوب غير موجود.{% endif %}
   </section>
@@ -354,7 +354,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">اعتماد</button>
         </form>
         {% endif %}
-        {% if a.status != "cancelled" and not a.payroll_applied_at %}
+        {% if a.status != "cancelled" %}
         <form method="post" action="/staff-actions/{{ a.id }}/cancel" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input name="reason" placeholder="سبب الإلغاء" required><button type="submit">إلغاء</button>
         </form>

@@ -168,5 +168,8 @@ def test_the_shapes_that_used_to_slip_through_are_caught():
 
 def test_a_figure_that_is_a_count_or_a_day_is_not_money():
     for expression in ("totals.count", "days_total", "allowance_gap_names", "due_word[lang]",
-                       "source.salary_source", "values.salary_words_ar"):
+                       "source.salary_source", "values.salary_words_ar",
+                       # The wider `total` rule must not flag a count or a day count that merely ends in `total`
+                       # (Main, 10 Dec 2026). The name is read whole, so these stay out without an allowlist entry.
+                       "x.total_days", "run.total_count", "att_total_days"):
         assert not _is_money(expression), expression
