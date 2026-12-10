@@ -225,6 +225,6 @@ def test_the_decode_refusal_holds_without_lxml(tmp_path):
     completed = subprocess.run(
         [sys.executable, '-c', NO_LXML_SCRIPT, str(root),
          str(root / 'verification/windows_runtime_compatibility/fixtures/corrupt_sheet.xlsx')],
-        capture_output=True, text=True, env=env, timeout=120, check=False)
+        capture_output=True, text=True, encoding="utf-8", errors="strict", env=env, timeout=120, check=False)
     assert completed.returncode == 0, completed.stderr[-800:]
     assert completed.stdout.strip() == 'invalid_fingerprint_workbook_decode'

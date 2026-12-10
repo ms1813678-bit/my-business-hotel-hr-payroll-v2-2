@@ -37,8 +37,11 @@ def _pdf_text(pdf: bytes, tmp_path) -> str:
         pytest.skip("pdftotext is not installed here; the Linux CI job installs poppler-utils")
     path = tmp_path / "document.pdf"
     path.write_bytes(pdf)
+    # encoding="utf-8" is not optional: on Windows text=True decodes with cp1252, the reader thread dies on the
+    # Arabic bytes and stdout comes back None, which fails the assertions with a TypeError instead of a result
+    # (Windows shard 149579007828, 11 Dec 2026).
     return subprocess.run(["pdftotext", "-enc", "UTF-8", str(path), "-"],
-                          check=True, capture_output=True, text=True).stdout
+                          check=True, capture_output=True, text=True, encoding="utf-8", errors="strict").stdout
 
 
 def test_the_pdf_cell_builds_the_ligature():
