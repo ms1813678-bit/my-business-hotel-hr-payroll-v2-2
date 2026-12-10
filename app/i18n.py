@@ -8021,7 +8021,7 @@ for _ar, _en, _zh in [
     # annual leave, weekly rest and an official holiday, and no leave type called "work" exists in the system.
     # The sentence was wrong, not the rule (Main, 10 Dec 2026, 02:43: correct the sentence, do not ask Mo).
     ('المصدر المعتمد لازم يغطي التصنيفات التلاتة (سنوية، راحة أسبوعية، عطلة رسمية) كاملة.', 'The approved source must cover all three leave types (annual, weekly rest, official holiday) in full.',
-     '批准的来源必须完整涵盖三种假别（年假、周休、法定节假日）。'),
+     '批准的来源必须完整涵盖三种分类（年假、每周休息、法定假日）。'),
     ('المصدر المعتمد لازم يكون لنفس الموظف ونفس تاريخ الأساس ونفس السبب.', 'The approved source must be for the same employee, the same basis date and the same reason.', '批准的来源必须属于同一员工、同一基准日期和同一原因。'),
     ('المصدر المعتمد مش مطابق لبصمته. أعد المراجعة.', 'The approved source does not match its fingerprint. Review it again.', '批准的来源与其指纹不一致。请重新审核。'),
     ('المصدر المعتمد مش من الحالة الحالية للنظام. أعد المراجعة بعد آخر استعادة.', "The approved source is not from the system's current state. Review again after the last restore.", '批准的来源并非系统当前状态。请在最近一次恢复后重新审核。'),

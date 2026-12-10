@@ -148,3 +148,45 @@ def test_audit_screen_prints_sentences_not_stored_codes(client):
     for sentence in ("الجهاز الرئيسي هو المرجع", "تغيّرت تعريفات الصلاحيات", "طُلب تحديث كامل للبيانات"):
         assert sentence in arabic, f"/settings/audit in ar lost the sentence {sentence!r}"
 
+
+
+def test_every_literal_template_sentence_translates_after_the_plugin_text_is_merged():
+    """Every Arabic text node that is a plain literal must be a catalog key, in every template.
+
+    The catalog is not one file: each feature module carries its own TEXT and app/threeway_plugins.py merges it into
+    EN/ZH when the app starts, so a grep of app/i18n.py alone proves nothing (Main, 10 Dec 2026, 02:43). This scan
+    merges the plugin text the same way and then reads the templates.
+
+    Scope, deliberately: only nodes with no Jinja in them. A node that mixes a sentence with an injected value is the
+    defect b53230c6 fixed, and it only shows up when the page renders; the render tests above cover the pages that have
+    a fixture. This scan closes the other class, a sentence with no key anywhere, across all templates.
+    """
+    import glob
+    import importlib
+
+    import app.i18n as i18n
+    from app.threeway_plugins import PLUGIN_MODULES
+
+    for name in PLUGIN_MODULES:
+        text = getattr(importlib.import_module(name), "TEXT", None)
+        if text:
+            i18n.EN.update(text.get("en", {}))
+            i18n.ZH.update(text.get("zh", {}))
+
+    leftovers = []
+    checked = 0
+    for path in sorted(glob.glob("app/templates/*.html")):
+        source = open(path, encoding="utf-8").read()
+        source = SCRIPT.sub("", source)
+        source = re.sub(r"<style[\s\S]*?</style>", "", source, flags=re.I)
+        for match in re.finditer(r">([^<>]+)<", source):
+            node = " ".join(match.group(1).split())
+            if not ARABIC.search(node) or "{{" in node or "{%" in node:
+                continue
+            checked += 1
+            for language in LANGUAGES:
+                translated = i18n.translate_html(f"<p>{node}</p>", language)
+                if ARABIC.search(translated):
+                    leftovers.append(f"{path}: {language}: {node[:80]}")
+    assert checked > 200, f"the scan only found {checked} literal sentences: it is not reading the templates"
+    assert not leftovers, "template sentences with no catalog key:\n" + "\n".join(leftovers[:40])

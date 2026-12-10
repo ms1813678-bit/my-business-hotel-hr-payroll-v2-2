@@ -312,3 +312,32 @@ def test_the_word_sheet_refuses_a_total_it_cannot_hold_on_one_page():
                    job_title="ب" * 70, job_title_zh="员" * 70, reason_other="ج" * 70,
                    reason=ClearanceReason.OTHER)
     assert render_clearance_docx(data)[:2] == b"PK"
+
+
+def test_solid_text_at_seventy_characters_on_all_three_fields_prints_one_page(tmp_path):
+    """The same render as the hotel clerk gets, with unbroken text: 210 characters across the three text fields.
+
+    Measured before the layout change: 204 characters printed one page and 205 printed two, the second holding only the
+    Chinese signature line, so the 210 budget was a claim the layout did not keep. The fix was in the layout (paragraph
+    spacing), not the limits: lowering a field to 68 to make room was refused because it squeezes the content instead
+    (Main, 10 Dec 2026, 02:44). This test measures pages from the rendered file, never from a character count.
+    """
+    if not (shutil.which("soffice") and shutil.which("pdfinfo")):
+        pytest.skip("LibreOffice and poppler are needed to count pages; run this where they are installed")
+    from dataclasses import replace
+
+    data = replace(dummy_clearance_data(), employee_name="ا" * 20, employee_name_latin="A" * 20,
+                   job_title="ب" * 70, job_title_zh="员" * 70, reason_other="ج" * 70,
+                   reason=ClearanceReason.OTHER)
+    assert len(data.job_title) + len(data.job_title_zh) + len(data.reason_other) == 210
+    docx_bytes = render_clearance_docx(data)
+    pages = _page_count(tmp_path, docx_bytes, "solid_three_fields_70")
+    assert pages == 1, f"three solid fields at 70 characters each printed {pages} pages"
+
+    # The Chinese signature line is the block that used to spill, so it has to be on that one page.
+    from app import forms_clearance as fc
+    import zipfile
+    import io as _io
+    with zipfile.ZipFile(_io.BytesIO(docx_bytes)) as archive:
+        xml = archive.read("word/document.xml").decode("utf-8")
+    assert "人力资源部签字" in xml, "the Chinese signature line is missing from the rendered sheet"
