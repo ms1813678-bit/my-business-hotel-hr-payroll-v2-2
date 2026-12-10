@@ -165,11 +165,12 @@ simulation columns, `forms_clearance.html:17`, `leave_annual_settlement.html:6`,
 spelling) and 5 (the `app/digits.py` docstring now names the two exempt forms). Item 3 measured: the four pages the
 purity test covers carry no Arabic in en or zh, and the base chrome rides on all four.
 
-Left open on purpose, needs Main: `/leave` in en and zh carries the Arabic leave-type names («سنوية», «مرضية»,
-«عارضة / طارئة», «عطلة رسمية», «راحة أسبوعية», «بدون أجر») inside the hidden `data-tr-kind="leave_type"` inputs of the
-translation editor. The visible text is pure English/Chinese; the Arabic sits in a value attribute that the editor posts.
-Under the "no Arabic inside an attribute" standard this is a leak, and under the editor's own need it is the source term.
-Not changed until that is settled.
+Settled 10 Dec 2026 (Main, 13:02), not changed: `/leave` in en and zh carries the Arabic leave-type names («سنوية»,
+«مرضية», «عارضة / طارئة», «عطلة رسمية», «راحة أسبوعية», «بدون أجر») inside the hidden `data-tr-kind="leave_type"` inputs
+of the translation editor. The visible page is pure English/Chinese. The standard was written wider than it meant (see
+the purity standard below), and hidden metadata that feeds the translation editor is not text that reaches the user. A
+later improvement, not before delivery: send the source term by id instead of by its Arabic text, which needs a lookup in
+the catalog and changes the editor's path.
 
 1. An Arabic comma on an English or Chinese page: `payroll_run.html:14, 40, 45, 50` join with `"، "` inside the Jinja
    expression, so the translator never sees it and "1001، 1002" comes out with an Arabic comma in en and zh. The
@@ -888,7 +889,14 @@ What was measured instead: the strings the reviewer reported as Arabic in en/zh 
 translations (`جدول الورديات` -> `Shift schedule` / `排班表`, `مراجعة المصادر الثلاثة` -> `Three-source review` / `三来源审核`,
 and the rest), and a real logged-in en page renders the sidebar as
 `<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
-en holding no Arabic text node and no Arabic inside an attribute at all.
+en holding no Arabic text node and no Arabic in a visible attribute at all.
+
+**The purity standard, corrected 10 Dec 2026 (Main, 13:02).** "No Arabic in an attribute" was written wider than it
+meant, and the wider reading was wrong, not the code. What a page owes its language is the text that reaches the person:
+text nodes, `placeholder`, `label`, `title`, `aria-label` and error messages. It does not cover hidden metadata that
+feeds a tool, such as the translation editor's `data-tr-kind` inputs carrying the Arabic source term on `/leave`. Anyone
+tightening this rule later should keep that line where it is: a page that hides the Arabic source of a term is not a page
+that shows Arabic.
 
 **Closed 10 Dec 2026 in the suite, not in the gate.** `tests/test_i18n_page_purity.py` does what this section asked for
 and does it on every run: it builds the app on an in-memory database with a real `AdminSession` row and a signed session
