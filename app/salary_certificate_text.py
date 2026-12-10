@@ -132,6 +132,15 @@ def paragraphs(values, blank=False):
         words_ar, words_zh = words_from_amount(v['salary'])
     kind = (v.get('id_kind') or 'national') if not blank else 'national'
     id_label = ID_LABELS.get(kind, ID_LABELS['national'])
+    from app.ar_translit import LatinNameRequired, latin_spelling
+    # The block speaks its own language (Main, 10 Dec 2026): the Arabic block keeps the Arabic name, and the English
+    # and Chinese blocks carry the Latin spelling. The generator writes it, what HR typed wins over it, and only when
+    # there is nothing to spell does printing stop and ask for the Latin name - it used to print the Arabic name in
+    # both blocks instead. The certificate is Arabic + Chinese by decision, and that is not an exception to the rule.
+    latin = latin_spelling(v['employee_name'], v['latin_name'])
+    if not blank and not latin:
+        raise LatinNameRequired()
+    named = latin or BLANK
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",
@@ -145,16 +154,12 @@ def paragraphs(values, blank=False):
         # No honorific before the name (Mo through Main, 10 Dec 2026): the sentence wrote 先生, which is "Mr.", so a
         # female employee was certified to her bank as a man. The record holds no gender, and a new field is a new
         # question for Mo, so the name stands alone - the usual shape in a Chinese certificate and never wrong.
-        f"兹证明，{v['employee_name']}（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
+        f"兹证明，{named}（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
         f"该员工每月工资为 {amount}埃及镑（{words_zh}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
     ]
     from app.salary_words import currency_words_en
-    # An employee without a Latin name still gets the English sheet: it prints the Arabic name, once, in the place
-    # the Latin name would take (Mo's decision through Main, 7 Dec 2026: printing never blocks on a translated field).
-    latin = v['latin_name'].strip()
-    named = f"{latin} ({v['employee_name']})" if latin else v['employee_name']
     en = [
         f"Date: {ed(issued)}",
         f"This is to certify that {named}, {id_label['en']} {v['national_id']}, "

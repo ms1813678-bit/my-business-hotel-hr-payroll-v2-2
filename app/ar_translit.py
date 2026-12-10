@@ -139,6 +139,35 @@ def latin_name(employee) -> str:
     return transliterate(arabic) or arabic
 
 
+class LatinNameRequired(ValueError):
+    """An English or Chinese document has no Latin spelling to print.
+
+    Main, 10 Dec 2026: a bank will not accept a sheet in English that carries an Arabic name, so the document stops
+    instead of printing one. The generator spells every Arabic name, so this fires only when there is nothing to
+    spell (an empty or symbol-only name).
+    """
+
+    def __init__(self):
+        super().__init__('املأ الاسم اللاتيني للموظف الأول، وبعدها اطبع المستند.')
+
+
+def latin_spelling(full_name, typed=None) -> str:
+    """The Latin name a printed English or Chinese document carries; '' when there is nothing printable.
+
+    Main, 10 Dec 2026: the Latin name HR typed wins over the generator, the generator spells the Arabic name, and a
+    name that carries no Arabic letters to spell is already Latin and prints as it stands. The Arabic spelling is
+    never returned for an English or Chinese document, which is what the old fallback did.
+    """
+    typed = (typed or '').strip()
+    if typed:
+        return typed
+    name = (full_name or '').strip()
+    spelled = transliterate(name)
+    if spelled:
+        return spelled
+    return name if re.search(r'[A-Za-z]', name) else ''
+
+
 def document_person_name(item, language: str) -> str:
     """The name a document carries: the Latin spelling on an English or Chinese sheet, the Arabic on an Arabic one.
 
@@ -149,8 +178,12 @@ def document_person_name(item, language: str) -> str:
     arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
     if language not in ("en", "zh"):
         return arabic
-    latin = (getattr(item, "employee_name_latin_snapshot", None) or "").strip()
-    return latin or transliterate(arabic) or arabic
+    latin = latin_spelling(arabic, getattr(item, "employee_name_latin_snapshot", None))
+    if not latin:
+        # An English or Chinese sheet never prints the Arabic name (Main, 10 Dec 2026): it stops and asks for the
+        # Latin one instead. Nothing was printed and nothing was changed when this raises.
+        raise LatinNameRequired()
+    return latin
 
 
 def transliterate(name: str) -> str:

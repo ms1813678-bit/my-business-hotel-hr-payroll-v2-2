@@ -35,6 +35,42 @@ from app.models import (
 )
 
 
+# The sentence a hotel user reads for each refusal this page can raise. It used to answer every one of them with
+# "review the source, period and session", which names nothing to fix (Main, 10 Dec 2026).
+REFUSAL_SENTENCES = (
+    ('Resolved source required.',
+     'المصدر المختار مش صالح. اختار الشهر والموظفين من شاشة اختيار المصدر تاني، وبعدها افتح المراجعة.'),
+    ('Saved current source contract required.',
+     'المصدر المحفوظ مش متاح أو اتغيّر بعد ما اتعمل عليه الشهر. اختار المصدر من جديد وافتح المراجعة تاني.'),
+    ('Exact selected employee source required.',
+     'الموظف ده مش موجود في المصدر المختار، أو متسجل فيه أكتر من مرة. راجع اختيار الموظفين في المصدر.'),
+    ('Exact fields required.',
+     'الطلب ناقص: لازم تاريخ التقييم وسبب مكتوب ونوع المراجعة، من غير أي حقل زيادة.'),
+    ('Explicit bounded review required.',
+     'اكتب سبب المراجعة (أقل من ١٠٠٠ حرف) واختار نوع المراجعة، وبعدها ابعت تاني.'),
+    ('Explicit confirmation required.',
+     'التأكيد ناقص. راجع النتيجة المعروضة، واضغط زر التأكيد بعد ما تعلّم إنك راجعتها.'),
+    ('Review identity changed.',
+     'المراجعة دي اتغيّرت أو انتهت صلاحيتها. اعمل المراجعة من الأول.'),
+)
+
+
+def refusal_message(exc) -> tuple[int, str]:
+    """(status, sentence) for a refused earning review, naming the reason the page can act on."""
+    code = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
+    detail = str(exc).strip()
+    sentence = next((text for marker, text in REFUSAL_SENTENCES if marker in detail), '')
+    if sentence:
+        # The engine's own words stay underneath, so a reviewer can still find them and nothing is hidden.
+        return (503 if code == '55P03' else 400), (sentence if detail == sentence else f'{sentence} ({detail})')
+    if code == '55P03':
+        return 503, 'المراجعة مشغولة بحفظ تاني في نفس اللحظة. استنى ثانيتين وجرب تاني.'
+    if detail and not isinstance(exc, SQLAlchemyError):
+        # A refusal this page did not map still says its own words: "review the source and session" named nothing.
+        return 400, f'تعذرت مراجعة الاستحقاق: {detail}'
+    return 400, 'تعذرت مراجعة الاستحقاق بسبب خطأ في قاعدة البيانات. مفيش حاجة اتسجلت. جرب تاني.'
+
+
 def monthly_earning_router(templates):
     router=APIRouter()
     signer=URLSafeTimedSerializer(settings.session_secret,salt='monthly-exact-earning-v1')
@@ -69,9 +105,9 @@ def monthly_earning_router(templates):
         response=templates.TemplateResponse(request=request,name='leave_month_earning.html',context=context)
         response.headers['Cache-Control']='no-store';return response
     def fail(exc):
-        code=getattr(getattr(exc,'orig',None),'sqlstate',None)
-        raise HTTPException(status_code=503 if code=='55P03' else 400,detail='تعذرت مراجعة الاستحقاق. راجع المصدر والفترة والجلسة.',
-            headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
+        status, message = refusal_message(exc)
+        raise HTTPException(status_code=status, detail=message,
+            headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if status == 503 else {})}) from exc
     root='/leave/month-review/earning/{comparison_id}/{employee_id}'
     @router.get(root)
     def page(request:Request,comparison_id:str,employee_id:int,admin:AdminAccount=Depends(require_staff_write)):

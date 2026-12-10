@@ -4042,6 +4042,14 @@ PAYSLIP_DOES_NOT_ADD_UP = (
 )
 
 
+def _latin_name_refusal(language: str) -> HTTPException:
+    """The refusal for a document with no Latin name to print, in the page's own language (Main, 10 Dec 2026)."""
+    from app.ar_translit import LatinNameRequired
+    from app.i18n import translate_text
+
+    return HTTPException(status_code=409, detail=translate_text(str(LatinNameRequired()), language))
+
+
 def _payslip_refusal(refusal, language: str) -> HTTPException:
     """The 409 both payslip files answer with, in the page's own language.
 
@@ -4073,6 +4081,7 @@ def payroll_item_payslip(
 ):
     from app.payroll_register_flow import payslip_allowed
     from app.payslip import build_payslip_pdf
+    from app.ar_translit import LatinNameRequired
 
     with SessionLocal() as db:
         run, item = _payslip_item(db, run_id, item_id)
@@ -4090,6 +4099,9 @@ def payroll_item_payslip(
             # A page whose lines do not sum to its own net is never handed to an employee (Main, 10 Dec 2026). The
             # message is an interface message, so it speaks the interface's language, not only the printed page's.
             raise _payslip_refusal(refusal, request.state.language) from refusal
+        except LatinNameRequired as refusal:
+            # An English or Chinese payslip never carries the Arabic name; it stops and asks for the Latin one.
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -4107,6 +4119,7 @@ def payroll_item_payslip_xlsx(
 ):
     from app.payroll_register_flow import payslip_allowed
     from app.payslip import build_payslip_xlsx
+    from app.ar_translit import LatinNameRequired
 
     with SessionLocal() as db:
         run, item = _payslip_item(db, run_id, item_id)
@@ -4122,6 +4135,8 @@ def payroll_item_payslip_xlsx(
         except (PayslipAdvanceScheduleMismatch, PayslipDoesNotAddUpError) as refusal:
             # The workbook answers what the PDF answers: the same two refusals, the same sentences, the same 409.
             raise _payslip_refusal(refusal, request.state.language) from refusal
+        except LatinNameRequired as refusal:
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payslip-{item.employee_code_snapshot}-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,
@@ -4203,6 +4218,7 @@ def payroll_register_pdf(
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     from app.payroll_register import build_payroll_register_pdf
+    from app.ar_translit import LatinNameRequired
     from app.payroll_register_flow import register_ready
 
     with SessionLocal() as db:
@@ -4217,6 +4233,9 @@ def payroll_register_pdf(
             # Nothing was printed and nothing was changed: the sheet must add up before three people sign it
             return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
                                         details="، ".join(broken.employees))
+        except LatinNameRequired as refusal:
+            # An English or Chinese register never carries an Arabic name; it stops and asks for the Latin one.
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payroll-register-{run.period_start.isoformat()}.pdf"
     return Response(
         content=pdf,
@@ -4232,6 +4251,7 @@ def payroll_register_xlsx(
     admin: AdminAccount = Depends(require_payroll_access),
 ):
     from app.payroll_register import build_payroll_register_xlsx
+    from app.ar_translit import LatinNameRequired
     from app.payroll_register_flow import register_ready
 
     with SessionLocal() as db:
@@ -4245,6 +4265,8 @@ def payroll_register_xlsx(
         except PayrollRegisterNotReadable as broken:
             return _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", str(broken),
                                         details="، ".join(broken.employees))
+        except LatinNameRequired as refusal:
+            raise _latin_name_refusal(request.state.language) from refusal
         filename = f"payroll-register-{run.period_start.isoformat()}.xlsx"
     return Response(
         content=content,

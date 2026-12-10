@@ -149,14 +149,29 @@ def clean_national_id(value) -> str:
     return text
 
 
+def latin_name_for_the_sheet(employee_name: str, typed: str) -> str:
+    """The Latin name a Chinese or English panel prints: what the clerk typed, else the generated spelling.
+
+    Main, 10 Dec 2026: the generator writes the name and the typed box wins over it. Only when there is nothing to
+    spell does the sheet stop and ask for the Latin name, because a Chinese panel never prints the Arabic name.
+    """
+    from app.ar_translit import latin_spelling
+
+    latin = latin_spelling(employee_name, typed)
+    if not latin:
+        raise FormInputError("املأ الاسم اللاتيني للموظف الأول، وبعدها اطبع النموذج.")
+    return latin
+
+
 def parse_clearance(form) -> ClearanceFormData:
     try:
         reason = ClearanceReason(form.get("reason", ""))
     except ValueError as exc:
         raise FormInputError("اختر سبب انتهاء الخدمة.") from exc
+    employee_name = clean_text(form.get("employee_name"), "اسم الموظف")
     data = ClearanceFormData(
         date=clean_date(form.get("date"), "التاريخ"),
-        employee_name=clean_text(form.get("employee_name"), "اسم الموظف"),
+        employee_name=employee_name,
         job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
         national_id=clean_national_id(form.get("national_id")),
         reason=reason,
@@ -164,7 +179,8 @@ def parse_clearance(form) -> ClearanceFormData:
         advance_deduction=clean_amount(form.get("advance_deduction"), "السلفة المخصومة", allow_empty_zero=True),
         basic_salary=clean_amount(form.get("basic_salary"), "الراتب الأساسي"),
         amount_received=clean_amount(form.get("amount_received"), "المبلغ المستلم"),
-        employee_name_latin=clean_text(form.get("employee_name_latin"), "الاسم بالإنجليزية", required=False),
+        employee_name_latin=latin_name_for_the_sheet(
+            employee_name, clean_text(form.get("employee_name_latin"), "الاسم بالإنجليزية", required=False)),
         job_title_zh=clean_text(form.get("job_title_zh"), "المسمى بالصينية", required=False),
     )
     try:
@@ -175,9 +191,13 @@ def parse_clearance(form) -> ClearanceFormData:
 
 
 def parse_receipt(form) -> WorkStartReceiptData:
+    receipt_name = clean_text(form.get("employee_name"), "اسم الموظف")
     return WorkStartReceiptData(
         date=clean_date(form.get("date"), "التاريخ"),
-        employee_name=clean_text(form.get("employee_name"), "اسم الموظف"),
+        employee_name=receipt_name,
+        # The Chinese block prints the Latin name; the screen has no box for it, so the generator writes it here and
+        # the block is never a dash on an employee whose name can be spelled (Main, 10 Dec 2026).
+        employee_name_latin=latin_name_for_the_sheet(receipt_name, ""),
         job_title=clean_text(form.get("job_title"), "المسمى الوظيفي"),
         national_id=clean_national_id(form.get("national_id")),
         start_date=clean_date(form.get("start_date"), "تاريخ مباشرة العمل"),

@@ -113,6 +113,7 @@ ACTION_LABELS = {
     "leave_type_created": "إضافة نوع إجازة",
     "overtime_approved": "تم اعتماد ساعات الوقت الإضافي",
     "payroll_item_updated": "تعديل بند راتب",
+    "payroll_item_identity_refreshed": "تحديث المسمى والقسم في بند الراتب عند الاعتماد",
     "payroll_payment_corrected": "تصحيح دفعة راتب",
     "payroll_payment_recorded": "تسجيل دفعة راتب",
     "payroll_payment_rounding_settled": "تسوية فرق تقريب في دفعة راتب",
@@ -255,6 +256,9 @@ REASON_LABELS_AR = {
     ("payroll_item_updated", "HR administrator edited payroll values."): "عدّل مسؤول الموارد البشرية قيم الرواتب.",
     ("absence_leave_conflict_reviewed", "HR reviewed absence deduction against confirmed paid leave."): "راجع مسؤول الموارد البشرية خصم الغياب مقابل إجازة مدفوعة مؤكدة.",
     ("payroll_run_approved", "HR administrator approved payroll after review."): "اعتمد مسؤول الموارد البشرية الرواتب بعد المراجعة.",
+    ("payroll_item_identity_refreshed",
+     "Position and department follow the employee up to approval, which freezes them (Main, 10 Dec 2026)."):
+        "المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.",
     ("payroll_run_closed", "Payroll period closed after approval."): "أُغلقت فترة الرواتب بعد الاعتماد.",
     ("payroll_run_created", "Created after approved attendance for the exact month."): "أُنشئ بعد حضور معتمد للشهر نفسه.",
     ("payroll_threeway_acknowledged", "HR administrator acknowledged the open three-source review items for this month before creating the run."): "أقر مسؤول الموارد البشرية ببنود مراجعة المصادر الثلاثة المفتوحة لهذا الشهر قبل إنشاء المسير.",

@@ -5395,6 +5395,15 @@ for _ar,_en,_zh in [
 ('الإفراج عن السنوي المحتجز فقط','Release held annual earning only','仅释放留存年度应计额'),
 ('عرض ملخص الاستحقاق','Review earning summary','审核应计摘要'),
 ('تعذرت مراجعة الاستحقاق. راجع المصدر والفترة والجلسة.','Earning review failed. Check the source, period and session.','应计审核失败。请检查来源、期间和会话。'),
+('املأ الاسم اللاتيني للموظف الأول، وبعدها اطبع المستند.','Fill in the employee\'s Latin name first, then print the document.','请先填写员工的拉丁字母姓名，然后再打印文件。'),
+('تحديث المسمى والقسم في بند الراتب عند الاعتماد','Employee position and department refreshed at payroll approval','审批时刷新工资条目中的职位和部门'),
+('الجزاءات المالية','Financial deductions','财务扣款'),
+('المكافآت المالية','Financial rewards','财务奖励'),
+('تاريخ إدخال سنوات التأمين','Insurance years entry date','保险年限录入日期'),
+('سنوات التأمين','Insurance years','保险年限'),
+('سنوات التأمين السابقة','Previous insurance years','以往保险年限'),
+('قيمة بدل الإجازات','Leave allowance value','假期津贴金额'),
+('المسمى الوظيفي والقسم بيتابعوا الموظف لحد الاعتماد، وبيتجمّدوا ساعتها.','The position and department follow the employee until approval, and are frozen then.','职位和部门在审批前跟随员工信息，审批时冻结。'),
 ]:
     EN[_ar]=_en
     ZH[_ar]=_zh
