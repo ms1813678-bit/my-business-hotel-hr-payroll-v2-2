@@ -325,7 +325,11 @@ def shard_sessions(sessions,index,total):
 
     A session is the unit because it owns one freshly migrated database: splitting files across shards would put two
     shards on the same rows. Balancing uses the same measured map as the session split, and an unknown file keeps the
-    conservative default rather than being dropped. Each shard's databases are prefixed so parallel jobs never collide.
+    conservative default rather than being dropped. The database name is left exactly as the session declares it: the
+    shards run on separate machines, so nothing collides, and a prefix in front of the name broke the guards that read it
+    (`synthetic_leave_` in app/leave_synthetic_transition.py:36, the disposable-name prefixes in
+    tests/sync_uid_test_support.py:20) and turned eleven tests red for a naming convention (Main, 10 Dec 2026, 03:31).
+    Widening those guards to accept a CI prefix was refused for the same reason.
     """
     import json
     profile=json.loads(LINUX_TIMING_FILE.read_text())
@@ -339,7 +343,7 @@ def shard_sessions(sessions,index,total):
     kept=[]
     for i in sorted(buckets[index-1]):
         database,name,number,subset,groups_total=sessions[i]
-        kept.append((f'shard{index}_{database}',name,number,subset,groups_total))
+        kept.append((database,name,number,subset,groups_total))
     print(f'CI shard {index}/{total}: {len(kept)} of {len(sessions)} sessions, planned {loads[index-1]}s '
           f'(all shards: {loads})',flush=True)
     return kept
