@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.ar_translit import latin_name
 from app.allowance_catalog import total
 from app.models import CAIRO_TZ, Employee, EmployeeServicePeriod, PayrollItem, PayrollRun
 from app.salary_words import currency_words
@@ -136,7 +137,10 @@ def certificate_source(db, employee_id):
     values = dict(employee_name=employee.full_name, national_id=document_number, id_kind=id_kind,
                   start_date=start.isoformat(), date=datetime.now(CAIRO_TZ).date().isoformat(),
                   salary=str(shown), salary_words_ar=ar, salary_words_zh=zh,
-                  latin_name='', bank_ar='', bank_zh='')
+                  # The Latin name was a hard-coded empty string here, so the certificate printed the Arabic name
+                  # inside an English and a Chinese sentence even when a Latin spelling was stored. One generator
+                  # decides it now (Main, 10 Dec 2026, 03:48).
+                  latin_name=latin_name(employee), bank_ar='', bank_zh='')
     source = dict(employee_id=employee.id, item_id=item_id, run_id=run_id,
                   month=salary_month, issued_month=issued_month.isoformat(),
                   basic=str(basic), basic_field=basic_field, salary_source=salary_source,

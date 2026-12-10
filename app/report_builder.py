@@ -683,9 +683,10 @@ def _bl_person(employee) -> str:
     """English name only in a bilingual report (falls back to the Arabic name when no Latin name is stored)."""
     pair = _BL.get()
     if pair:
-        if getattr(employee, "full_name_latin", None):
-            return employee.full_name_latin  # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only
-        return employee.full_name
+        # Mo, 1 Dec 13:46: in bilingual reports a person's name prints in English only. When HR typed no Latin
+        # spelling, the generated one is used, never the Arabic name and never a blank (Main, 10 Dec 2026, 03:48).
+        from app.ar_translit import latin_name
+        return latin_name(employee) or employee.full_name
     # A single-language report prints the name that language prints everywhere else (Main, 7 Dec 2026, item K): the
     # EN and ZH reports were printing the Arabic name while the payslip printed the Latin one.
     from app.localized_names import employee_name

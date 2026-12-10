@@ -343,3 +343,23 @@ def test_solid_text_at_seventy_characters_on_all_three_fields_prints_one_page(tm
     with zipfile.ZipFile(_io.BytesIO(docx_bytes)) as archive:
         xml = archive.read("word/document.xml").decode("utf-8")
     assert "人力资源部签字" in xml, "the Chinese signature line is missing from the rendered sheet"
+
+
+def test_a_latin_name_is_generated_when_hr_typed_none():
+    """Names are entered in Arabic and the Latin spelling appears in the English and Chinese pages (Mo, 1 Dec 12:59).
+
+    The generator only ran in the suggestion flow, so an employee typed in Arabic only left the Latin field empty and
+    a legal sheet printed a dash in the name field. A dash or a blank in a name field is never allowed on a printed
+    page (Main, 10 Dec 2026, 03:48).
+    """
+    from types import SimpleNamespace
+    from app.ar_translit import latin_name
+
+    typed = SimpleNamespace(full_name="أحمد محمد علي", full_name_latin="Ahmed Mohamed Ali")
+    assert latin_name(typed) == "Ahmed Mohamed Ali"          # what HR typed wins
+    for empty in (None, "", "   "):
+        untyped = SimpleNamespace(full_name="أحمد محمد علي", full_name_latin=empty)
+        assert latin_name(untyped) == "Ahmed Mohamed Ali"     # generated, never a dash
+    assert latin_name(SimpleNamespace(full_name="عبد الرحمن سيد", full_name_latin=None)) == "Abdelrahman Sayed"
+    # Nothing to spell: the Arabic name is the only name there is.
+    assert latin_name(SimpleNamespace(full_name="محمد", full_name_latin=None)) == "Mohamed"

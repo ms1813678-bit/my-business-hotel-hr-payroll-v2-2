@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.ar_translit import latin_name
 from app.leave_expiry_balance import expiry_aware_balance, review_count
 from app.open_month import today_cairo
 from app.print_amounts import fmt_pounds, printed_pounds
@@ -202,11 +203,14 @@ def forms_router(templates):
                               # The two fields the clerk never types are clipped where they come from: a long Latin
                               # name or Chinese title in the employee file must not refuse a clearance the clerk
                               # cannot fix (Main, 10 Dec 2026).
-                              employee_name_latin=(employee.full_name_latin or "")[:120],
+                              employee_name_latin=latin_name(employee)[:120],
                               # An empty Chinese title fills with the English one, so the Chinese panel always says
                               # what the person does; it never falls back to the Arabic title, which would put Arabic
                               # letters in front of a Chinese reader (Mo through Main, 7 Dec 2026; Main, item Z2).
-                              job_title_zh=(employee.position_zh or employee.position_en or "")[:70])
+                              # Job titles are English in every language (Mo, 1 Dec 12:55/12:59), so the Chinese panel
+                              # prints the stored English title instead of an empty Chinese field. position_zh stays
+                              # stored; it is simply not what a printed sheet shows.
+                              job_title_zh=(employee.position_en or employee.position or "")[:70])
             if result.status == "complete" and not values.get("basic_salary"):
                 values.update(date=result.last_work_day.isoformat(), basic_salary=str(result.basic_salary),
                               advance_deduction=str(result.advance_unrecovered))

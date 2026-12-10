@@ -165,3 +165,19 @@ def test_the_ceiling_is_a_basic_salary_limit_not_a_total_limit():
     over = str(MAX_BASIC_SALARY + 500)
     assert validate(dict(base, salary=over))['salary'] == over, "a legal basic plus allowances can exceed the ceiling"
     assert MAX_BASIC_SALARY == Decimal('1000000')
+
+
+def test_the_english_sheet_names_the_employee_in_latin_beside_the_arabic():
+    """The certificate hard-coded latin_name='' so it printed the Arabic name inside an English sentence.
+
+    With the Latin name supplied, the English sheet reads "Ahmed Mohamed Ali (أحمد محمد علي)" - the shape the text
+    module already had and nothing was feeding (Main, 10 Dec 2026, 03:48).
+    """
+    from app.salary_certificate_text import paragraphs
+    values = dict(employee_name="أحمد محمد علي", national_id="29001011234567", id_kind="national",
+                  start_date="2025-01-01", date="2026-12-10", salary="8000",
+                  salary_words_ar="ثمانية آلاف", salary_words_zh="八千", latin_name="Ahmed Mohamed Ali",
+                  bank_ar="بنك", bank_zh="银行")
+    _ar, _zh, english_paragraphs = paragraphs(values)
+    english = "\n".join(english_paragraphs)
+    assert "Ahmed Mohamed Ali (أحمد محمد علي)" in english

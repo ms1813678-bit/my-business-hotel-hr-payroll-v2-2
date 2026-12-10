@@ -106,6 +106,22 @@ def _word(word: str) -> str:
     return text.capitalize() if text else ""
 
 
+def latin_name(employee) -> str:
+    """The name a printed English or Chinese page carries: what HR typed, else the generated Latin spelling.
+
+    Names are entered in Arabic and the Latin spelling is meant to appear in the English and Chinese pages
+    (Mo, 1 Dec 12:59). The generator only ran in the suggestion flow, so an employee typed in Arabic only left the
+    Latin field empty and a legal sheet printed a dash in the name field (Main, 10 Dec 2026, 03:48). A dash or a
+    blank in a name field is never allowed on a printed page: when nothing is stored, the generator runs here.
+    Falls back to the Arabic name only when the name has no Arabic letters to spell.
+    """
+    typed = (getattr(employee, "full_name_latin", None) or "").strip()
+    if typed:
+        return typed
+    arabic = (getattr(employee, "full_name", None) or "").strip()
+    return transliterate(arabic) or arabic
+
+
 def transliterate(name: str) -> str:
     """Latin spelling of an Arabic person name. Always Latin letters; '' only for text with no Arabic letters."""
     words = [w for w in re.split(r"\s+", (name or "").strip()) if w]

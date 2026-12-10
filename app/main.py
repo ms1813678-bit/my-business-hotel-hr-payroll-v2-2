@@ -45,6 +45,7 @@ from app.config import settings
 from app.csrf import csrf_protect, get_csrf_token
 from app.bilingual_reports import PREVIEW as BILINGUAL_PREVIEW, build_bilingual, pair_from
 from app.digits import western_digits
+from app.ar_translit import latin_name
 from app.name_rules import arabic_name_ok, english_text_ok, latin_name_ok
 from app.translate_suggest import fill_latin
 from app.db import SessionLocal, engine, get_db  # noqa: F401  engine stays importable here: tests patch app.main.engine
@@ -2792,7 +2793,7 @@ def employee_work_start_receipt_docx(
             job_title=employee.position,
             national_id=national_id,
             start_date=employee.hire_date.isoformat(),
-            employee_name_latin=(employee.full_name_latin or "").strip(),
+            employee_name_latin=latin_name(employee),
         )
         try:
             body = forms_receipt.render_receipt_docx(data)
