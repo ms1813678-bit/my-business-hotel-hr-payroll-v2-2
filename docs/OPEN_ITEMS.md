@@ -878,6 +878,12 @@ and the rest), and a real logged-in en page renders the sidebar as
 `<a class="nav-link active" href="/schedules"><span class="dot"></span>Shift schedule</a>`, with the `/schedules` page in
 en holding no Arabic text node and no Arabic inside an attribute at all.
 
-The gate still cannot see those pages, so the deferral is real work, not a closed item: give the gate a real session row
-and an enabled-sync app, then crawl the three routes. Until then a leak there would be found by eye, which is how the
-first one was missed.
+**Closed 10 Dec 2026 in the suite, not in the gate.** `tests/test_i18n_page_purity.py` does what this section asked for
+and does it on every run: it builds the app on an in-memory database with a real `AdminSession` row and a signed session
+cookie, registers the sync routes with sync enabled, and then measures `/schedules`, `/sync/status`, `/payroll` and
+`/attendance/threeway-review` in en and zh. Each page has to show its own heading first (`Shift schedule` / `排班表`,
+`Sync status` / `同步状态`, `Payroll Management` / `工资管理`, `Three-source review` / `三来源审核`), then answer 200, and
+only then may it be checked for Arabic: a page that did not render is not a clean page. Measured: all four are 200 with
+zero Arabic in both languages. The script `scripts/i18n_runtime_gate.py` is unchanged and still crawls the 28
+parameterless routes; the new file covers the gap where the suite runs, and a second run of the same pages as a script
+would add nothing.
