@@ -1127,6 +1127,7 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         if linked_out is not None:
             linked_out.append((advance.employee_id, f"ai:{installment.id}"))
     paid_by_employee: dict[int, Decimal] = {}
+    pending_paid_audits: dict[int, dict] = {}
     installments_by_employee: dict[int, list] = {}
     for installment, advance in installments:
         installments_by_employee.setdefault(advance.employee_id, []).append(installment)
@@ -1182,12 +1183,14 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
         taken = money(min(sanction_added, money(max(Decimal("0.00"), capacity - carried_advance))))
         carried_sanction = money(sanction_added - taken)
         paid_by_employee[employee_id] = paid_total
-        _audit(
-            db, actor=actor,
+        # The audit row is written after the recompute and the payment floor below, never from the arithmetic above:
+        # the figure it names has to be the one the item stores. A sanction approved after the payment is rounded on
+        # the item, so an audit built from the rounded net named 4899.50 for an item holding 4899.00
+        # (Main, 10 Dec 2026, 03:41).
+        pending_paid_audits[employee_id] = dict(
             action=("payroll_paid_item_deduction_carried"
                     if money(carried_sanction + carried_advance) else "payroll_paid_item_deduction_applied"),
-            entity_type="payroll_item", entity_id=str(item.id), old_value=str(before),
-            new_value=str(money(before - taken - (advance_added - carried_advance) + reward_added)),
+            entity_id=str(item.id), old_value=str(before),
             reason=(
                 f"{item.employee_code_snapshot}: the item already carries a recorded payment of {paid_total} and "
                 f"{remaining} remained unpaid, so {taken} of the {sanction_added} sanction approved afterwards comes "
@@ -1217,6 +1220,12 @@ def refresh_draft_run_entries(db: Session, run: PayrollRun, actor: str, linked_o
             if paid_total > recomputed:
                 item.carried_out_amount = money(Decimal(item.carried_out_amount or 0) + paid_total - recomputed)
                 item.net_pay = paid_total
+    for employee_id, entry in pending_paid_audits.items():
+        _audit(
+            db, actor=actor, action=entry["action"], entity_type="payroll_item", entity_id=entry["entity_id"],
+            old_value=entry["old_value"], new_value=str(money(Decimal(items[employee_id].net_pay))),
+            reason=entry["reason"],
+        )
     if changed:
         _audit(
             db, actor=actor, action="payroll_draft_entries_refreshed", entity_type="payroll_run",
@@ -2366,8 +2375,17 @@ def add_payroll_payment(
         raise ValueError("Invalid payment method.")
     if paid_date > datetime.now(CAIRO_TZ).date():
         raise ValueError("Payment date cannot be in the future.")
+    amount = Decimal(str(amount))
+    # NaN and infinity are refused by name before any comparison: `amount <= 0` raises InvalidOperation on NaN, and
+    # infinity passed it and then raised inside money() - a 500 the clerk could not act on (Main, 10 Dec 2026, 03:41).
+    if not amount.is_finite() or amount > MONEY_COLUMN_CEILING:
+        raise ValueError("Payment amount is outside the allowed range.")
     if amount <= 0:
         raise ValueError("Payment amount must be positive.")
+    if money(amount) == 0:
+        # An amount that rounds to nothing is not a payment: stored as 0.00 it broke the column's amount > 0 check
+        # and surfaced as a database error instead of the whole-pound sentence the page shows.
+        raise PayrollPaymentNotWholePoundsError(PAYMENT_NOT_WHOLE_POUNDS)
     if money(amount) != printed_pounds(money(amount)):
         # Every payroll figure is a whole pound, so a payment with piastres can never be reconciled with the payslip
         # or the register. The guard sits here, in the one function every caller goes through (Main, 8 Dec 2026).

@@ -255,6 +255,43 @@ def test_a_sanction_approved_after_a_partial_payment_comes_off_the_unpaid_remain
         assert len(audit) == 1 and '3000' in audit[0].reason
 
 
+def test_the_paid_item_audit_names_the_net_the_item_actually_stores(committed_day):
+    """The audit row used to be built from the rounded net before the item was recomputed and floored.
+
+    Base 4999.60 stores a net of 5000 on a closed month. A payment of 4800 freezes it, then a 100.50 sanction is
+    approved: the item ends at 4899 (4999.60 - 100.50 = 4899.10, printed to whole pounds), while the audit named
+    4899.50 - a figure that existed nowhere in the item (Main, 10 Dec 2026, 03:41). The two now agree.
+    """
+    from app.models import AuditLog, PayrollPayment, StaffAction
+    from app.payroll_workflow import refresh_draft_run_entries
+
+    Session, auth, item_id, attendance_id = committed_day
+    with Session.begin() as db:
+        item = db.get(PayrollItem, item_id); run = db.get(PayrollRun, item.payroll_run_id)
+        run.status = 'closed'; run.overtime_daily_required = False
+        item.base_salary = Decimal('4999.60'); item.salary_basis = Decimal('4999.60')
+        item.overtime_hours = Decimal(0); item.overtime_amount = Decimal(0); item.overtime_approved = True
+        item.net_pay = Decimal(5000)
+        db.add(PayrollPayment(payroll_item_id=item.id, amount=Decimal(4800), paid_at=datetime(2026, 3, 5),
+                              method='cash', created_by='synthetic'))
+        db.flush()
+        run_id = run.id
+    _reopen(Session, run_id)
+    with Session.begin() as db:
+        item = db.get(PayrollItem, item_id)
+        db.add(StaffAction(employee_id=item.employee_id, kind='sanction', category='synthetic',
+                           title='Synthetic sanction', is_financial=True, amount=Decimal('100.50'),
+                           payroll_month=date(2026, 2, 1), reason='synthetic', status='approved',
+                           created_by='synthetic', payroll_run_id=item.payroll_run_id))
+        db.flush()
+        refresh_draft_run_entries(db, db.get(PayrollRun, run_id), 'synthetic')
+        assert Decimal(item.net_pay) == Decimal(4899)
+        db.flush()
+        audit = db.scalars(select(AuditLog).where(AuditLog.action == 'payroll_paid_item_deduction_applied')).all()
+        assert len(audit) == 1
+        assert audit[0].new_value == '4899.00', audit[0].new_value
+
+
 def test_a_month_closed_before_the_snapshot_existed_reopens_without_demanding_a_reason(committed_day):
     """Main, 8 Dec 2026: a month approved or closed before this batch carries no monthly snapshot.
 

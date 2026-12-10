@@ -4437,7 +4437,9 @@ def add_payroll_payment_route(
             )
     except PayrollPaymentNotWholePoundsError:
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment_not_whole", status_code=303)
-    except (ValueError, SQLAlchemyError):
+    # ArithmeticError as well as ValueError: a decimal operation that fails on an amount the form let through is a
+    # refusal the clerk can act on, not a 500 (Main, 10 Dec 2026, 03:41).
+    except (ValueError, ArithmeticError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=payment", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
