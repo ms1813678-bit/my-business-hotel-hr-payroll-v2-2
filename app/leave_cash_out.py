@@ -143,6 +143,26 @@ def _verify_cash_receipt(db, row):
     return result
 
 
+def cash_receipt_ledger_ids(db, *, employee_id=None, leave_type_id=None):
+    """Every ledger row a verified cash-out receipt owns: its debit, plus the reversal credit when it was cancelled.
+
+    One definition, used by every reader that has to recognise these rows. A reader that knew only the debit refused the
+    pair everywhere it looked: one reversal then broke the verified balance, the monthly close and the carry expiry, each
+    with "Existing unrelated ledger" (reviewer on edd85a1f, 10 Dec 2026). Every receipt is verified before its rows count.
+    """
+    query = select(LeaveCashOut)
+    if employee_id is not None:
+        query = query.where(LeaveCashOut.employee_id == employee_id)
+    if leave_type_id is not None:
+        query = query.where(LeaveCashOut.leave_type_id == leave_type_id)
+    ids = set()
+    for receipt in db.scalars(query).all():
+        _verify_cash_receipt(db, receipt)
+        ids.add(receipt.ledger_id)
+        if receipt.cancelled_at is not None:
+            ids.add(receipt.reversal_ledger_id)
+    return ids
+
 def _reversal_digest(row):
     """One deterministic digest for the counter credit, rebuilt from the receipt alone."""
     return digest({'reversal_of': row.id, 'days': row.days_canonical, 'receipt_digest': row.source_digest})
@@ -206,10 +226,7 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
         release_ledger_ids=verified_annual_release_ledger_ids(db,employee_id)
         from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
         exact_ledger_ids=verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id)
-        cash_ledger_ids = set()
-        for receipt in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id)).all():
-            _verify_cash_receipt(db, receipt)
-            cash_ledger_ids.add(receipt.ledger_id)
+        cash_ledger_ids = cash_receipt_ledger_ids(db, employee_id=employee_id)
         from app.models import LeaveCarryExpiry
         from app.leave_carry_expiry import verify_expiry_receipt
         expiry_ids=set()
@@ -249,7 +266,11 @@ def verified_released_balance(db, *, employee_id, leave_type_id, identity):
                 if row.id not in correction_ledger_ids:raise ValueError('Month correction ledger is not verified.')
             elif key is not None and key.startswith(('leave_zero:', 'leave_zero_reversal:')):
                 if row.id not in zero_ledger_ids:raise ValueError('Zero exclusion ledger is not verified.')
-            elif key is not None and key.startswith('leave_cashout:'):
+            elif key is not None and key.startswith(('leave_cashout:', 'leave_cashout_reversal:')):
+                # A cancelled receipt owns two rows, the debit and the credit that returns it, and cash_receipt_ledger_ids
+                # is the one definition of that pair. Knowing only the debit refused the pair everywhere it was read, so
+                # one reversal broke every verified balance, the monthly close and the carry expiry (reviewer on
+                # edd85a1f, 10 Dec 2026).
                 if row.id not in cash_ledger_ids:
                     raise ValueError('Prior cash-out ledger is not verified.')
             elif key is not None and key.startswith('leave_carry_expiry:'):

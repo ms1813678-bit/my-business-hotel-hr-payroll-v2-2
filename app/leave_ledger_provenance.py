@@ -97,7 +97,7 @@ def proven_ledger_ids(db, employee_id, leave_type_id=None):
     from app.leave_month_correction import verified_correction_ledger_ids
     from app.leave_month_earning import _verify_receipt, verified_annual_release_ledger_ids
     from app.leave_zero_decision import verified_zero_ledger_ids
-    from app.models import LeaveCarryExpiry, LeaveCashOut, LeaveMonthEarning
+    from app.models import LeaveCarryExpiry, LeaveMonthEarning
 
     proven = set()
     for receipt in db.scalars(select(LeaveMonthEarning).where(
@@ -106,8 +106,9 @@ def proven_ledger_ids(db, employee_id, leave_type_id=None):
     proven.update(verified_correction_ledger_ids(db, employee_id))
     proven.update(verified_annual_release_ledger_ids(db, employee_id))
     proven.update(verified_zero_ledger_ids(db, employee_id))
-    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id == employee_id)).all():
-        proven.add(cash.ledger_id)
+    # Every row a verified cash-out receipt owns: its debit, and the credit that returns it when it was cancelled.
+    from app.leave_cash_out import cash_receipt_ledger_ids
+    proven.update(cash_receipt_ledger_ids(db, employee_id=employee_id))
     for expiry in db.scalars(select(LeaveCarryExpiry).where(
             LeaveCarryExpiry.employee_id == employee_id)).all():
         verify_expiry_receipt(db, expiry)

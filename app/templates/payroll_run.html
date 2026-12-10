@@ -16,6 +16,8 @@
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.
     {% elif error == "cancel_refused" %}تعذر إلغاء المسير: مطلوب سبب مكتوب، والمسودة بس هي اللي تتلغي. لو فيه دفعات مسجلة، صحّحها الأول من لوحة دفعات الموظف، وبعدها اتلغي المسير.
     {% elif error == "cancel" %}تعذر إلغاء المسير. مفيش حاجة اتغيّرت.
+    {% elif error == "carry_release_reason" %}تعذر الإفراج عن الخصم المرحَّل: مطلوب سبب مكتوب. مفيش حاجة اتغيّرت.
+    {% elif error == "carry_release" %}تعذر الإفراج عن الخصم المرحَّل. مفيش حاجة اتغيّرت.
     {% elif error == "advance_deduction_changed" %}تعذر إغلاق المسير. خصم السلفة محتاج تسوية قبل القفل.
     {% elif error == "item" %}تعذر تعديل بند الراتب. تأكد أن المسير في حالة مسودة أو معاد فتحه وأن الخصومات لا تتجاوز المستحق.
     {% elif error == "absence_over_limit" %}{{ blocker_message }}
@@ -138,6 +140,17 @@
           <a class="button-link" href="/payroll/runs/{{ run.id }}/items/{{ item.id }}/payslip.xlsx">Excel</a>
         </div>
       </div>
+      {% if item.id in carried_in_sources %}
+      <p class="payroll-card-extra muted"><span>مرحَّل من الشهر السابق</span> <bdi>{{ item.carried_in_deduction|fmt_money }}</bdi> <span>من مسير</span> {{ source_months.get(carried_in_sources.get(item.id))|fmt_month }}</p>
+      <details>
+        <summary>إفراج عن الخصم المرحَّل</summary>
+        <p>الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.</p>
+        <form method="post" action="/payroll/items/{{ item.id }}/carry-in/release" class="inline-form">
+          <label>سبب الإفراج<input name="reason" maxlength="500" required></label>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">إفراج</button>
+        </form>
+      </details>
+      {% endif %}
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
       <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|fmt_money) }} · {{ kv_pair('بعد التناسب', item.base_salary|fmt_money) }} · {{ kv_pair('المدفوع', p[0]|fmt_money) }} · {{ kv_pair('المتبقي', p[1]|fmt_money) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>

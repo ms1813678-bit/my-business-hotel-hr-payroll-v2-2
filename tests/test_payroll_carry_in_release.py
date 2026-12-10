@@ -9,6 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import app.payroll_workflow as pw
@@ -87,3 +88,43 @@ def test_cancelling_the_source_run_releases_what_it_carried(db):
     assert db.get(PayrollCarryIn, nov_to_dec.id).state == APPLIED, "another month's carry is untouched"
     assert jan.carried_in_deduction == D("0.00"), "the later draft month stops deducting a cancelled month's excess"
     assert source_of(db, 1, JAN) == (None, D("0.00"))
+
+
+def test_one_target_item_takes_at_most_one_carry(db):
+    """The database refuses two carry rows on the same target item: one month takes one carried amount, once."""
+    _nov_run, nov = run_with_item(db, NOV, carried_out="150.00")
+    _dec_run, dec = run_with_item(db, DEC, carried_in="150.00")
+    db.add(PayrollCarryIn(employee_id=1, source_item_id=nov.id, target_item_id=dec.id, amount=D("150.00"),
+                          state=APPLIED, created_by="hr"))
+    db.flush()
+    db.add(PayrollCarryIn(employee_id=1, source_item_id=nov.id, target_item_id=dec.id, amount=D("20.00"),
+                          state=APPLIED, created_by="hr"))
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_the_release_screen_route_needs_a_written_reason_and_then_releases(db, monkeypatch):
+    """The screen is the only way HR can act on this record, so the route is tested, not just the service."""
+    from types import SimpleNamespace
+    from sqlalchemy.orm import sessionmaker
+    import app.main as main
+    _nov_run, nov = run_with_item(db, NOV, carried_out="150.00")
+    dec_run, dec = run_with_item(db, DEC, carried_in="150.00")
+    carry = record_carry_in(db, dec, created_by="hr")
+    db.commit()
+    monkeypatch.setattr(main, "SessionLocal",
+                        sessionmaker(bind=db.get_bind(), autoflush=False, expire_on_commit=False))
+    admin = SimpleNamespace(username="hr")
+
+    refused = main.release_carry_in_route(item_id=dec.id, reason="   ", admin=admin)
+
+    assert refused.status_code == 303 and refused.headers["location"].endswith("?error=carry_release_reason")
+    db.expire_all()
+    assert db.get(PayrollCarryIn, carry.id).state == APPLIED, "a blank reason releases nothing"
+
+    done = main.release_carry_in_route(item_id=dec.id, reason="الشهر اللي جاي منه اتلغي", admin=admin)
+
+    assert done.headers["location"] == f"/payroll/runs/{dec_run.id}"
+    db.expire_all()
+    assert db.get(PayrollCarryIn, carry.id).state == RELEASED
+    assert db.get(PayrollItem, dec.id).carried_in_deduction == D("0.00")

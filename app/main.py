@@ -182,6 +182,7 @@ from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_register import PayrollRegisterNotReadable
+from app.payroll_carry_in import release_carry_in
 from app.payroll_workflow import (
     AbsenceLeaveConflictError,
     PayrollFiguresChangedError,
@@ -4063,6 +4064,20 @@ def payroll_run_page(
         from app.models import EmployeeDebt
         debt_item_ids = set(db.scalars(select(EmployeeDebt.payroll_item_id).where(
             EmployeeDebt.payroll_item_id.in_([it.id for it in items] or [-1]))))
+        # A carried-in deduction now has a source month and a state, so the card can name where it came from and offer
+        # the one action that takes it off this month (Main, 10 Dec 2026).
+        from app.models import PayrollCarryIn
+        carried_in_sources = {
+            row.target_item_id: row.source_item_id
+            for row in db.scalars(select(PayrollCarryIn).where(
+                PayrollCarryIn.target_item_id.in_([it.id for it in items] or [-1]),
+                PayrollCarryIn.state == "applied")).all()
+        }
+        source_months = {
+            item_id: db.scalar(select(PayrollRun.period_start).join(
+                PayrollItem, PayrollItem.payroll_run_id == PayrollRun.id).where(PayrollItem.id == item_id))
+            for item_id in set(carried_in_sources.values())
+        }
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
@@ -4070,6 +4085,8 @@ def payroll_run_page(
                 "run": run,
                 "items": items,
                 "debt_item_ids": debt_item_ids,
+                "carried_in_sources": carried_in_sources,
+                "source_months": source_months,
                 "monthly_overtime_reason_needed": monthly_overtime_reason_needed,
                 "employee_names": employee_names,
                 "employee_codes": employee_codes,
@@ -4556,6 +4573,40 @@ def cancel_payroll_run_route(
     except (ValueError, SQLAlchemyError):
         return RedirectResponse(f"/payroll/runs/{run_id}?error=cancel", status_code=303)
     return RedirectResponse("/payroll", status_code=303)
+
+
+@app.post("/payroll/items/{item_id}/carry-in/release", dependencies=[Depends(csrf_protect)])
+def release_carry_in_route(
+    item_id: int,
+    reason: str = Form(""),
+    admin: AdminAccount = Depends(require_payroll_access),
+):
+    """Release a carried-in deduction: the month it came from no longer owes it, so the later month stops taking it.
+
+    The automatic path is cancelling the source run. This is the other door, for the case the source month still stands
+    but the excess is no longer owed, and it needs the same written reason and writes the same audit row.
+    """
+    with SessionLocal() as db:
+        item = db.get(PayrollItem, item_id)
+        if item is None:
+            return RedirectResponse("/payroll?error=run", status_code=303)
+        run_id = item.payroll_run_id
+    try:
+        with SessionLocal.begin() as db:
+            from app.overtime_day_award import monthly_lock_scope
+            monthly_lock_scope(db)
+            from app.models import PayrollCarryIn
+            carry = db.scalar(select(PayrollCarryIn).where(
+                PayrollCarryIn.target_item_id == item_id, PayrollCarryIn.state == "applied"))
+            if carry is None:
+                return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
+            release_carry_in(db, source_item_id=carry.source_item_id, reason=reason, actor=admin.username)
+    except ValueError:
+        # The service refuses a blank reason; the page says so in words instead of a database error.
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release_reason", status_code=303)
+    except SQLAlchemyError:
+        return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
+    return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
 @app.post("/payroll/runs/{run_id}/close", dependencies=[Depends(csrf_protect)])

@@ -130,11 +130,12 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
         saved_source=recorded_source['source']
     proven={entry[0] for entry in saved_source['rows']}
     if grant_kind=='annual' and row.cash_out_id:
+        # The debit and, when the receipt was cancelled, the credit that returns it: one definition, shared.
+        from app.leave_cash_out import cash_receipt_ledger_ids
         from app.models import LeaveCashOut
         cash=db.get(LeaveCashOut,row.cash_out_id,populate_existing=True)
         if cash is None:raise ValueError('Annual grant cash proof missing.')
-        from app.leave_cash_out import _verify_cash_receipt
-        _verify_cash_receipt(db,cash);proven.add(cash.ledger_id)
+        proven.update(cash_receipt_ledger_ids(db,employee_id=employee_id,leave_type_id=cash.leave_type_id))
     for month in db.scalars(select(LeaveMonthEarning).where(LeaveMonthEarning.employee_id==employee_id)).all():
         proven.update(item['id'] for item in _verify_receipt(db,month)['ledger'])
     from app.leave_zero_decision import verified_zero_ledger_ids
@@ -144,12 +145,9 @@ def _derive(db, *, grant_kind,grant_id,employee_id,leave_type_id,evaluated_on,re
         verify_expiry_receipt(db,expiry);proven.add(expiry.ledger_id)
     # A cash-out debit or a reviewed exact adjustment cannot have consumed this grant, so it is excluded from the
     # unknown-row check instead of blocking expiry forever (H6). Both are verified before they count.
-    from app.models import LeaveCashOut
-    from app.leave_cash_out import _verify_cash_receipt
+    from app.leave_cash_out import cash_receipt_ledger_ids
     from app.leave_exact_adjustment import verified_exact_adjustment_ledger_ids
-    for cash in db.scalars(select(LeaveCashOut).where(LeaveCashOut.employee_id==employee_id,
-            LeaveCashOut.leave_type_id==leave_type_id)).all():
-        _verify_cash_receipt(db,cash);proven.add(cash.ledger_id)
+    proven.update(cash_receipt_ledger_ids(db,employee_id=employee_id,leave_type_id=leave_type_id))
     proven.update(verified_exact_adjustment_ledger_ids(db,employee_id,leave_type_id))
     # An annual release written after the grant and a manual opening balance applied after it are proven source, not
     # an unknown late debit: the month-earning path already accepts both, and without them any employee holding either
