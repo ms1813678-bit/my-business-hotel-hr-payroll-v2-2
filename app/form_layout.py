@@ -147,21 +147,31 @@ def _visual(text: str) -> str:
     return get_display(_arabic_reshaper().reshape(text))
 
 
-# The approved generic refusal, in the catalog in all three languages. Mo's own sentence for a form that does not
-# fit one sheet is not decided yet (Main, 7 Dec 2026), so the page says this one.
+# The generic refusal, kept for callers that only need a fallback. A form that does not fit one sheet now names the
+# field, in the language of the page that asked (Main, 10 Dec 2026, who wrote the sentence himself: the old one said
+# «تعذر إكمال العملية.» and left the user with nothing to act on).
 ONE_SHEET_REFUSED = "تعذر إكمال العملية."
 
+ONE_SHEET_REFUSALS = {
+    "ar": "تعذر الطباعة: النموذج أطول من صفحة واحدة. الخانة «{field}» هي اللي خرجت برّه. قصّر النص فيها أو صغّر خطها.",
+    "en": "Could not print: the form is longer than one page. The field «{field}» is the one that went past it. "
+          "Shorten the text in it or use a smaller font.",
+    "zh": "无法打印：表单超过一页。超出的是「{field}」这一栏。请缩短其中的文字或使用更小的字号。",
+}
 
-def one_sheet_refusal(doc: FormDoc) -> tuple[str, str]:
+
+def one_sheet_refusal(doc: FormDoc, language: str = "ar") -> tuple[str, str]:
     """(the page sentence, the field to log) for a form that does not fit one sheet, built in this one place.
 
-    The sentence is the approved generic one until Mo's arrives. When it does, the field that does not fit is
-    already named here, so that change is this function and nothing else in the code.
+    The field is named the way the user sees it on the sheet, in the page's own language, so the sentence points at
+    something they can find.
     """
-    return ONE_SHEET_REFUSED, _longest_text(doc)
+    field = _longest_text(doc, language)
+    template = ONE_SHEET_REFUSALS.get(language, ONE_SHEET_REFUSALS["ar"])
+    return template.format(field=field), field
 
 
-def _longest_text(doc: FormDoc) -> str:
+def _longest_text(doc: FormDoc, language: str = "ar") -> str:
     """The field whose text pushes the sheet past one page, named the way the sheet labels it.
 
     A box section has no field of its own, so it is named by its section title once rather than twice
@@ -173,7 +183,7 @@ def _longest_text(doc: FormDoc) -> str:
         nonlocal worst
         length = sum(len(text or "") for text in lines)
         if length > worst[2]:
-            worst = (title.en, None if field is None else field.en, length)
+            worst = (getattr(title, language, title.en), None if field is None else getattr(field, language, field.en), length)
 
     for section in doc.sections:
         if isinstance(section, (GridSection, PlanSection)):
@@ -182,12 +192,12 @@ def _longest_text(doc: FormDoc) -> str:
                     note(section.title, field.label, field.lines)
         elif isinstance(section, BoxSection):
             note(section.title, None, section.lines)
-    title_en, field_en, _length = worst
-    if not title_en:
+    title_shown, field_shown, _length = worst
+    if not title_shown:
         return "the sheet text"
-    if field_en is None or field_en == title_en:
-        return f'section "{title_en}"'
-    return 'field "%s" in section "%s"' % (field_en, title_en)
+    if field_shown is None or field_shown == title_shown:
+        return title_shown
+    return field_shown
 
 
 def render_form(doc: FormDoc, language: str) -> bytes:
@@ -208,7 +218,9 @@ def render_form(doc: FormDoc, language: str) -> bytes:
             continue
         if pages == 1:
             return result
-    raise ValueError(f"One sheet only: {_longest_text(doc)} does not fit on one page; shorten it.")
+    # This is the renderer's own error, logged and replaced on the page by one_sheet_refusal, so it stays English and
+    # names the field the way the sheet's English column labels it.
+    raise ValueError(f"One sheet only: {_longest_text(doc, 'en')} does not fit on one page; shorten it.")
 
 
 def _render(doc: FormDoc, language: str, box_size: float) -> tuple[bytes, int]:

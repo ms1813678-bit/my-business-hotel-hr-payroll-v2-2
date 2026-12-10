@@ -389,7 +389,10 @@ def test_a_reason_too_long_for_one_sheet_is_refused_on_the_page(advance_client):
         request_id = request.id
     response = client.get(f"/advances/{request_id}/form.pdf", follow_redirects=False)
     assert response.status_code == 400
-    assert "تعذر إكمال العملية." in response.text
+    # Main's sentence, 10 Dec 2026: it names the field the user sees, so they know what to shorten.
+    assert "تعذر الطباعة: النموذج أطول من صفحة واحدة." in response.text
+    assert "سبب السلفة" in response.text
+    assert "تعذر إكمال العملية." not in response.text
     # Nothing was printed, so nothing is recorded as printed.
     with client.test_session_factory() as db:
         assert db.scalars(select(AuditLog).where(AuditLog.action == "advance_form_printed")).all() == []
@@ -400,6 +403,6 @@ def test_the_refusal_names_a_box_section_once():
     from app.form_layout import _longest_text
 
     doc = forms_advance.build_advance_form(sample(reason="سبب " * 500), "ar")
-    message = _longest_text(doc)
+    message = _longest_text(doc, "en")
     assert message.count("Reason for Advance") == 1, message
-    assert message.startswith('section "'), message
+    assert message == "Reason for Advance", message  # the section title once, not 'field "X" in section "X"'"
