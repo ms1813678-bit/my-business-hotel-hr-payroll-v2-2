@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from gate_audit import audit  # noqa: E402
+from gate_audit import audit
 
 
 def test_no_route_reaches_the_exclusive_gate_without_declaring_it():
@@ -112,6 +112,10 @@ def test_the_set_of_routes_that_reach_the_gate_is_exactly_the_pinned_set():
 # comment is not a guard (Instinct, 10 Dec 2026).
 WRITING_KEYWORD_SITES = {
     ('app/department_preparation_workflow.py', 'call', '_confirmed_department_projection'),
+    # The workbook source read grew the same flag on 10 Dec 2026: it took the exclusive gate unconditionally, so every
+    # clearance request took it inside a read and answered 500. The read is told which it is by its caller.
+    ('app/department_preparation_workflow.py', 'call', '_manual_department_projection'),
+    ('app/department_workbook_source.py', 'def', 'read_workbook_source'),
     ('app/department_preparation_workflow.py', 'call', 'prepare_confirmed_source_department_export'),
     ('app/department_preparation_workflow.py', 'call', 'prepare_department_return_fingerprint_review'),
     ('app/department_preparation_workflow.py', 'call', 'prepare_manual_department_export'),

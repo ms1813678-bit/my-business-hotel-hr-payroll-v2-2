@@ -72,7 +72,7 @@ def _manual_department_projection(db, *, group_ids, department_id, month_start,
     facts=read_workbook_source(db,department_id=department_id,employee_ids=ids,
         window_start=date(month_start.year,1,1),month_start=month_start,
         policy_digest=policy_digest,expected_epoch=identity['expected_epoch'],
-        prior_usage_from=_opening_basis(reviews))
+        writing=writing,prior_usage_from=_opening_basis(reviews))
     tiers=resolve_workbook_tiers(facts=facts,policy=policy,
         current_insurance_years=current_insurance_years,age_evaluation_dates=age_evaluation_dates)
     if tiers.unresolved:

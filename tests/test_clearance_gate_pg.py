@@ -192,3 +192,72 @@ def test_a_clearance_read_never_reaches_for_the_exclusive_gate(pgclient, monkeyp
     _login(pgclient)
     response = pgclient.get("/forms/clearance?employee_id=1")
     assert response.status_code == 200, response.text[:400]
+
+
+def _watch_the_workbook_gate(monkeypatch):
+    """Let the freshness walk reach read_workbook_source, then watch the gate it takes there.
+
+    The two seams are above the layer under test: the confirmed opening source and the HR opening group are rows this
+    seed cannot make verifiable, and both are replaced with values of the real shape (a real OWNER_DEFAULT_POLICY and
+    three review rows). read_workbook_source itself, its gate and the SQL under it run for real.
+    """
+    from app import department_preparation_workflow, leave_opening_source
+    from app.leave_policy_store import OWNER_DEFAULT_POLICY
+    reviews = tuple({'employee_id': 1, 'code': code, 'effective_start': '2025-01-01',
+                     'proposal_id': ch * 64, 'proposal_sha256': ch * 64, 'reason': 'synthetic'}
+                    for code, ch in (('A', 'a'), ('W', 'b'), ('H', 'c')))
+    monkeypatch.setattr(leave_opening_source, 'read_confirmed_opening_source',
+                        lambda db, selection_id, **identity: (reviews, OWNER_DEFAULT_POLICY, 'd' * 64))
+    monkeypatch.setattr(department_preparation_workflow, 'read_manual_opening_group',
+                        lambda db, group_id, **identity: reviews)
+    from app import department_workbook_source
+    real_read = department_workbook_source.read_workbook_source
+    entered, exclusive = [], []
+
+    def watched_read(*args, **kwargs):
+        entered.append(kwargs.get('writing'))
+        return real_read(*args, **kwargs)
+
+    # The caller imported the name, so the watch goes on the caller's binding; the gate is taken inside the source
+    # module itself, so that watch goes there.
+    monkeypatch.setattr(department_preparation_workflow, 'read_workbook_source', watched_read)
+    monkeypatch.setattr(department_workbook_source, 'take_exclusive_credential_gate',
+                        lambda db, **kwargs: exclusive.append(kwargs))
+    return entered, exclusive
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_source_read_inside_a_clearance_screen_never_reaches_for_the_exclusive_gate(pgclient, monkeypatch, language):
+    """The fourth layer of the chain, measured at HTTP level: read_workbook_source took the exclusive gate in a read.
+
+    The reviewer measured 8 x 500 on 75c9b67c (the clearance screen and its printed sheet, ar/en/zh). The projections
+    above this layer already followed the caller; read_workbook_source called take_exclusive_credential_gate
+    unconditionally, so the request waited on the shared gate it already held and answered 500. This test enters the
+    real function and the real gate - only the two unseedable rows above it are replaced - and fails if that read takes
+    the exclusive gate again (Instinct, 10 Dec 2026).
+    """
+    entered, exclusive = _watch_the_workbook_gate(monkeypatch)
+    _login(pgclient)
+    pgclient.cookies.set("my_hr_language", language)
+    response = pgclient.get("/forms/clearance?employee_id=1")
+    assert entered and set(entered) == {False}, f"the source read did not run as a read: {entered!r}"
+    assert exclusive == [], f"the clearance screen took the exclusive gate: {exclusive!r}"
+    assert response.status_code == 200, response.text[:400]
+
+
+@pytest.mark.parametrize("language", ["ar", "en", "zh"])
+def test_the_source_read_inside_a_clearance_print_never_reaches_for_the_exclusive_gate(pgclient, monkeypatch, language):
+    """The printed sheet walks the same prefill chain, so it answered the same 500.
+
+    The sheet itself is refused as stale here, because this seed cannot supply the tier evidence the walk needs after
+    the source read; that refusal is the route's own named answer, not a 500. What this test measures is the gate the
+    read takes on the way.
+    """
+    entered, exclusive = _watch_the_workbook_gate(monkeypatch)
+    _login(pgclient)
+    pgclient.cookies.set("my_hr_language", language)
+    csrf = _csrf(pgclient.get("/forms"))
+    response = pgclient.post("/forms/clearance/print", data={**GOOD, "employee_id": "1", "csrf_token": csrf})
+    assert entered and set(entered) == {False}, f"the source read did not run as a read: {entered!r}"
+    assert exclusive == [], f"the clearance print took the exclusive gate: {exclusive!r}"
+    assert response.status_code == 200, response.text[:400]

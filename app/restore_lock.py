@@ -165,6 +165,26 @@ def take_exclusive_credential_gate(db, *, expected_epoch=_NO_EPOCH_CHECK) -> Non
 acquire_credential_write_lock = take_exclusive_credential_gate
 
 
+def take_shared_credential_gate(db, *, expected_epoch=_NO_EPOCH_CHECK) -> None:
+    """The shared half of the same gate, for a READ that reaches a source a write path also reads.
+
+    A read may not take the exclusive gate: the middleware already holds the shared one for this request on another
+    connection, so the exclusive request waits on itself and answers 500. That was the fourth layer of one chain on
+    10 Dec 2026 - `read_workbook_source` called the exclusive gate unconditionally while the three projections above it
+    already followed the caller, and every `/forms/clearance` request in every language answered 500.
+
+    When this transaction already holds the exclusive gate the shared lock is not taken again: the exclusive lock
+    covers it, and asking for a second mode on the same key would queue behind a lock this transaction owns. That is
+    how the write paths that lock first and read the source later keep exactly the lock they had before.
+    """
+    transaction = db.get_transaction() if hasattr(db, "get_transaction") else None
+    if transaction is not None and db.info.get(_GATE_TRANSACTION_KEY) is transaction:
+        _refuse_stale_epoch(db, expected_epoch)
+        return
+    acquire_authenticated_read_lock(db)
+    _refuse_stale_epoch(db, expected_epoch)
+
+
 def acquire_authenticated_read_lock(db) -> None:
     """Shared gate for authentication/authorization reads (get_current_admin).
 

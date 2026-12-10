@@ -26,7 +26,7 @@ from app.models import (
     LeaveRegisterEntry,
     LeaveType,
 )
-from app.restore_lock import take_exclusive_credential_gate
+from app.restore_lock import take_exclusive_credential_gate, take_shared_credential_gate
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ class WorkbookSourceFacts:
 
 @bounded_workbook_operation
 def read_workbook_source(db, *, department_id, employee_ids, window_start,
-                         month_start, policy_digest, expected_epoch, prior_usage_from=None):
+                         month_start, policy_digest, expected_epoch, writing=True, prior_usage_from=None):
     """Hold restore and SHARE table locks until caller transaction ends.
 
     SHARE blocks normal DML, including inserts absent from earlier row sets.
@@ -61,7 +61,16 @@ def read_workbook_source(db, *, department_id, employee_ids, window_start,
     if (not isinstance(policy_digest, str) or len(policy_digest) != 64
             or any(c not in '0123456789abcdef' for c in policy_digest)):
         raise ValueError('Explicit policy digest required.')
-    take_exclusive_credential_gate(db, expected_epoch=expected_epoch)
+    # The gate follows the caller, and the default is the exclusive one on purpose: this read sits under money paths
+    # too (`verify_transition_for_month` from `require_transition_before_money` inside `confirm_leave`,
+    # app/leave_workflow.py:279), and a write path that has not taken the gate at its entry must not lose it here by
+    # default. A caller that knows it is serving a read passes writing=False and takes the shared gate instead. This
+    # call used to be unconditional, so every clearance request walked the termination chain down to here and took the
+    # exclusive gate inside a request that already held the shared one: 500 in ar, en and zh (reviewer, 10 Dec 2026).
+    if writing:
+        take_exclusive_credential_gate(db, expected_epoch=expected_epoch)
+    else:
+        take_shared_credential_gate(db, expected_epoch=expected_epoch)
     db.execute(text('LOCK TABLE departments, employees, employee_service_periods, '
                     'leave_register_entries, leave_holidays, leave_month_close, '
                     'leave_balance_transactions, leave_types, employee_insurance_entries, absence_day_weights IN SHARE MODE'))
