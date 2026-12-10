@@ -17,10 +17,11 @@ permissions:
 # push queues its own run instead of killing the one already going, and re-running the same commit still
 # cancels the previous attempt of that same commit.
 concurrency:
-  # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
-  # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
-  # own siblings.
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Workflow level: the group carries the sha, so a new push starts its own run instead of cancelling the one in
+  # flight. Branch-scoped, five runs in a row were cancelled by the push after them and no head after c312aa64
+  # ever got a full Python verdict (Main, 10 Dec 2026). Re-running the same commit still cancels that commit's
+  # own previous attempt, which is what `cancel-in-progress` is for.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
