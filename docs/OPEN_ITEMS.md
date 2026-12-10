@@ -1082,3 +1082,11 @@ Three commits on e16c561, 31 files. Read in the diffs; nothing was run.
 - Display only: «من أصل» on the punch-review screen is a `kv-connector` with a real CSS rule, and the settings language picker is static inside its row.
 - The CI concurrency group goes back to the branch, without the sha (037e4ec9): with the sha no run started for the newest head, without it a push cancels the run before it. The job-level groups keep the sha, and the protection is procedural: one push, then wait for its verdict.
 - Not run here: pytest, the app, CI. Nothing in this state is acceptance.
+
+## State after 0d52d2f2 (10 December 2026)
+
+One commit on 7d3a1f50, three test files, no product line. Read in the diff; nothing was run.
+
+- Three Linux failures on 7d3a1f50 were test isolation, not the product: the two-first-pulls test counted every department change in the shared schema, the three-source adapter test asserted an absolute leave-register count of zero, and the discard-checkpoint walk stopped at migration `0086` because a device another file had paired left its state row behind. Each now measures its own rows, and the discard helper clears the foreign device states in the same disposable-database-guarded block.
+- No screen, sentence, figure or rule changed, so the guide and the CHANGELOG are untouched by this head.
+- Not run here: pytest, the app, CI. Nothing in this state is acceptance.
