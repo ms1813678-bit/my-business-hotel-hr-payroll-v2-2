@@ -1,0 +1,55 @@
+# Gate failures that do not reproduce
+
+The gate (`scripts/pre_push_check.sh`) failed three times on trees that pass on other runs. This file keeps the
+evidence so the next person starts from the log, not from scratch. **Method: capture the failing log first, do not
+rerun the failure.** A rerun destroys the only evidence there is.
+
+Every entry says: the test, what it expected, what it got, which run it came from, and what was already excluded.
+
+## 1. `test_security_roster_upload_preview_and_explicit_day_approval` - 400 where 200 was expected
+
+- Run: 12 Dec 2026, head `65135cc6`, `--base=b3343af8`, 31 files / 554 tests.
+- Log: `docs/gate-failures/2026-12-12-security-roster-400.log`.
+- Expected: `POST /security-roster/preview` answers 200 with the parsed days.
+- Got: 400. The route answers 400 for a `ValueError`/`KeyError` from the upload reader, the parser, the preparer or
+  the exported-month check, and renders `reason_for(exc, request)` - which the test does not print. **The log does not
+  say which refusal it was**, so the next step is to make that assertion print the body (`preview.text`) and reproduce.
+- Not reproduced by: running the same derived slice (19 files in the same order) - 440 passed, 1 skipped.
+
+## 2. `test_overnight_attendance_review_prefills_clock_out_on_next_date`
+
+- Run: 11 Dec 2026, head `3a349e67`, 25 files / 539 tests (first of the two failures).
+- Expected: the review page carries `value="2026-11-02T07:03"` - the record the test just wrote, with its overnight
+  clock-out prefilled on the next date.
+- Got: a 200 page without that value. The page lists pending records ordered by `(work_date, full_name, id)` with a
+  page limit, so the record is either not selected or the page rendered from another database.
+- Not reproduced by: the test alone, with the other failing test in both orders, the whole file three times, the file
+  with `test_audit_viewer.py` in one process.
+
+## 3. `test_an_unmapped_import_issue_code_reaches_the_owner_as_a_sentence`
+
+- Run: 11 Dec 2026, head `3a349e67`, 25 files / 539 tests (second failure, a different test).
+- Expected: the import-issues page shows `مشكلة في هذا السطر` for a code no map knows.
+- Got: a 200 page without that sentence.
+- Not reproduced by: the same runs listed above.
+
+## What is already excluded for all three
+
+- Rows left in the gate database: rebuilding `lig_1` (`scripts/rebuild_lig1.sh`) did not change the outcome.
+- The tree: the same commit both failed and passed.
+- The order of the two attendance/import tests inside their file: both orders pass.
+- The file's own fixture: it builds a fresh SQLite database per test and patches both `get_db` and
+  `app.main.SessionLocal` through monkeypatch.
+- A module-level clock constant: `tests/test_routes_security.py` froze its edit date at import (`EDIT_DATE`). That was
+  a real import-order dependency and it is fixed (the date is read at call time, with a guard), but **none of the
+  three tests above uses that constant**, so it does not explain them.
+
+## The next step, in order
+
+1. Make each assertion print what the page said (`preview.text`, `page.text`) so the next failure carries its reason.
+2. On the next failure: save the log to `docs/gate-failures/`, then run the derived slice that precedes the failing
+   test plus that test, and compare the two runs' collection counts. A test count that changes between runs on the
+   same tree (`555` then `554`) is itself evidence and belongs in the entry.
+3. Watch for state that another file leaves behind in the same pytest process: `app.dependency_overrides` entries,
+   `app.main.SessionLocal` captured by value in a module, a module imported lazily inside another test's monkeypatch
+   window, `sys.modules` or settings mutated by file order.

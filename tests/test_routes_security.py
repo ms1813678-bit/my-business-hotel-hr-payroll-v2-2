@@ -1404,7 +1404,7 @@ def test_security_roster_upload_preview_and_explicit_day_approval(client, monkey
         files={"file": ("security.xlsx", output.getvalue(),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     )
-    assert preview.status_code == 200
+    assert preview.status_code == 200, preview.text[-1500:]
     assert "جاهز للاعتماد بعد المراجعة" in preview.text
     stage_match = re.search(r'name="stage_token" value="([^"]+)"', preview.text)
     assert stage_match
@@ -2029,7 +2029,7 @@ def test_overnight_attendance_review_prefills_clock_out_on_next_date(client):
     assert login(client).status_code == 303
     page = client.get("/attendance/review")
     assert page.status_code == 200
-    assert 'value="2026-11-02T07:03"' in page.text
+    assert 'value="2026-11-02T07:03"' in page.text, page.text[-1500:]
 
 
 def test_language_switch_persists_and_renders_chinese_ltr(client):
@@ -3144,7 +3144,7 @@ def test_an_unmapped_import_issue_code_reaches_the_owner_as_a_sentence(client):
     assert login(client).status_code == 303
     page = client.get(f"/attendance/import/{batch_id}/issues")
     assert page.status_code == 200
-    assert "مشكلة في هذا السطر" in page.text
+    assert "مشكلة في هذا السطر" in page.text, page.text[-1500:]
     assert "a_code_no_map_knows" not in page.text
 
 

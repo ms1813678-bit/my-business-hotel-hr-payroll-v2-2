@@ -205,6 +205,9 @@ if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432
      PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_tests[@]}" >"$reason_log" 2>&1; then
   echo "FAIL: a test file that reads the reason table did not pass. Its own output follows:"
   sed 's/^/  /' "$reason_log"
+  # Some of these failures do not reproduce. Before rerunning anything, read docs/known-flakes.md and save this run's
+  # log: a rerun destroys the only evidence there is.
+  echo "  (if this failure does not reproduce, save this log under docs/gate-failures/ and add it to docs/known-flakes.md)"
   status=1
 fi
 reason_line=$(grep -E '[0-9]+ (passed|failed)' "$reason_log" | tail -1)
