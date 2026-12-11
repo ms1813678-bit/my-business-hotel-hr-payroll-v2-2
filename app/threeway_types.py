@@ -40,6 +40,15 @@ ISSUE_CODES: tuple[str, ...] = (
     "attendance_daily_record_not_found",        # the rest-day writer could not find the row
     "attendance_daily_record_already_approved", # the row is already approved
     "attendance_daily_record_not_reviewable",   # the row's status does not allow approval
+    # A day any readable source calls work, with no punch at all, is an absence: it goes to HR, never to the rest-day
+    # writer (11 Dec 2026). A holiday that also carries a leave receipt is the same kind of "do not guess".
+    "attendance_rest_day_is_absence",
+    "attendance_rest_day_leave_receipt_recorded",
+    # The lock lives in the writer itself. One code, and the suffix names the lock that is actually holding, so the
+    # screen can say which one instead of a generic line (11 Dec 2026).
+    "attendance_rest_day_month_locked:leave_month_closed",
+    "attendance_rest_day_month_locked:payroll_approved",
+    "attendance_rest_day_month_locked:attendance_month_approved",
 )
 
 

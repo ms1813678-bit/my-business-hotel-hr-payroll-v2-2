@@ -112,6 +112,26 @@ def notes_payload(raw):
 REST, LEAVE, UNKNOWN, WORK = 'rest', 'leave', 'unknown', 'work'
 
 
+def department_code_of(payload):
+    """The department file's own code for the day, read from the stored notes.
+
+    The cell first, then the department value inside an issue's difference. One reader, because `rest_day_state` and the
+    rest-day writer must see the same code: the state collapses P into "rest" whenever the schedule cell says OFF, and
+    a P with no punch is an absence, not a rest day (11 Dec 2026).
+    """
+    payload = payload or {}
+    code = str(payload.get('code') or '').strip().upper()
+    if code:
+        return code
+    for issue in payload.get('issues') or []:
+        if not isinstance(issue, dict):
+            continue
+        code = str((issue.get('difference') or {}).get('department') or '').strip().upper()
+        if code:
+            return code
+    return ''
+
+
 def rest_day_state(*, payload, official_holiday=False):
     """What this day is: a rest day, a leave day, a work day, or a day the notes cannot describe.
 
@@ -125,7 +145,7 @@ def rest_day_state(*, payload, official_holiday=False):
         # A recorded official holiday is a rest day by its date, so it needs no notes to say so. Any other day whose
         # notes cannot be read is unknown, not rest.
         return REST if official_holiday else UNKNOWN
-    department_code = str(payload.get('code') or '').strip().upper()
+    department_code = department_code_of(payload)
     schedule_rest = False
     for issue in payload.get('issues') or []:
         if not isinstance(issue, dict):
@@ -135,8 +155,6 @@ def rest_day_state(*, payload, official_holiday=False):
         difference = issue.get('difference') or {}
         if str(difference.get('schedule') or '').strip().upper() in REST_DAY_VALUES:
             schedule_rest = True
-        if not department_code:
-            department_code = str(difference.get('department') or '').strip().upper()
     if department_code in LEAVE_CODES:
         return LEAVE
     if official_holiday or schedule_rest or department_code == 'W':

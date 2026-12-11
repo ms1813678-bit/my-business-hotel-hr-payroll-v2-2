@@ -52,8 +52,24 @@ LISTABLE_SKIP_REASONS = frozenset({
     "attendance_rest_day_has_punches",
     "attendance_rest_day_not_a_rest_day",
     "attendance_rest_day_is_a_leave_day",
+    "attendance_rest_day_is_absence",
+    "attendance_rest_day_leave_receipt_recorded",
+    # One lock code, and the writer adds the lock that is holding after a colon (`...:payroll_approved`). The list
+    # matches the prefix before the colon, so the day is still listed and still carries its own sentence.
+    "attendance_rest_day_month_locked",
     "auto_approval_no_attendance_day",
 })
+
+
+def is_listable_skip_reason(code) -> bool:
+    """True when the writer's refusal code is one the review lists, suffix or not.
+
+    The month-lock refusal names the lock after a colon so the screen can say which one is holding. Reading the base
+    code here keeps one list entry covering the three locks instead of three near-identical entries (11 Dec 2026).
+    """
+    if not isinstance(code, str):
+        return False
+    return code.split(":", 1)[0] in LISTABLE_SKIP_REASONS
 
 RUN_ACTION = "threeway_review_run"
 LISTED_ACTION = "threeway_review_listed"
@@ -235,7 +251,7 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
             else:
                 result.skipped += 1
                 result.skip_reasons[outcome] = result.skip_reasons.get(outcome, 0) + 1
-                if outcome in LISTABLE_SKIP_REASONS:
+                if is_listable_skip_reason(outcome):
                     # The day was not approved and it still needs HR. It is listed with the writer's own refusal as its
                     # issue, so the open count, the review list and the screen carry the same day and the same reason
                     # instead of a skip that only a run summary mentions (11 Dec 2026).

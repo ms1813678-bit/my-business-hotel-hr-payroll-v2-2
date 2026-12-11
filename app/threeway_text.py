@@ -63,6 +63,26 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "فيه مصدر مسجل بيقول إن اليوم ده إجازة، مش راحة: الإجازة بتتخصم من الرصيد ومكانها مسار الإجازات، مش اعتماد راحة. راجع اليوم من شاشة الإجازات.",
         "A recorded source says this day is a leave, not a rest day: a leave is charged against the balance and belongs to the leave path, not a rest-day approval. Review the day on the leave screen.",
         "已登记的数据来源显示当天是请假而非休息日：请假会扣减余额，应走请假流程，而不是休息日审批。请在请假页面核对该天。"),
+    "attendance_rest_day_is_absence": (
+        "مصدر مسجل بيقول إن اليوم ده شغل (كود P أو وردية) ومفيش بصمة خالص: ده غياب، مش راحة. اليوم مش بيتعتمد راحة وبيتبعت لمراجعة الموارد البشرية تحدد غياب أو إجازة.",
+        "A recorded source says this day is work (code P or a shift) and there is no punch at all: this is an absence, not a rest day. The day is not approved as rest; it goes to HR to record an absence or a leave.",
+        "已登记的数据来源显示当天为工作日（P 代码或排班），且完全没有打卡记录：这属于缺勤，不是休息日。该天不会按休息日审批，将交给人事登记缺勤或请假。"),
+    "attendance_rest_day_leave_receipt_recorded": (
+        "اليوم عطلة رسمية وفيه إيصال إجازة مسجل لنفس الموظف في نفس اليوم: مش هنخمّن مين صاحب اليوم. اليوم محتاج قرار من الموارد البشرية قبل أي اعتماد، والإجازة سايبينها في الرصيد لحد ما القرار يتسجل.",
+        "This day is an official holiday and the same employee has a recorded leave receipt for it: the day is not guessed either way. HR decides before anything is approved, and the leave stays in the balance until that decision is recorded.",
+        "当天是法定节假日，且同一员工当天有已登记的请假记录：不会猜测归属。需要人事先决定再审批，在决定登记前请假仍保留在余额中。"),
+    "attendance_rest_day_month_locked:leave_month_closed": (
+        "شهر الإجازات مقفول، فمينفعش يتكتب فيه اعتماد راحة. افتح الشهر أو راجع اليوم من شاشة الإجازات المقفولة.",
+        "The leave month is closed, so no rest-day approval can be written into it. Reopen the month or review the day from the closed-leave screen.",
+        "请假月份已关闭，无法写入休息日审批。请重新打开该月，或从已关闭请假页面核对该天。"),
+    "attendance_rest_day_month_locked:payroll_approved": (
+        "مسير الرواتب لهذا الشهر معتمد أو مقفول، فاعتماد يوم راحة بعده هيغيّر أرقام اتصرفت. افتح المسير أو راجع اليوم قبل أي اعتماد.",
+        "The payroll run for this month is approved or closed, so approving a rest day now would change figures that were already settled. Reopen the run or review the day before approving.",
+        "本月工资单已批准或已关闭，现在审批休息日会改变已结算的数字。请重新打开工资单，或先核对该天再审批。"),
+    "attendance_rest_day_month_locked:attendance_month_approved": (
+        "شهر الحضور معتمد، فمينفعش يتكتب فيه اعتماد راحة. راجع الشهر أو افتحه قبل اعتماد اليوم.",
+        "The attendance month is approved, so no rest-day approval can be written into it. Review or reopen the month before approving this day.",
+        "考勤月份已批准，无法写入休息日审批。请先核对或重新打开该月，再审批该天。"),
     "attendance_approving_admin_required": (
         "الاعتماد محتاج مستخدم موارد بشرية مسجل. سجّل الدخول تاني وأعد المحاولة.",
         "The approval needs a signed-in HR user. Sign in again and retry.",

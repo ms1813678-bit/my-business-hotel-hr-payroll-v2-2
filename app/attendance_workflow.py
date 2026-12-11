@@ -5,12 +5,28 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, date, datetime, timedelta, timezone
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.models import (
+    AttendanceDailyRecord,
+    AttendanceImportBatch,
+    AttendanceImportIssue,
+    AttendanceMonth,
+    AttendancePunch,
+    AuditLog,
+    Employee,
+    EmployeeChange,
+    EmployeeServicePeriod,
+    LeaveHoliday,
+    LeaveRecord,
+    LeaveRegisterEntry,
+    SecurityShiftAssignment,
+    ShiftPattern,
+)
 from app.month_lock import month_lock
 from app.security_department import resolve_security_department
-from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, LeaveRegisterEntry, SecurityShiftAssignment, ShiftPattern)
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
 
 OFFICIAL_HOLIDAY_NOTE = "attendance_on_official_holiday"
@@ -1038,12 +1054,19 @@ def _day_is_a_recorded_rest_day(db, record) -> bool:
     the leave consumption path, and closing it as rest would steal the employee's leave balance and make the month look
     cleaner than it is (11 Dec 2026). The day is refused, never guessed.
     """
-    from app.department_mismatch_review import LEAVE, REST, WORK, notes_payload, rest_day_state
+    from app.department_mismatch_review import (
+        LEAVE,
+        REST,
+        WORK,
+        department_code_of,
+        notes_payload,
+        rest_day_state,
+    )
     from app.schedule_return import facts_from_cell, week_cells
 
     holiday = db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None
     # A recorded leave receipt on an official holiday: the writer cannot know whether the holiday or the leave owns the
-    # day, so it refuses by name and the day goes to HR instead of spending the employee's leave silently (Main,
+    # day, so it refuses by name and the day goes to HR instead of spending the employee's leave silently (
     # 11 Dec 2026). Guessing here is the one thing that costs the employee balance.
     if holiday and db.scalar(
             select(LeaveRecord.id).where(
@@ -1053,14 +1076,19 @@ def _day_is_a_recorded_rest_day(db, record) -> bool:
                 LeaveRecord.status != "cancelled",
             )) is not None:
         raise ValueError("attendance_rest_day_leave_receipt_recorded")
-    payload_state = rest_day_state(payload=notes_payload(record.review_notes), official_holiday=holiday)
+    payload = notes_payload(record.review_notes)
+    payload_state = rest_day_state(payload=payload, official_holiday=holiday)
+    # The state collapses a department P into "rest" when the schedule cell says OFF, so the code is read on its own:
+    # OFF in the table with P in the department file is an absence with no punch, and it used to be approved as rest
+    # (11 Dec 2026).
+    department_code = department_code_of(payload)
     if payload_state == LEAVE:
         raise ValueError("attendance_rest_day_is_a_leave_day")
     # The guard collects the signals instead of returning on the first one: the table cell OFF used to answer REST
     # before the department file was read, so a department code P with no punch was approved as a rest day. A day any
     # readable source calls work, with no punch at all, is an absence: it goes to HR, never to the rest-day writer
-    # (Main, 11 Dec 2026).
-    work_signal = payload_state == WORK
+    # (11 Dec 2026).
+    work_signal = payload_state == WORK or department_code == "P"
     rest_signal = payload_state == REST
     for row in week_cells(db, record.work_date, record.work_date):
         if row[0] != record.employee_id:
@@ -1108,7 +1136,7 @@ def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):
     if any(getattr(record, name) is not None for name in REST_DAY_PUNCH_FIELDS):
         raise ValueError("attendance_rest_day_has_punches")
     # The lock lives in the writer, not only in the caller: an approved attendance month, a closed leave month or an
-    # approved payroll run refuses the write even when the caller forgot to check (Main, 11 Dec 2026). One code, and
+    # approved payroll run refuses the write even when the caller forgot to check (11 Dec 2026). One code, and
     # the message names the lock that is actually holding.
     lock = month_lock(db, record.work_date, record.work_date)
     if lock:

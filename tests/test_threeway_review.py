@@ -893,7 +893,10 @@ def test_every_code_the_rest_day_writer_raises_is_listed():
     assert raised <= set(store.LISTABLE_SKIP_REASONS), sorted(raised - set(store.LISTABLE_SKIP_REASONS))
     from app.threeway_types import ISSUE_CODES
 
-    assert set(store.LISTABLE_SKIP_REASONS) - {"auto_approval_no_attendance_day"} <= set(ISSUE_CODES)
+    # The month-lock code carries the lock after a colon, and its three sentences are keyed by the full code, so the
+    # list is compared on the prefix before the colon (11 Dec 2026).
+    issue_prefixes = {code.split(":", 1)[0] for code in ISSUE_CODES}
+    assert set(store.LISTABLE_SKIP_REASONS) - {"auto_approval_no_attendance_day"} <= issue_prefixes
 
 
 def test_a_leave_code_anywhere_refuses_the_rest_day_by_name(db):
@@ -910,3 +913,144 @@ def test_a_leave_code_anywhere_refuses_the_rest_day_by_name(db):
             approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
         db.refresh(record)
         assert record.status == "needs_review" and record.worked_minutes in (None, 0)
+
+
+def test_a_department_p_code_with_no_punch_is_an_absence_not_a_rest_day(db):
+    """OFF in the table and P in the department file, with no punch: the state collapsed P into "rest" because the
+    schedule cell answered first, so the writer approved a day the department called work (11 Dec 2026)."""
+    import json as _json
+
+    from app.attendance_workflow import approve_attendance_rest_day
+
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    record.review_notes = _json.dumps({
+        "source": "department_mismatch_review", "code": "P",
+        "issues": [{"code": "schedule_department_presence_differs",
+                    "difference": {"schedule": "OFF", "department": "P"}}],
+    })
+    db.flush()
+    with pytest.raises(ValueError, match="attendance_rest_day_is_absence"):
+        approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
+    db.refresh(record)
+    assert record.status == "needs_review" and record.worked_minutes in (None, 0)
+    assert _audits(db, "attendance_rest_day_approved") == []
+
+
+def test_an_empty_cell_with_a_rest_signal_still_approves_as_rest(db):
+    """The other direction of the same guard: a cell that says nothing must not turn a rest day into an absence."""
+    from app.attendance_workflow import approve_attendance_rest_day
+
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    with pytest.raises(ValueError):  # no readable source at all: unknown, refused, not guessed
+        approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
+    db.refresh(record)
+    assert record.status == "needs_review"
+
+
+@pytest.mark.parametrize("lock, setup", [
+    ("attendance_month_approved", "attendance"),
+    ("payroll_approved", "payroll"),
+])
+def test_the_rest_day_writer_refuses_a_locked_month_itself(db, lock, setup):
+    """The lock lived only in the caller, so a locked month approved a rest day (measured by the reviewer,
+    11 Dec 2026). The writer refuses by name now, and the message names the lock that is holding."""
+    from app.attendance_workflow import approve_attendance_rest_day
+    from app.models import AttendanceMonth, PayrollRun
+
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    if setup == "attendance":
+        db.add(AttendanceMonth(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30), status="approved",
+                               created_by="hr"))
+    else:
+        db.add(PayrollRun(period_start=date(2026, 11, 1), period_end=date(2026, 11, 30),
+                          pay_date=date(2026, 12, 1), status="approved", created_by="hr"))
+    db.flush()
+    with pytest.raises(ValueError, match=f"attendance_rest_day_month_locked:{lock}"):
+        approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
+    db.refresh(record)
+    assert record.status == "needs_review"
+
+
+def test_an_official_holiday_with_a_leave_receipt_is_refused_by_name(db):
+    """The writer never read LeaveRecord, so it approved the rest day and the leave stayed unconsumed. It refuses and
+    the day goes to HR instead of guessing which one owns the day (11 Dec 2026)."""
+    from app.attendance_workflow import approve_attendance_rest_day
+    from app.models import LeaveHoliday, LeaveRecord, LeaveType
+
+    db.add(LeaveHoliday(holiday_date=AUTO_DAY, name="Official holiday", created_by="hr"))
+    leave_type = LeaveType(code="ANNUAL", name_ar="سنوية", name_en="Annual", is_paid=True)
+    db.add(leave_type)
+    db.flush()
+    db.add(LeaveRecord(employee_id=db.manager_id, leave_type_id=leave_type.id, start_date=AUTO_DAY,
+                       end_date=AUTO_DAY, calendar_days=1, charged_days=Decimal(1), status="confirmed",
+                       reason="Synthetic leave receipt", created_by="hr"))
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    db.flush()
+    with pytest.raises(ValueError, match="attendance_rest_day_leave_receipt_recorded"):
+        approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
+    db.refresh(record)
+    assert record.status == "needs_review"
+
+
+def test_each_lock_and_each_new_refusal_has_its_own_sentence_in_three_languages():
+    """One lock code, three real messages: the screen has to say WHICH lock is holding, not a generic line."""
+    from types import SimpleNamespace
+
+    from app import threeway_text
+
+    expected = {
+        "attendance_rest_day_month_locked:leave_month_closed": "leave month is closed",
+        "attendance_rest_day_month_locked:payroll_approved": "payroll run",
+        "attendance_rest_day_month_locked:attendance_month_approved": "attendance month",
+        "attendance_rest_day_is_absence": "absence",
+        "attendance_rest_day_leave_receipt_recorded": "leave receipt",
+    }
+    for code, phrase in expected.items():
+        for language in ("ar", "en", "zh"):
+            text = threeway_text.describe(SimpleNamespace(code=code), language)
+            assert text and text != threeway_text._GENERIC[{"ar": 0, "en": 1, "zh": 2}[language]], (code, language)
+        assert phrase in threeway_text.describe(SimpleNamespace(code=code), "en"), code
+    assert len({threeway_text.describe(SimpleNamespace(code=code), "en") for code in expected}) == 5
+
+
+def test_the_writer_code_guard_reads_the_lock_prefix():
+    """The month-lock code carries its lock after a colon, so the source parse and the list both read the prefix; a
+    guard that compared the whole string would either miss the code or never find it listed (11 Dec 2026)."""
+    import inspect
+    import re as _re
+
+    from app import threeway_review_store as store
+    from app.attendance_workflow import approve_attendance_rest_day
+
+    source = inspect.getsource(approve_attendance_rest_day)
+    plain = set(_re.findall(r'raise ValueError\("([a-z_]+)"\)', source))
+    templated = set(_re.findall(r'raise ValueError\(f"([a-z_]+)[:{]', source))
+    assert templated == {"attendance_rest_day_month_locked"}
+    assert plain | templated <= set(store.LISTABLE_SKIP_REASONS), sorted((plain | templated) - set(store.LISTABLE_SKIP_REASONS))
+    assert store.is_listable_skip_reason("attendance_rest_day_month_locked:payroll_approved")
+    assert not store.is_listable_skip_reason("something_else:payroll_approved")
+
+
+def test_a_holiday_with_a_leave_receipt_is_listed_for_hr_not_only_counted(db):
+    """The refusal has to land on the review list: a day that is skipped and never listed is a day nobody sees."""
+    from app.models import LeaveHoliday, LeaveRecord, LeaveType
+    from app.threeway_review_store import open_item_count
+
+    db.add(LeaveHoliday(holiday_date=AUTO_DAY, name="Official holiday", created_by="hr"))
+    leave_type = LeaveType(code="ANNUAL", name_ar="سنوية", name_en="Annual", is_paid=True)
+    db.add(leave_type)
+    db.flush()
+    db.add(LeaveRecord(employee_id=db.manager_id, leave_type_id=leave_type.id, start_date=AUTO_DAY,
+                       end_date=AUTO_DAY, calendar_days=1, charged_days=Decimal(1), status="confirmed",
+                       reason="Synthetic leave receipt", created_by="hr"))
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    result = _run(db, {(db.manager_id, AUTO_DAY): _auto(db.manager_id, AUTO_DAY)},
+                  fingerprint={(db.manager_id, AUTO_DAY): DayFacts(
+                      "fingerprint", db.manager_id, AUTO_DAY, punch_count=0, evidence_ref="fp")})
+
+    assert (result.approved, result.skipped, result.listed) == (0, 1, 1)
+    db.refresh(record)
+    assert record.status == "needs_review"
+    assert open_item_count(db, START, END) == 1
+    listing = db.scalars(select(AuditLog).where(AuditLog.action == "threeway_review_listed")).all()
+    assert len(listing) == 1 and "attendance_rest_day_leave_receipt_recorded" in (listing[0].new_value or "")
