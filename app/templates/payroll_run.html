@@ -113,7 +113,7 @@
 
   <section class="notice">
     <h2>تفاصيل الرواتب</h2>
-    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: <bdi>{{ totals.gross|fmt_money }}</bdi> · <span>إجمالي الخصومات</span>: <bdi>{{ totals.deductions|fmt_money }}</bdi>{% if totals.leave_cash %} · <span>بدل رصيد الإجازات</span>: <bdi>{{ totals.leave_cash|fmt_money }}</bdi>{% endif %} · <span>إجمالي الصافي</span>: <strong><bdi>{{ totals.net|fmt_money }}</bdi></strong> · <span>إجمالي المدفوع</span>: <bdi>{{ totals.paid|fmt_money }}</bdi> · <span>إجمالي المتبقي</span>: <bdi>{{ totals.due|fmt_money }}</bdi></p>
+    <p><span>عدد الموظفين</span>: {{ totals.count }} · <span>إجمالي المستحقات</span>: <bdi data-total="gross">{{ totals.gross|printed_pounds }}</bdi> · <span>إجمالي الخصومات</span>: <bdi data-total="deductions">{{ totals.deductions|printed_pounds }}</bdi>{% if totals.leave_cash %} · <span>بدل رصيد الإجازات</span>: <bdi>{{ totals.leave_cash|printed_pounds }}</bdi>{% endif %} · <span>إجمالي الصافي</span>: <strong><bdi data-total="net">{{ totals.net|printed_pounds }}</bdi></strong> · <span>إجمالي المدفوع</span>: <bdi>{{ totals.paid|printed_pounds }}</bdi> · <span>إجمالي المتبقي</span>: <bdi>{{ totals.due|printed_pounds }}</bdi>{% if totals.gap %} · <span>فرق التقريب</span>: <bdi data-total="gap">{{ totals.gap|printed_pounds }}</bdi>{% endif %}</p>
     <p><input type="search" id="employee-search" placeholder="ابحث بالاسم أو الكود" aria-label="ابحث بالاسم أو الكود"></p>
     <div class="payroll-cards">
     {% for item in items %}

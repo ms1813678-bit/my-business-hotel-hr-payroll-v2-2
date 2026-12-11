@@ -4046,15 +4046,23 @@ def payroll_run_page(
                 if employee is not None:
                     missing_employees.append(
                         f"{employee.code} — {_name_label(employee, getattr(request.state, 'language', 'ar'))}")
-        zero = money(Decimal("0.00"))
+        # The page's totals are the register's own: the sum of the printed cells, so the header, the cards and the
+        # printed sheet read the same figure instead of 6,733.33 beside 6,733 beside 6,155 (11 Dec 2026).
+        from app.payroll_register import printed_totals
+        from app.print_amounts import printed_total
+
+        printed_gross, printed_deductions, printed_net = printed_totals(items)
         totals = {
             "count": len(items),
-            "gross": money(sum(financials[item.id]["gross"] for item in items)) if items else zero,
-            "deductions": money(sum(financials[item.id]["deductions"] for item in items)) if items else zero,
-            "net": money(sum(Decimal(item.net_pay) for item in items)) if items else zero,
-            "leave_cash": money(sum(financials[item.id]["leave_cash"] for item in items)) if items else zero,
-            "paid": money(sum(summaries[item.id][0] for item in items)) if items else zero,
-            "due": money(sum(summaries[item.id][1] for item in items)) if items else zero,
+            "gross": printed_gross,
+            "deductions": printed_deductions,
+            "net": printed_net,
+            "leave_cash": printed_total([financials[item.id]["leave_cash"] for item in items]),
+            "paid": printed_total([summaries[item.id][0] for item in items]),
+            "due": printed_total([summaries[item.id][1] for item in items]),
+            # Earnings minus deductions is the net to the pound; a row that still leaves a difference says so
+            # instead of hiding it (11 Dec 2026).
+            "gap": printed_net - (printed_gross - printed_deductions),
         }
         # What-if simulation (GET, read-only): transient copies recomputed by
         # the payroll engine; nothing is written, approved or audited.

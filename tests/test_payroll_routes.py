@@ -940,3 +940,59 @@ def test_the_deduction_detail_total_is_the_card_total(payroll_client, monkeypatc
     assert sum(lines) == Decimal(total.replace(",", ""))
     for label in ("خصم السلف", "خصم الجزاءات", "خصم تأخير/انصراف مبكر"):
         assert label in footer
+
+
+def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
+    """The header summed stored piastres while the cards printed pounds: 6,733.33 beside 6,733 beside a register 6,155.
+
+    Mo, 8 Dec 2026: the register's total is the sum of the printed columns, so the page totals come from the register's
+    own function. Two items, because one item cannot show the difference: rounding each row and adding is a pound
+    below adding the exact figures and rounding once.
+    """
+    from app.models import Employee
+    from app.payroll_register import printed_totals
+
+    client = payroll_client
+    login(client)
+    run_id = create_test_payroll_run(client)
+    with client.test_session_factory.begin() as db:
+        first = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        employee = Employee(code="MY-TEST-PAY-0002", full_name="Synthetic Payroll Employee Two",
+                            department_id=first.employee_id and 1, position="Test Position",
+                            hire_date=date(2026, 10, 1), status="active",
+                            basic_salary=Decimal("9000.00"), daily_hours=Decimal("8"))
+        db.add(employee)
+        db.flush()
+        second = PayrollItem(payroll_run_id=run_id, employee_id=employee.id,
+                             employee_code_snapshot="MY-TEST-PAY-0002",
+                             employee_name_snapshot="Synthetic Payroll Employee Two",
+                             department_name_snapshot="Payroll Test Department", position_snapshot="Test Position",
+                             salary_basis=Decimal("9000.00"), base_salary=Decimal("6633.33"),
+                             daily_hours=Decimal("8"))
+        db.add(second)
+        db.flush()
+        for item in (first, second):
+            item.base_salary = Decimal("6633.33")      # prorated by calendar days
+            item.attendance_bonus = Decimal("300.17")
+            item.absence_deduction = Decimal("150.00")
+            item.net_pay = Decimal("6933")             # stored whole pounds, as the engine stores it
+    page = client.get(f"/payroll/runs/{run_id}")
+    assert page.status_code == 200
+
+    def total(name):
+        match = re.search(rf'data-total="{name}">([^<]+)<', page.text)
+        assert match, name
+        return Decimal(match.group(1).replace(",", ""))
+
+    with client.test_session_factory() as db:
+        items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)
+                           .order_by(PayrollItem.employee_id)).all()
+        earn, ded, net = printed_totals(items)
+        assert len(items) == 2
+    assert (total("gross"), total("deductions"), total("net")) == (earn, ded, net)
+    assert total("gross") - total("deductions") == total("net")
+    # Whole pounds in the header, as the cards and the register print them: the old header read 13,967.00 beside a card
+    # that printed 13,967, and "إجمالي المتبقي" carried piastres nobody can pay.
+    for name in ("gross", "deductions", "net"):
+        assert "." not in re.search(rf'data-total="{name}">([^<]+)<', page.text).group(1), name
+    assert "." not in re.search(r'إجمالي المتبقي</span>: <bdi>([^<]+)<', page.text).group(1)

@@ -254,6 +254,21 @@ def _with_rounding_gap_line(items, earn_cols, ded_cols):
     return earn_cols, ded_cols
 
 
+def printed_totals(items) -> tuple[Decimal, Decimal, Decimal]:
+    """The register's three totals: the sum of the printed cells, the way the panel above the table prints them.
+
+    One implementation for the printed sheet and for the payroll run page: the page's header summed the stored
+    figures with their piastres while the cards beside it printed whole pounds, so the same month read 6,733.33 in
+    the header, 6,733 on the card and 6,155 in the register (11 Dec 2026). The rounding-gap column is part of the
+    earnings or the deductions here exactly as it prints, so earnings minus deductions is the net to the pound.
+    """
+    earn_cols, ded_cols = register_columns(items)
+    earn_cols, ded_cols = _with_rounding_gap_line(items, earn_cols, ded_cols)
+    return (printed_total([_printed_earn(item, earn_cols) for item in items]),
+            printed_total([_printed_ded(item, ded_cols) for item in items]),
+            printed_total([_net_column(item) for item in items]))
+
+
 def _money(value: Decimal) -> str:
     """Printed money on the register: whole pounds (Mo, 6 Dec 2026, restated 7 Dec 2026).
 
@@ -385,9 +400,7 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
 
     # The panel above the table prints the same figures as the total row beneath it: the sum of the printed lines,
     # so three printed 396s read 1,188 in both places instead of 1,188 below and 1,187 above (8 Dec 2026 decisions item 14 (PROJECT_DECISIONS_NOTEBOOK_AR.md) — the total is the sum of the printed cells).
-    totals_earn = printed_total([_printed_earn(i, earn_cols) for i in items])
-    totals_ded = printed_total([_printed_ded(i, ded_cols) for i in items])
-    totals_net = printed_total([_net_column(i) for i in items])
+    totals_earn, totals_ded, totals_net = printed_totals(items)
 
     # Header: the hotel name and the title block beside the logo, one row (the logo used to sit
     # above the name here).
