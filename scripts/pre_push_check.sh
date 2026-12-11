@@ -27,6 +27,16 @@ if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
   exit 1
 fi
 status=0
+# What this run actually covered. A gate that passes while covering nothing is the failure this script keeps meeting:
+# a grep that used one pattern, a 2>/dev/null on the diff that feeds it, a step that prints a note when its server is
+# missing. Zero coverage is therefore a failure here, not a quiet pass, and the last lines print the counts.
+files_checked=0
+tests_run=0
+gates_run=0
+if [ -z "$(git diff --name-only "$base"...HEAD)" ]; then
+  echo "FAIL: nothing differs between '$base' and HEAD, so there is nothing for this gate to check"
+  exit 1
+fi
 
 # 0. Every app module an import names exists, unless the import is guarded. A missing file broke the pushed branch on
 #    11 Dec 2026 while the working tree stayed green, so this runs before anything that can pass for the wrong reason.
@@ -91,15 +101,25 @@ while IFS= read -r file; do reason_tests+=("$file"); done < <(
       grep -lF -f <(printf '%s\n' "${touched[@]}") tests/test_*.py
     fi
   } | sort -u)
-if [ "${#reason_tests[@]}" -gt 0 ]; then
-  echo "reason-table tests: ${reason_tests[*]}"
-  if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
-       SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
-       PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_tests[@]}"; then
-    echo "FAIL: a test file that reads the reason table did not pass"
-    status=1
-  fi
+if [ "${#reason_tests[@]}" -eq 0 ]; then
+  echo "FAIL: the derived test list is empty - the rule or its patterns are wrong, and an empty list runs nothing"
+  exit 1
 fi
+echo "derived test files: ${#reason_tests[@]}"
+reason_log=$(mktemp)
+if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+     SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+     PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_tests[@]}" >"$reason_log" 2>&1; then
+  echo "FAIL: a test file that reads the reason table did not pass. Its own output follows:"
+  sed 's/^/  /' "$reason_log"
+  status=1
+fi
+reason_line=$(grep -E '[0-9]+ (passed|failed)' "$reason_log" | tail -1)
+echo "reason-table tests: ${reason_line:-no result line}"
+reason_passed=$(printf '%s' "$reason_line" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' || true)
+tests_run=$((tests_run + ${reason_passed:-0}))
+files_checked=$((files_checked + ${#reason_tests[@]}))
+rm -f "$reason_log"
 
 # 4. The i18n gates. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
 #    the third time today. If the gate cannot run at all - wrong interpreter, missing settings - that is a failure, not
@@ -117,11 +137,15 @@ for gate in "scripts/i18n_audit.py --check" "scripts/i18n_backend_audit.py --che
     echo "  (if this says the program cannot start, the interpreter or the settings are wrong: fix that, do not skip)"
     status=1
   fi
+  gates_run=$((gates_run + 1))
   rm -f "$gate_log"
 done
 
 changed=$(git diff --name-only "$base"...HEAD -- '*.py')
+changed_count=$(printf '%s\n' $changed | grep -c . || true)
+echo "ruff delta: ${changed_count:-0} Python file(s) in this diff"
 if [ -n "$changed" ]; then
+  files_checked=$((files_checked + changed_count))
   if ! ruff_added=$("${PYTHON:-python3}" scripts/pre_push_ruff_delta.py "$base" $changed); then
     echo "FAIL: ruff reports errors this branch adds:"
     printf '%s\n' "$ruff_added" | sed 's/^/  /'
@@ -166,5 +190,10 @@ else
   rm -f "$pg_log"
 fi
 
+echo "coverage: ${files_checked} file(s) inspected, ${tests_run} test(s) run, ${gates_run} gate(s) run"
+if [ "$tests_run" -eq 0 ] || [ "$gates_run" -eq 0 ]; then
+  echo "FAIL: this run covered nothing (${tests_run} tests, ${gates_run} gates), so passing means nothing"
+  exit 1
+fi
 [ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, four i18n gates and initialize_database green, no ruff error added, source pins match, PostgreSQL acceptance list green)"
 exit "$status"
