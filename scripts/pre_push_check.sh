@@ -1,5 +1,5 @@
 #!/bin/bash
-# Five checks that must pass before a push, because each of them has failed after one.
+# Six checks that must pass before a push, because each of them has failed after one.
 #
 # 1. Every tracked tests/test_*.py has a measured weight in scripts/ci_linux_seconds.json. The Linux plan refuses to
 #    distribute an unweighted file and the run dies in planning, so a missing weight means the push tests nothing.
@@ -21,6 +21,13 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 base="${1:-origin/ui-overhaul}"
 status=0
+
+# 0. Every app module an import names exists, unless the import is guarded. A missing file broke the pushed branch on
+#    11 Dec 2026 while the working tree stayed green, so this runs before anything that can pass for the wrong reason.
+if ! python3 scripts/check_missing_modules.py; then
+  echo "FAIL: an import names a module that is not in the repository"
+  status=1
+fi
 
 missing=$(python3 - "$base" <<'PY'
 import json, subprocess, sys

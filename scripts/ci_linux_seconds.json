@@ -1,5 +1,5 @@
 {
-  "qualification": "Added 10 Dec 2026 after the weights were written: tests/test_leave_cash_out_cancellation.py 6 s (14 tests including the six mutation cases, development box, pytest start to exit, rounded up), test_payroll_carry_in_release.py 2 s. Linux planning seconds, measured: the larger of run 47585886103 (148fef5, a fast day) and run 47643395646 (590a065, the busy day that lost session 3 of 5 to the 1800 s cap). A file owns its first test to the next file's first test inside its session, so the map sums to the wall time a session spends in tests. Files that never ran in either log are wall measurements on the development box, not guesses. Every tracked test file of the leave shard is present; the cycle file plans alone. Planning values, not a runtime guarantee. No Windows borrowing. Added 10 Dec 2026: the files this batch created, weighed by their wall time on the development box (pytest start to exit, rounded up to the second), not by a summary line: test_arabic_amount_words_table.py 3 s, test_attendance_reason_suffixes.py 3 s, test_batch24_department_chinese_name.py 6 s, test_batch24_middle_month_hole.py 3 s, test_batch24_number_and_name.py 2 s, test_batch24_preview_and_schedule.py 2 s, test_clearance_print_refusal_reason.py 4 s, test_deduction_detail.py 3 s, test_document_latin_name.py 2 s, test_forms_chinese_labels_from_template.py 3 s, test_latin_names_common.py 2 s, test_leave_month_earning_refusal_reason.py 2 s, test_leave_termination_refusal_reason.py 3 s, test_no_vendor_logo_survives.py 2 s, test_payroll_identity_snapshots.py 3 s, test_pdf_footer_font.py 3 s, test_recorded_net_matches_printed.py 3 s, test_salary_certificate_name_and_words.py 2 s, test_screen_money_formatting.py 2 s, test_staff_action_priced_by_kind.py 2 s. Added 10 Dec 2026 with the monthly attendance grid reader: tests/test_attendance_month_grid.py 2 s (60 tests, three measured runs of 1.13-1.16 s on the development box, pytest start to exit, rounded up). tests/test_payroll_routes.py raised 2 s to 4 s on 10 Dec 2026 when the open-review-item warning test joined it (the file measured 4.64 s from pytest start to exit on the development box). tests/test_department_workbook_store.py raised 5 s to 6 s on 10 Dec 2026 when the epoch and broken-container refusals became two tests (the file measured 4.99 s for 31 tests). tests/test_report_breakdown_outputs.py 3 s (4 tests, 2.12 s) and tests/test_report_breakdown_rounding.py 2 s (15 tests, 1.31 s), measured on the development box on 10 Dec 2026 after the plan refused to run without them. tests/test_no_relay_phrasing_in_the_repo.py 3 s (1 test, 2.13 s, reads every tracked text file), measured 10 Dec 2026.",
+  "qualification": "Added 10 Dec 2026 after the weights were written: tests/test_leave_cash_out_cancellation.py 6 s (14 tests including the six mutation cases, development box, pytest start to exit, rounded up), test_payroll_carry_in_release.py 2 s. Linux planning seconds, measured: the larger of run 47585886103 (148fef5, a fast day) and run 47643395646 (590a065, the busy day that lost session 3 of 5 to the 1800 s cap). A file owns its first test to the next file's first test inside its session, so the map sums to the wall time a session spends in tests. Files that never ran in either log are wall measurements on the development box, not guesses. Every tracked test file of the leave shard is present; the cycle file plans alone. Planning values, not a runtime guarantee. No Windows borrowing. Added 10 Dec 2026: the files this batch created, weighed by their wall time on the development box (pytest start to exit, rounded up to the second), not by a summary line: test_arabic_amount_words_table.py 3 s, test_attendance_reason_suffixes.py 3 s, test_batch24_department_chinese_name.py 6 s, test_batch24_middle_month_hole.py 3 s, test_batch24_number_and_name.py 2 s, test_batch24_preview_and_schedule.py 2 s, test_clearance_print_refusal_reason.py 4 s, test_deduction_detail.py 3 s, test_document_latin_name.py 2 s, test_forms_chinese_labels_from_template.py 3 s, test_latin_names_common.py 2 s, test_leave_month_earning_refusal_reason.py 2 s, test_leave_termination_refusal_reason.py 3 s, test_no_vendor_logo_survives.py 2 s, test_payroll_identity_snapshots.py 3 s, test_pdf_footer_font.py 3 s, test_recorded_net_matches_printed.py 3 s, test_salary_certificate_name_and_words.py 2 s, test_screen_money_formatting.py 2 s, test_staff_action_priced_by_kind.py 2 s. Added 10 Dec 2026 with the monthly attendance grid reader: tests/test_attendance_month_grid.py 2 s (60 tests, three measured runs of 1.13-1.16 s on the development box, pytest start to exit, rounded up). tests/test_payroll_routes.py raised 2 s to 4 s on 10 Dec 2026 when the open-review-item warning test joined it (the file measured 4.64 s from pytest start to exit on the development box). tests/test_department_workbook_store.py raised 5 s to 6 s on 10 Dec 2026 when the epoch and broken-container refusals became two tests (the file measured 4.99 s for 31 tests). tests/test_report_breakdown_outputs.py 3 s (4 tests, 2.12 s) and tests/test_report_breakdown_rounding.py 2 s (15 tests, 1.31 s), measured on the development box on 10 Dec 2026 after the plan refused to run without them. tests/test_no_relay_phrasing_in_the_repo.py 3 s (1 test, 2.13 s, reads every tracked text file), measured 10 Dec 2026. Added 11 Dec 2026: tests/test_check_missing_modules.py 6 s (4 tests, 5.77 s on the development box, pytest start to exit, rounded up) for the guard that runs first in scripts/pre_push_check.sh.",
   "sources": [
     "148fef50/Linux47585886103",
     "590a0650/Linux47643395646",
@@ -155,6 +155,7 @@
     "tests/test_certificate_name_block.py": 2,
     "tests/test_change_request_before_hire_refused.py": 1,
     "tests/test_change_request_latin_name.py": 3,
+    "tests/test_check_missing_modules.py": 6,
     "tests/test_ci_source_contract.py": 29,
     "tests/test_ci_weights_cover_every_test_file.py": 1,
     "tests/test_clearance_dues_line.py": 1,
@@ -567,6 +568,7 @@
     "tests/test_monthly_leave_choices.py": 3,
     "tests/test_monthly_overtime_gate.py": 7,
     "tests/test_monthly_report.py": 3,
+    "tests/test_no_relay_phrasing_in_the_repo.py": 3,
     "tests/test_no_vendor_logo_survives.py": 2,
     "tests/test_nonfinite_amount_reachability.py": 1,
     "tests/test_open_month_staff_actions.py": 9,
@@ -623,8 +625,8 @@
     "tests/test_payslip_totals_decimal.py": 1,
     "tests/test_payslip_xlsx_refusals.py": 3,
     "tests/test_pdf_cell_reshaper_cache.py": 1,
-    "tests/test_pdf_lam_alef_ligature.py": 3,
     "tests/test_pdf_footer_font.py": 3,
+    "tests/test_pdf_lam_alef_ligature.py": 3,
     "tests/test_peer_manual_1003.py": 8,
     "tests/test_pending_manual_label.py": 3,
     "tests/test_policy_refusal_message.py": 4,
@@ -657,6 +659,8 @@
     "tests/test_reopen_removed.py": 1,
     "tests/test_reopened_installment_migration_pg.py": 4,
     "tests/test_repeated_page_header.py": 4,
+    "tests/test_report_breakdown_outputs.py": 3,
+    "tests/test_report_breakdown_rounding.py": 2,
     "tests/test_report_builder.py": 3,
     "tests/test_report_earnings_include_leave_cash.py": 2,
     "tests/test_report_language_purity_separator.py": 2,
@@ -874,9 +878,6 @@
     "tests/test_zero_expiry_races_pg.py": 62,
     "tests/test_zero_independent_review.py": 11,
     "tests/test_zero_ui_owner_adversarial.py": 1,
-    "tests/test_zh_pdf_font_embedded.py": 5,
-    "tests/test_report_breakdown_outputs.py": 3,
-    "tests/test_report_breakdown_rounding.py": 2,
-    "tests/test_no_relay_phrasing_in_the_repo.py": 3
+    "tests/test_zh_pdf_font_embedded.py": 5
   }
 }
