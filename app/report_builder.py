@@ -61,7 +61,7 @@ def payroll_draft_warning(language: str) -> str:
     return PAYROLL_DRAFT_WARNING.get(language, PAYROLL_DRAFT_WARNING["ar"])
 
 
-def payroll_has_drafts(db: Session, selection: ReportSelection) -> bool:
+def payroll_has_drafts(db: Session, start_date: date, end_date: date) -> bool:
     """Whether the report's period really holds a draft payslip list or attendance that was never approved.
 
     The warning was printed on every payroll report, so a closed approved month told the reader its figures were
@@ -69,7 +69,12 @@ def payroll_has_drafts(db: Session, selection: ReportSelection) -> bool:
     decision it carries is Mo's, 7 Dec 2026 11:30: the warning appears **when the report includes** drafts or
     unapproved attendance. The condition is read from the rows, not from a flag on the run.
     """
-    start, end = selection.start_date, selection.end_date
+    # The dates are the resolved ones the report itself covers. A raw selection can carry None for both, and a Date
+    # column compared to None raises inside SQLAlchemy instead of answering - which took /reports/view down when it was
+    # opened without parameters (11 Dec 2026).
+    if start_date is None or end_date is None:
+        raise ValueError("payroll_has_drafts needs the resolved period, not an unresolved selection")
+    start, end = start_date, end_date
     draft_run = db.scalar(select(PayrollRun.id).where(
         PayrollRun.status.in_(("draft", "reopened")),
         PayrollRun.period_start <= end, PayrollRun.period_end >= start,
@@ -1629,7 +1634,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     sheet.row_dimensions[1].height = 24
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
     _full_width_row(sheet, 2)
-    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, selection):
+    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, result.start_date, result.end_date):
         sheet.append([payroll_draft_warning(language)])
         _full_width_row(sheet, sheet.max_row)
     sheet.append(headers)
@@ -1979,7 +1984,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         Paragraph(cell_(f"{L(result.title)}{_TITLE_SEP}{L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
     ]
-    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, selection):
+    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, result.start_date, result.end_date):
         story.append(Paragraph(cell_(payroll_draft_warning(language)), meta_style))
     story.append(Spacer(1, 2 * mm))
 

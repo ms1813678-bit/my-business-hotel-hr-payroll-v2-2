@@ -205,7 +205,7 @@ def test_an_approved_period_with_no_attendance_prints_no_draft_warning(seeded, m
     on drafts" above the figures, in all three languages and in every output.
     """
     with seeded() as db:
-        assert payroll_has_drafts(db, _selection()) is False
+        assert payroll_has_drafts(db, _selection().start_date, _selection().end_date) is False
         for language in ("ar", "en", "zh"):
             cells = _workbook_text(build_custom_workbook(db, _selection(), language=language))
             assert not any(DRAFT_WARNING[language] in value for value in cells), (language, cells[:6])
@@ -232,8 +232,8 @@ def test_a_period_that_holds_a_draft_run_still_prints_the_warning(seeded, monkey
         db.add(PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31), pay_date=date(2027, 1, 5),
                           status="draft", created_by="admin"))
         db.commit()
-        assert payroll_has_drafts(db, december) is True
-        assert payroll_has_drafts(db, _selection()) is False, "November stays approved"
+        assert payroll_has_drafts(db, december.start_date, december.end_date) is True
+        assert payroll_has_drafts(db, _selection().start_date, _selection().end_date) is False, "November stays approved"
         for language in ("ar", "en", "zh"):
             cells = _workbook_text(build_custom_workbook(db, december, language=language))
             assert any(DRAFT_WARNING[language] in value for value in cells), (language, cells[:6])
@@ -248,5 +248,25 @@ def test_a_period_that_holds_a_draft_run_still_prints_the_warning(seeded, monkey
                 response = client.get("/reports/view", params={**params, "fields": ["emp_name"]})
                 assert response.status_code == 200, response.status_code
                 assert DRAFT_WARNING[language] in response.text, language
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_the_report_page_opens_with_no_parameters_in_every_language(seeded, monkeypatch):
+    """/reports/view with no query at all: the default month, three languages, no crash (11 Dec 2026).
+
+    The draft condition was handed the raw selection, whose dates are None until the period is resolved, so a page
+    opened without dates raised inside SQLAlchemy and did not render at all. The i18n gate found it before pytest did.
+    """
+    monkeypatch.setattr("app.main.SessionLocal", seeded)
+    app.dependency_overrides[get_current_admin] = lambda: AdminAccount(username="plain-admin", active=True)
+    try:
+        with TestClient(app) as client:
+            for language in ("ar", "en", "zh"):
+                client.cookies.set("my_hr_language", language)
+                response = client.get("/reports/view")
+                assert response.status_code == 200, (language, response.status_code)
+                # No drafts in the fixture, so the default month prints no warning either.
+                assert DRAFT_WARNING[language] not in response.text, language
     finally:
         app.dependency_overrides.clear()

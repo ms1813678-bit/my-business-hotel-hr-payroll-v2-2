@@ -5102,7 +5102,7 @@ def view_hr_report(
             "result": result,
             "payroll_warning": (payroll_draft_warning(getattr(request.state, "language", "ar") or "ar")
                                 if selection.report_type == REPORT_TYPE_PAYROLL
-                                and payroll_has_drafts(db, selection) else None),
+                                and payroll_has_drafts(db, result.start_date, result.end_date) else None),
             "warning_sep": list_sep(request.state.language),
             "query_string": request.url.query,
             "export_query": _report_export_query(request, result),
