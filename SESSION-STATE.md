@@ -266,6 +266,20 @@ net, never against a gap derived from the net. Mutations: the old subtraction tu
 refusal turns the refusal test red.
 
 
+## The refusal has to reach the screen (11 Dec 2026)
+
+`ReportBreakdownDoesNotAddUp` inherits RuntimeError and no route caught it: `/reports/view`, `/reports/monthly.xlsx` and
+`/reports/monthly.pdf` answered a bare 500 with «تعذر إكمال العملية.», and the employee's code and the difference only
+reached the log. It now carries `employee`, `gap` and `limit`, `app/report_breakdown_refusal.py` words the refusal in
+the page's language, the view answers 409 with `report_refusal.html`, and both downloads answer 409 with the same
+sentence and write no file. `tests/test_report_breakdown_refusal_http.py` breaks one payslip by five pounds and asks
+all three routes in the three languages. Mutations: removing the view's catch turns 3 tests red, removing the workbook's
+catch turns 3 red.
+
+**Break check for the reviewer's list:** set one approved month's `PayrollItem.net_pay` five pounds below its own lines,
+then call `/reports/view`, `/reports/monthly.xlsx` and `/reports/monthly.pdf`. Expected: 409 with the employee's code
+and the difference in the page's language, and no downloaded file. A bare 500 is the defect.
+
 ## RULE (11 Dec 2026): a guard's message must be true at the moment it fires
 
 The second probe-copy step fired with "The verification probe shipped in the package." after a reinstall. The package

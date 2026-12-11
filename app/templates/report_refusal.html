@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% set active_nav='reports' %}{% block title %}{{ heading }}{% endblock %}{% block content %}
+{# The sentence and its heading are built in app/report_breakdown_refusal.py in the page's language: a payslip whose
+   lines do not add up names the employee and the difference instead of answering a bare 500 (11 Dec 2026). #}
+<section class="notice error">
+  <h1>{{ heading }}</h1>
+  <p>{{ sentence }}</p>
+</section>
+{% endblock %}

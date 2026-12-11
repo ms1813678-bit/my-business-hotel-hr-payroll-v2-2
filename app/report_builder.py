@@ -869,7 +869,16 @@ class ReportBreakdownDoesNotAddUp(RuntimeError):
     A deduction that never reached the net, or a net that disagrees with its own lines, would otherwise print under the
     name «فرق التقريب» and read as rounding. The payslip and the register already refuse that (app/payslip.py,
     app/payroll_register.py); the report refuses the same way instead of printing a document nobody can read across.
+
+    The figures travel with the exception (`employee`, `gap`, `limit`) so the screens can name the payslip and the
+    difference in the page's language; the message stays the developer's, for the log.
     """
+
+    def __init__(self, message: str, *, employee: str | None = None, gap=None, limit=None):
+        super().__init__(message)
+        self.employee = employee
+        self.gap = gap
+        self.limit = limit
 
 
 def _line_amount(item, key: str, is_deduction: bool) -> Decimal:
@@ -929,7 +938,9 @@ def _payroll_breakdown(items: list[PayrollItem]) -> list[tuple[str, Decimal, boo
     if abs(gap) > limit:
         raise ReportBreakdownDoesNotAddUp(
             f"breakdown is {gap} off the printed net for {getattr(items[0], 'employee_code_snapshot', '') or '?'}; "
-            f"whole-pound rounding explains at most {limit}")
+            f"whole-pound rounding explains at most {limit}",
+            employee=getattr(items[0], "employee_code_snapshot", None) or "?",
+            gap=gap, limit=limit)
     return [(label, gap if key == "rounding_gap" else printed_pounds(amounts[key]), is_deduction)
             for key, label, is_deduction in PAYROLL_BREAKDOWN_DEFS]
 
@@ -2472,8 +2483,21 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
             if row[key] != 0)
         limit = Decimal(figures_carrying_an_amount) / 2
         if abs(gap) > limit:
+            # Name the row that breaks it, not just the month: the owner has to know whose payslip to open.
+            offender, offender_gap = None, gap
+            for employee_id, row in per_employee.items():
+                figures = sum(1 for key in ("base", "allowances", "deductions", "advances", "carried") if row[key] != 0)
+                row_gap = rounding_gap(printed_pounds(row["net"]),
+                                       printed_pounds(row["base"]) + printed_pounds(row["allowances"]),
+                                       printed_pounds(row["deductions"]) + printed_pounds(row["advances"]),
+                                       printed_pounds(row["carried"]))
+                if abs(row_gap) > Decimal(figures) / 2:
+                    offender, offender_gap = employee_id, row_gap
+                    break
+            code = next((i.employee_code_snapshot for i in items if i.employee_id == offender), None) if offender else None
             raise ReportBreakdownDoesNotAddUp(
-                f"the month summary is {gap} off the printed net; whole-pound rounding explains at most {limit}")
+                f"the month summary is {gap} off the printed net; whole-pound rounding explains at most {limit}",
+                employee=code or "?", gap=offender_gap, limit=limit)
         return {
             **printed,
             "gap": gap,

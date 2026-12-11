@@ -183,6 +183,8 @@ from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_lateness_visibility import visibility as lateness_visibility
 from app import payroll_printed_mismatch
+from app import report_breakdown_refusal
+from app.report_builder import ReportBreakdownDoesNotAddUp
 from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_carry_in import release_carry_in
@@ -5257,6 +5259,15 @@ def view_hr_report(
         return RedirectResponse(f"/reports?error=dates&{request.url.query}", status_code=303)
     except SQLAlchemyError:
         return RedirectResponse(f"/reports?error=report&{request.url.query}", status_code=303)
+    except ReportBreakdownDoesNotAddUp as exc:
+        # A month whose printed lines do not add up is refused, and the screen names the payslip and the difference
+        # instead of a bare 500 with a generic sentence (11 Dec 2026).
+        logger.warning("report refused: %s", exc)
+        language = getattr(request.state, "language", "ar")
+        return templates.TemplateResponse(
+            request=request, name="report_refusal.html", status_code=409,
+            context={"admin": admin.username, "heading": report_breakdown_refusal.heading(language),
+                     "sentence": report_breakdown_refusal.sentence(exc, language)})
     return templates.TemplateResponse(
         request=request,
         name="report_view.html",
@@ -5536,6 +5547,11 @@ def reports_monthly_xlsx(
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="تعذر إنشاء التقرير بسبب خطأ في قاعدة البيانات.")
+    except ReportBreakdownDoesNotAddUp as exc:
+        # No workbook is written: the refusal names the payslip and the difference, and nothing half-built downloads.
+        logger.warning("monthly workbook refused: %s", exc)
+        raise HTTPException(status_code=409,
+                            detail=report_breakdown_refusal.sentence(exc, getattr(request.state, "language", "ar")))
     _save_report_copy(content, "xlsx", month_start, month_end, kind="monthly")
     filename = f"MY_HR_Monthly_{month_start.strftime('%Y-%m')}.xlsx"
     from urllib.parse import quote
@@ -5594,6 +5610,10 @@ def reports_monthly_pdf(
         raise HTTPException(status_code=400, detail=str(exc))
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="تعذر إنشاء التقرير بسبب خطأ في قاعدة البيانات.")
+    except ReportBreakdownDoesNotAddUp as exc:
+        logger.warning("monthly pdf refused: %s", exc)
+        raise HTTPException(status_code=409,
+                            detail=report_breakdown_refusal.sentence(exc, getattr(request.state, "language", "ar")))
     _save_report_copy(content, "pdf", month_start, month_end, kind="monthly")
     filename = f"MY_HR_Monthly_{month_start.strftime('%Y-%m')}.pdf"
     from urllib.parse import quote

@@ -890,6 +890,7 @@
     "tests/test_leave_policy_language.py": 3,
     "tests/test_sync_device_pair_refusals_language.py": 3,
     "tests/test_sync_setting_is_a_checked_step.py": 2,
-    "tests/test_report_summary_sheet_closes.py": 2
+    "tests/test_report_summary_sheet_closes.py": 2,
+    "tests/test_report_breakdown_refusal_http.py": 3
   }
 }
