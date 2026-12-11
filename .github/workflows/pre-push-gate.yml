@@ -17,6 +17,13 @@ jobs:
   selftest:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Importing app.config raises SystemExit(2) when its settings are missing, so collecting a test died at the first
+      # import and pytest reported zero tests (run 48735275990, job 149814080123 on 85e6fe9a). tests.yml has carried
+      # these two on the job for months; this workflow had no env at all. Nothing here opens a connection, so the
+      # database only has to be a valid URL.
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      SESSION_SECRET: ci-test-only-session-secret-not-for-production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -39,6 +46,13 @@ jobs:
     # machine uses the last pushed head, which is why its number is smaller.
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Importing app.config raises SystemExit(2) when its settings are missing, so collecting a test died at the first
+      # import and pytest reported zero tests (run 48735275990, job 149814080123 on 85e6fe9a). tests.yml has carried
+      # these two on the job for months; this workflow had no env at all. Nothing here opens a connection, so the
+      # database only has to be a valid URL.
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
+      SESSION_SECRET: ci-test-only-session-secret-not-for-production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
