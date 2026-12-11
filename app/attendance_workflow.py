@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -1082,7 +1082,7 @@ def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):
     record.approved_clock_out = None
     record.worked_minutes = 0
     record.approved_by = actor
-    record.approved_at = datetime.now(timezone.utc)
+    record.approved_at = datetime.now(UTC)
     record.status = "approved"
     record.review_notes = (
         f"{record.review_notes}; " if record.review_notes else ""
