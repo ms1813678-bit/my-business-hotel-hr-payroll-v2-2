@@ -49,3 +49,21 @@ def test_every_refusal_code_prints_its_own_sentence_in_all_three_languages():
 
 def test_the_generic_reason_code_is_never_sent():
     assert PayrollBlocked().query() == "error=blocked"
+
+
+def test_the_page_sentence_names_the_employee_in_the_page_language():
+    """A payroll page speaks one language (11 Dec 2026): the Arabic name belongs to the Arabic sentence only."""
+    params = {"employee": "مروة محمد", "emp_code": "MY-0001", "date": "15/10/2026"}
+    for language in ("en", "zh"):
+        message = refusal_message("midmonth_hours", params, language)
+        assert "Marwa Mohamed" in message, (language, message)
+        assert not any("\u0600" <= c <= "\u06ff" for c in message), (language, message)
+    assert "مروة محمد" in refusal_message("midmonth_hours", params, "ar")
+
+
+def test_a_blocker_never_stops_even_when_the_name_has_nothing_to_spell():
+    """A refusal that cannot name the employee is worse than a mixed script, so the stored name prints as it is."""
+    for stored in ("", "—", "12345"):
+        for language in ("ar", "en", "zh"):
+            message = refusal_message("absence_not_whole", {"employee": stored, "entered": "1.5"}, language)
+            assert message.strip(), (stored, language)

@@ -174,6 +174,18 @@ def latin_spelling(full_name, typed=None) -> str:
     return name if re.search(r'[A-Za-z]', name) else ''
 
 
+def spelled_name(stored, language: str, typed=None) -> str:
+    """The name in that language: the Latin spelling on an English or Chinese page, the stored name on an Arabic one.
+
+    One resolver for every page and every document (11 Dec 2026). It returns '' when an English or Chinese name has
+    nothing to spell, and the caller decides what that means: a document refuses, a page cannot.
+    """
+    name = (stored or "").strip()
+    if language not in ("en", "zh"):
+        return name
+    return latin_spelling(name, typed)
+
+
 def document_person_name(item, language: str) -> str:
     """The name a document carries: the Latin spelling on an English or Chinese sheet, the Arabic on an Arabic one.
 
@@ -181,15 +193,19 @@ def document_person_name(item, language: str) -> str:
     paid under, and the Latin snapshot is only stored when HR typed one, so an employee entered in Arabic only reached
     the English register and payslip as Arabic. The frozen Arabic snapshot is spelled here.
     """
-    arabic = (getattr(item, "employee_name_snapshot", None) or "").strip()
-    if language not in ("en", "zh"):
-        return arabic
-    latin = latin_spelling(arabic, getattr(item, "employee_name_latin_snapshot", None))
-    if not latin:
+    name = spelled_name(getattr(item, "employee_name_snapshot", None), language,
+                        getattr(item, "employee_name_latin_snapshot", None))
+    if not name and language in ("en", "zh"):
         # An English or Chinese sheet never prints the Arabic name (10 Dec 2026): it stops and asks for the
         # Latin one instead. Nothing was printed and nothing was changed when this raises.
         raise LatinNameRequired()
-    return latin
+    return name
+
+
+def ui_person_name(stored, language: str, typed=None) -> str:
+    """The name a page carries, spelled by the same resolver. A page never refuses: a name with nothing to spell
+    prints as it is stored, because a refusal message that cannot name the employee is worse than a mixed script."""
+    return spelled_name(stored, language, typed) or (stored or "").strip()
 
 
 def transliterate(name: str) -> str:

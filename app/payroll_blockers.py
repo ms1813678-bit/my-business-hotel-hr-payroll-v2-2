@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+from app.ar_translit import ui_person_name
+
 
 class PayrollBlocked(ValueError):
     """A refusal with its own reason code and the parameters its sentence prints."""
@@ -76,4 +78,8 @@ def refusal_message(error, params, language: str = "ar") -> str:
     if not texts:
         return ""
     values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit", "entered")}
+    # The page speaks one language (11 Dec 2026): an Arabic name inside the Chinese or English sentence is the same
+    # defect as an Arabic block inside a Chinese document. Spelled by the resolver the documents use, and a refusal
+    # never stops, so a name with nothing to spell prints as it is stored.
+    values["employee"] = ui_person_name(values["employee"], language, params.get("employee_latin"))
     return texts.get(language, texts["ar"]).format(**values)
