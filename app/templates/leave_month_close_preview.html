@@ -22,7 +22,8 @@
 {% for row in close_preview.rows %}<article style="padding:18px 0;border-bottom:1px solid #dbe1e7"><h3>{{ row.code }} · {{ row.name }}</h3>
 {% if row.evidence.service_evidence_missing %}<p>لا توجد خدمة موثقة؛ لا نفترض أن الموظف غير موجود.</p>{% endif %}
 {% if row.overlapping_service %}<p>توجد فترات خدمة متداخلة تحتاج تصحيحًا.</p>{% endif %}
-{% if row.evidence.unknown_days %}<p><span>أيام غير معروفة</span>: {{ row.evidence.unknown_days }}</p>{% endif %}
+{% if row.evidence.unknown_days %}<p><span>أيام غير معروفة</span>: {{ row.evidence.unknown_days }}</p>
+{% if row.registered_days %}<p>الإيصال وصل وفيه أيام مش مفهومة: راجع الأيام دي قبل ما تستخدم الملخص.</p>{% else %}<p>مفيش أي يوم مسجل للشهر: الإيصال هو المصدر الناقص، ارفع إيصال الشهر أو سجّل أيامه.</p>{% endif %}{% endif %}
 {% if row.evidence.conflicting_dates %}<p>تواريخ متعارضة</p>{% for d in row.evidence.conflicting_dates %}<p><bdi>{{ d }}</bdi></p>{% endfor %}{% endif %}
 {% if row.ready %}<p>تغطية السجل مكتملة، ليست اعتمادًا نهائيًا</p>{% endif %}
 <p>مطابقة المصدر وإتاحة الرصيد لم تُعتمدا في هذه المعاينة.</p>

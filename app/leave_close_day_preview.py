@@ -1,11 +1,20 @@
 """Read-only global close-screen evidence. No selection, backup or close mutation."""
 from calendar import monthrange
 from datetime import date
-from sqlalchemy import select,text,func
+
+from sqlalchemy import func, select, text
+
 from app.department_workbook_guard import bounded_workbook_operation
-from app.leave_policy_store import policy_read_guard
 from app.leave_payroll_days import read_payroll_days
-from app.models import Employee,EmployeeServicePeriod,LeaveRegisterEntry,LeaveMonthClose,PayrollRun
+from app.leave_policy_store import policy_read_guard
+from app.models import (
+    Employee,
+    EmployeeServicePeriod,
+    LeaveMonthClose,
+    LeaveRegisterEntry,
+    PayrollRun,
+)
+
 
 @bounded_workbook_operation
 def read_close_day_preview(db,*,month,**identity):
@@ -21,11 +30,18 @@ def read_close_day_preview(db,*,month,**identity):
     employees=db.scalars(select(Employee).order_by(Employee.id)).all()
     ids.update(e.id for e in employees if e.id not in known and e.hire_date<=last and e.status!="incomplete")
     if len(ids)>300:raise ValueError('Monthly scope exceeds bound.')
+    # Day rows recorded for the month, whatever their code. The card under «أيام غير معروفة» needs to tell a month
+    # that received nothing from a month that received days with unclear ones, and the counter itself is computed from
+    # these rows: a day is known only when a row carries a code the register understands (measured 11 Dec 2026). This
+    # stays out of the evidence digest on purpose - the digest pins the evidence, and a display count is not evidence.
+    recorded=dict(db.execute(select(LeaveRegisterEntry.employee_id,func.count()).where(
+        LeaveRegisterEntry.work_date>=month,LeaveRegisterEntry.work_date<=last).group_by(LeaveRegisterEntry.employee_id)).all())
     rows=[]
     for e in employees:
         if e.id in ids:
             result=read_payroll_days(db,employee_id=e.id,year=month.year,month=month.month,**identity)
-            rows.append(dict(employee_id=e.id,code=e.code,name=e.full_name,**{k:result[k] for k in ('evidence','ready','overlapping_service','digest')}))
+            rows.append({'employee_id':e.id,'code':e.code,'name':e.full_name,'registered_days':recorded.get(e.id,0),
+                **{k:result[k] for k in ('evidence','ready','overlapping_service','digest')}})
     return dict(rows=rows,closed=bool(db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==month.year,LeaveMonthClose.month==month.month))),
         payroll_blocked=bool(db.scalar(select(PayrollRun.id).where(PayrollRun.period_start<=last,PayrollRun.period_end>=month,PayrollRun.status.in_(('approved','closed'))))),
         backup_verified=False,source_reconciliation_accepted=False,close_allowed=False)
