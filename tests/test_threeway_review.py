@@ -786,3 +786,61 @@ def test_a_rest_day_that_carries_a_punch_is_refused_by_the_rest_day_writer(db):
         approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="اعتماد يوم راحة")
     db.refresh(record)
     assert record.status == "needs_review"
+
+
+def test_a_matching_month_prices_with_no_absence_and_no_lateness(db):
+    """Main's proof (11 Dec 2026): a full month where the sources agree - rest days included - must price clean.
+
+    Every work day is approved with the fingerprint's own times, every weekly rest is approved as a rest day by the new
+    writer, and then the very function payroll uses for absence and lateness is asked what it takes off. Nothing may be
+    taken: no absence day, no absence money, no late or early minute, no lateness money, so the net equals the basic
+    salary. An approved day with zero worked minutes must not read as an absence.
+    """
+    import json as _json
+
+    from sqlalchemy import select
+
+    from app.attendance_workflow import approve_attendance_day, approve_attendance_rest_day
+    from app.models import EmployeeServicePeriod
+    from app.payroll_workflow import employee_month_deductions
+
+    employee_id = db.cleaner_id
+    rest_payload = _json.dumps({"source": "department_mismatch_review", "code": "W", "issues": []})
+    work_days, rest_days = [], []
+    day = START
+    while day <= END:
+        if day.weekday() == 4:                      # Friday is the weekly rest in this hotel
+            record = _record(db, day, employee_id, first=None, last=None, pattern=False)
+            record.review_notes = rest_payload
+            db.flush()
+            approve_attendance_rest_day(db, record_id=record.id, actor="hr",
+                                        reason="اعتماد تلقائي: المصادر متطابقة — يوم راحة")
+            rest_days.append(day)
+        else:
+            record = _record(db, day, employee_id, first=(8, 0), last=(16, 0))
+            approve_attendance_day(db, record_id=record.id,
+                                   clock_in=datetime(day.year, day.month, day.day, 8, 0),
+                                   clock_out=datetime(day.year, day.month, day.day, 16, 0),
+                                   actor="hr", reason="مطابق للمصادر الثلاثة")
+            work_days.append(day)
+        day = date.fromordinal(day.toordinal() + 1)
+
+    assert len(work_days) == 26 and len(rest_days) == 4
+    periods = list(db.scalars(select(EmployeeServicePeriod).where(
+        EmployeeServicePeriod.employee_id == employee_id)))
+    result = employee_month_deductions(db, employee_id, salary_basis=Decimal(5000), daily_hours=Decimal(8),
+                                       periods=periods, year=2026, month=11)
+
+    assert (result.absence_days, result.absence_deduction) == (0, Decimal("0.00"))
+    assert (result.late_minutes, result.early_minutes, result.lateness_deduction) == (0, 0, Decimal("0.00"))
+    net = Decimal(5000) - result.absence_deduction - result.lateness_deduction
+    assert net == Decimal(5000)
+
+    # The check can see a deduction: one unpaid day in the register turns the same month into an absence charge, so a
+    # zero above is a real zero and not a reader that never looks.
+    from app.models import LeaveRegisterEntry
+    db.add(LeaveRegisterEntry(employee_id=employee_id, work_date=work_days[0], code="U", source="test", recorded_by="hr"))
+    db.flush()
+    charged = employee_month_deductions(db, employee_id, salary_basis=Decimal(5000), daily_hours=Decimal(8),
+                                        periods=periods, year=2026, month=11)
+    assert charged.absence_days == Decimal(1) and charged.absence_deduction > 0
