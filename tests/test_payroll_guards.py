@@ -1296,7 +1296,9 @@ def test_every_error_code_the_run_page_handles_is_a_code_a_route_really_sends():
 
     template = pathlib.Path('app/templates/payroll_run.html').read_text(encoding='utf-8')
     handled = set(re.findall(r'error == "([a-z_]+)"', template))
-    assert len(handled) >= 15, sorted(handled)
+    # No minimum count here: a floor of 15 let four branches be deleted without a red test. The two directions are
+    # set comparisons now - this test holds "every branch is sent", and
+    # test_the_run_page_has_a_branch_for_every_code_a_route_sends_to_it holds "every sent code has a branch".
 
     sent = set()
     for path in pathlib.Path('app').rglob('*.py'):
@@ -1468,3 +1470,73 @@ def test_the_register_refusal_reads_in_every_language():
         assert not re.search(r"[\u0600-\u06ff]", shown), (language, shown)
         assert shown.startswith(expected), (language, shown[:80])
     assert translate_text(message, "ar") == message, "the Arabic page stopped showing the sentence itself"
+
+
+def test_an_unknown_code_on_the_run_page_prints_the_neutral_sentence_in_every_language(guard_client):
+    """The neutral line is where every unmapped code lands, so it is the line the owner reads when the app has nothing
+    specific to say. The reviewer replaced it with ZZZ and 56 tests stayed green: nothing read the line itself
+    (review, 11 Dec 2026)."""
+    from app.i18n import EN, ZH
+
+    client = guard_client
+    login(client)
+    run_id, _item_id = create_run(client)
+    neutral = 'تعذر تنفيذ العملية.'
+    for language, expected in (('ar', neutral), ('en', EN[neutral]), ('zh', ZH[neutral])):
+        client.cookies.set('my_hr_language', language)
+        page = client.get(f'/payroll/runs/{run_id}?error=zzz_not_a_real_code')
+        assert page.status_code == 200, language
+        assert expected in page.text, (language, 'the neutral sentence is not on the page')
+        # The line is the sentence, not a code: the reader never sees the code the URL carried.
+        assert 'zzz_not_a_real_code' not in page.text, language
+    client.cookies.delete('my_hr_language')
+
+
+def test_the_run_page_has_a_branch_for_every_code_a_route_sends_to_it():
+    """The other direction of the same comparison: a code a route sends with no branch falls to the neutral line, so the
+    owner reads "the operation could not be done" instead of what went wrong (review, 11 Dec 2026).
+
+    Literal sends only. A route that sends `{code}` from an exception is covered by the test that drives that refusal,
+    because no scan can enumerate the codes an exception may carry.
+    """
+    import pathlib
+
+    template = pathlib.Path('app/templates/payroll_run.html').read_text(encoding='utf-8')
+    handled = set(re.findall(r'error == "([a-z_]+)"', template))
+
+    sent = set()
+    for path in pathlib.Path('app').rglob('*.py'):
+        source = path.read_text(encoding='utf-8')
+        sent |= set(re.findall(r'/payroll/runs/\{run_id\}\?error=([a-z_]+)', source))
+        sent |= set(re.findall(r'f"/payroll/runs/\{run_id\}\?error=([a-z_]+)', source))
+    assert sent, 'the scan found no literal code sent to the run page; the scan is broken, not the page'
+
+    unhandled = sorted(sent - handled)
+    assert not unhandled, ('these codes are sent to the run page with no branch for them, so the owner reads the '
+                           'neutral sentence instead of the reason: ' + repr(unhandled))
+
+
+def test_every_money_field_the_ceiling_checks_has_a_name_on_the_page():
+    """The ceiling loop and the page's field names are two lists that have to stay the same list.
+
+    A field added to the loop without a name prints its column name (housing_allowance) inside an Arabic sentence
+    (review, 11 Dec 2026). This is not a current defect: it is the guard against the next field.
+    """
+    import pathlib
+    import re as _re
+
+    from app.payroll_blockers import _MONEY_FIELDS
+
+    source = pathlib.Path('app/payroll_workflow.py').read_text(encoding='utf-8')
+    block = source.split('for field in (', 1)[1].split('):', 1)[0]
+    checked = set(_re.findall(r'"([a-z_]+)"', block))
+    assert checked, 'the ceiling loop has no field names; the scan is broken, not the page'
+
+    assert set(_MONEY_FIELDS) == checked, (
+        'the ceiling checks one list of fields and the page names another; missing a name: '
+        + repr(sorted(checked - set(_MONEY_FIELDS))) + '; named but never checked: '
+        + repr(sorted(set(_MONEY_FIELDS) - checked)))
+    for field, names in _MONEY_FIELDS.items():
+        assert set(names) == {'ar', 'en', 'zh'}, (field, sorted(names))
+        for language, name in names.items():
+            assert name.strip(), (field, language)
