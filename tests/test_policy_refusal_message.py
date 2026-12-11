@@ -295,3 +295,113 @@ def test_owner_message_never_returns_a_code_outside_the_table():
         assert owner_message(ValueError(raw)) == (code, sentence)
     # An unmapped refusal keeps the generic code and leaves the sentence to the screen; it never invents a code.
     assert owner_message(ValueError('a refusal nobody has mapped yet')) == ('1', '')
+
+
+# The refusal codes, pinned by name. A count would move with every new code and a loop over SENTENCES cannot
+# see a code that was deleted: it disappears from the thing being looped over, so the suite stays green while
+# the owner loses a sentence (reviewer, 11 Dec 2026). This is the list itself, and a deletion has to be written
+# down here on purpose.
+PINNED_REFUSAL_CODES = frozenset({
+    'age',
+    'approve_done',
+    'approve_not_sent',
+    'approve_role',
+    'approve_state',
+    'attendance',
+    'base',
+    'basis',
+    'busy',
+    'canonical',
+    'cash',
+    'changed',
+    'closed',
+    'confirm',
+    'date',
+    'day',
+    'debt_absent',
+    'debt_amount',
+    'debt_method',
+    'debt_over',
+    'debt_paid',
+    'decode',
+    'deduction_paid',
+    'deduction_reason',
+    'department',
+    'device_history',
+    'divisor',
+    'draft',
+    'employee',
+    'employees',
+    'evidence',
+    'existing',
+    'export_contract',
+    'export_epoch',
+    'export_manifest',
+    'export_missing',
+    'export_source_changed',
+    'failed',
+    'fields',
+    'files',
+    'hours',
+    'identity',
+    'impact',
+    'insurance',
+    'integrity',
+    'item',
+    'malformed',
+    'method',
+    'mismatch',
+    'month',
+    'no_conflict',
+    'not_approved',
+    'nothing_due',
+    'operation',
+    'original',
+    'overtime_daily',
+    'overtime_hours',
+    'overtime_state',
+    'paid',
+    'parts',
+    'payment_missing',
+    'period',
+    'preview',
+    'ready',
+    'reason',
+    'receipt',
+    'reference',
+    'register',
+    'report',
+    'return_container',
+    'return_size',
+    'return_unresolved',
+    'reverse_already',
+    'reverse_reason',
+    'review_required',
+    'review_state',
+    'run',
+    'service',
+    'size',
+    'source',
+    'stale',
+    'thresholds',
+    'tier',
+    'too_big',
+    'type',
+    'unverified',
+    'value',
+    'year',
+    'zero',
+})
+
+
+def test_the_refusal_code_table_is_pinned_by_name():
+    """Deleting a sentence from OWNER_MESSAGES removes its code from SENTENCES, so a loop over SENTENCES cannot
+    catch it. This compares names both ways and prints the difference."""
+    from app.refusal_messages import SENTENCES
+
+    live = set(SENTENCES)
+    removed = sorted(PINNED_REFUSAL_CODES - live)
+    added = sorted(live - PINNED_REFUSAL_CODES)
+    assert not removed, "these codes lost their sentence and the table no longer carries them: " + ", ".join(removed)
+    assert not added, ("new refusal codes must be added to PINNED_REFUSAL_CODES in the same commit: "
+                       + ", ".join(added))

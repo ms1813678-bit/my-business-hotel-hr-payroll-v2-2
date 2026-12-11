@@ -332,6 +332,7 @@
     "tests/test_incomplete_visibility.py": 1,
     "tests/test_incomplete_visibility_pg.py": 5,
     "tests/test_installer_env_starts_the_program.py": 2,
+    "tests/test_installer_package_contents.py": 2,
     "tests/test_installer_reports_its_own_reason.py": 2,
     "tests/test_insurance_entered_on_0097_migration_pg.py": 1,
     "tests/test_insurance_entries.py": 1,
