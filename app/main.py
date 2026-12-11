@@ -4131,6 +4131,8 @@ def payroll_run_page(
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                # The register approval step names the rule that refused it, not one word for four different reasons.
+                "error_text": _receipt_error_text(request.query_params.get("error")),
                 "blocker_message": refusal_message(
                     request.query_params.get("error"), request.query_params,
                     getattr(request.state, "language", "ar"),
@@ -4441,8 +4443,11 @@ def payroll_register_approve_route(
             if run is None:
                 return RedirectResponse("/payroll?error=run", status_code=303)
             approve_register(db, run, admin.username, admin.role)
-    except (RegisterFlowError, ValueError, SQLAlchemyError):
-        return RedirectResponse(f"/payroll/runs/{run_id}?error=register_approve", status_code=303)
+    except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
+        # The owner sees which rule refused the approval, not one sentence for every reason (batch 2, 11 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        return RedirectResponse(f"/payroll/runs/{run_id}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 

@@ -10,7 +10,8 @@
   </header>
   {% if error %}
   <section class="notice error">
-    {% if error == "approve" %}تعذر اعتماد المسير. تأكد من اعتماد الحضور ووجود موظفين وبنود صحيحة.
+    {% if error_text %}{{ error_text }}
+    {% elif error == "approve" %}تعذر اعتماد المسير. تأكد من اعتماد الحضور ووجود موظفين وبنود صحيحة.
     {% elif error == "approve_early" %}لا يمكن اعتماد الرواتب قبل انتهاء الشهر. يبدأ الاعتماد من اليوم الأول من الشهر التالي.
     {% elif error == "missing_dept_files" %}<span>تعذر الاعتماد: ملفات الأقسام التالية غير مستوردة لهذا الشهر:</span> {{ missing_departments|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }} <span>يجب استيراد الملف قبل اعتماد الرواتب.</span> <a href="/leave/departments">ملفات الأقسام</a>
     {% elif error == "close" %}تعذر إغلاق المسير. يجب اعتماده أولًا.

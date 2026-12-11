@@ -220,6 +220,17 @@ _RECEIPT = {
     'Nothing remains to record.': ('nothing_due', 'مفيش مبلغ متبقي على القسيمة دي. راجع المدفوع قبل ما تسجّل استلام.'),
     'The register is not approved yet.': (
         'not_approved', 'كشف الرواتب لسه ما اتعتمدش من المدير المالي. سجّل الاستلام بعد الاعتماد.'),
+    # The four refusals of the register approval step. The route used to swallow all of them into one word, so HR read
+    # "HR has not sent it, and the approval is the finance manager's" whether the register was already approved, the
+    # run was in the wrong state, or the account was simply not the finance manager (11 Dec 2026).
+    'Only the finance manager marks the register approved.': (
+        'approve_role', 'اعتماد الكشف من المدير المالي بس. سجّل الدخول بحساب المدير المالي واعتمد الكشف من هناك.'),
+    'HR has not sent the register to finance.': (
+        'approve_not_sent', 'الموارد البشرية لسه ما بعتتش الكشف للمالية. ابعت الكشف للمالية من نفس المسير، وبعدها اعتمده.'),
+    'The register is already approved.': (
+        'approve_done', 'الكشف ده معتمد خلاص، ومفيش اعتماد تاني عليه. افتح المسير لو محتاج تشوف الدفعات المسجلة.'),
+    'The payroll run is not in an approvable state.': (
+        'approve_state', 'المسير مش في حالة تسمح باعتماد الكشف. لازم المسير يكون معتمد أو مقفول قبل اعتماد الكشف.'),
 }
 
 # The device-side refusals. The engine raises the code itself as its refusal text (app.leave_preview_segments), so the

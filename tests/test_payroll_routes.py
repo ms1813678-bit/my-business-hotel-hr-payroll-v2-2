@@ -819,3 +819,31 @@ def test_the_run_page_says_which_days_payroll_never_charges_lateness(payroll_cli
     assert "التأخير مش محتسب لعدم وجود جدول شفتات معتمد" in html
     assert "2026-10-06" in html
     assert html.index("التأخير مش محتسب") < html.index("تفاصيل الرواتب")
+
+
+def test_a_refused_register_approval_says_which_rule_refused(payroll_client):
+    """Four different refusals reached HR as one word: "check that HR sent it and finance approved it" (11 Dec 2026)."""
+    from app.payroll_register_flow import RegisterFlowError
+    from app.refusal_messages import RECEIPT_SENTENCES, owner_message
+
+    client = payroll_client
+    login(client)
+    run_id = create_test_payroll_run(client)
+    token = csrf(client.get(f"/payroll/runs/{run_id}"))
+    refused = client.post(
+        f"/payroll/runs/{run_id}/register-approve",
+        data={"csrf_token": token},
+        follow_redirects=False,
+    )
+    assert refused.status_code == 303
+    assert refused.headers["location"].endswith("?error=approve_role")
+    page = client.get(refused.headers["location"])
+    assert RECEIPT_SENTENCES["approve_role"] in page.text
+    # Each refusal keeps its own code, so the screen can never print one rule's sentence for another rule.
+    for text, code in (
+        ("Only the finance manager marks the register approved.", "approve_role"),
+        ("HR has not sent the register to finance.", "approve_not_sent"),
+        ("The register is already approved.", "approve_done"),
+        ("The payroll run is not in an approvable state.", "approve_state"),
+    ):
+        assert owner_message(RegisterFlowError(text)) == (code, RECEIPT_SENTENCES[code])
