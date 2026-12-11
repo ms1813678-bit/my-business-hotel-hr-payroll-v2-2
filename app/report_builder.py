@@ -2462,10 +2462,18 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         # name "rounding".
         gap = rounding_gap(printed["net"], printed["base"] + printed["allowances"],
                            printed["deductions"] + printed["advances"], printed["carried"])
-        # The gap is printed whatever it is, so the lines always read across to the net the register and the payslips
-        # carry. It is only rounding on a month whose stored figures agree with their own lines; a month whose stored
-        # net was changed without its components (a zeroed payroll, for instance) leaves a residual here that is not
-        # rounding, and the line still shows it rather than hiding it. Labelling that case differently is open work.
+        # A gap the rounding cannot explain is not rounding, and printing it under that name would be a lie: the
+        # details sheet refuses the same way (ReportBreakdownDoesNotAddUp), so the summary refuses with the same
+        # sentence instead of printing a document nobody can read across.
+        # Each printed figure can be off by half a pound, and the summary prints one set of figures per employee row,
+        # so the limit counts the figures that carry money across the rows - not the five summary lines.
+        figures_carrying_an_amount = sum(
+            1 for row in per_employee.values() for key in ("base", "allowances", "deductions", "advances", "carried")
+            if row[key] != 0)
+        limit = Decimal(figures_carrying_an_amount) / 2
+        if abs(gap) > limit:
+            raise ReportBreakdownDoesNotAddUp(
+                f"the month summary is {gap} off the printed net; whole-pound rounding explains at most {limit}")
         return {
             **printed,
             "gap": gap,

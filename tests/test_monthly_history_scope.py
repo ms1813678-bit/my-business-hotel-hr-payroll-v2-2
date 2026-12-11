@@ -166,7 +166,10 @@ def test_missing_approved_payroll_is_unavailable_not_zero(history,paragraphs,sta
 def test_actual_zero_approved_payroll_does_not_claim_missing(history,paragraphs):
     db,_,_=history
     run=db.scalar(select(PayrollRun).where(PayrollRun.period_start==date(2026,10,1)))
-    for item in db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id==run.id)):item.net_pay=Decimal(0)
+    # The whole row is zeroed, not just its net: a stored net changed on its own is a row whose lines no longer
+    # add up, and the month summary refuses that the same way the details sheet does.
+    for item in db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id==run.id)):
+        item.net_pay=Decimal(0);item.base_salary=Decimal(0);item.salary_basis=Decimal(0)
     db.commit()
     r.build_monthly_pdf(db,date(2026,10,1),{1,8},language='en')
     assert not any('values are unavailable, not zero' in t or 'No approved data' in t for t in paragraphs)

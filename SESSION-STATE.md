@@ -254,8 +254,16 @@ Trap to avoid: computing the summary's gap as `net - (base + allowances - deduct
 assertion true by construction, which is a test that cannot fail. The assertion has to compare the summary's printed
 lines against the register's net and the payslip nets - independent figures - not against a gap derived from them.
 
-Not started on 11 Dec 2026: the run reached its limit, and a money equation is not something to change in the last
-fifteen minutes with a test that closes by construction. First item next run.
+Done on 11 Dec 2026 (`totals()` in `_payroll_month_summary`): allowances is the printed sum of the printed
+per-employee allowance figures - the same non-base components the details sheet adds - and the rounding has its own
+line from `app.print_amounts.rounding_gap`, with a carried line when the month has one, so the printed lines read
+base + allowances - deductions - advances + carried + gap = net. A gap the rounding cannot explain is refused with
+`ReportBreakdownDoesNotAddUp`, the details sheet's own sentence, rather than printed under the rounding label; the
+zero-net fixture in `tests/test_monthly_history_scope.py` zeroed only the net, which is a row whose lines no longer
+add up, so it zeroes the whole row now. `tests/test_report_summary_sheet_closes.py` measures two months with rounding
+that does not cancel and compares the summary's net against the register's own net column and the payslip's stored
+net, never against a gap derived from the net. Mutations: the old subtraction turns 4 tests red, and removing the
+refusal turns the refusal test red.
 
 
 ## RULE (11 Dec 2026): a guard's message must be true at the moment it fires
