@@ -61,5 +61,18 @@ def test_the_developer_scripts_are_excluded_from_the_shipped_scripts_folder():
     line = next((l for l in source.splitlines() if 'SourceRoot}\\scripts\\*' in l), '')
     assert line, 'the scripts entry is gone from the installer'
     excluded = line.split('Excludes:', 1)[1].split(';', 1)[0] if 'Excludes:' in line else ''
-    for name in ('pre_push_check.sh', 'pre_push_check_selftest.sh', 'error_codes_ast.py'):
+    for name in ('pre_push_check.sh', 'pre_push_check_selftest.sh', 'error_codes_ast.py',
+                 'windows_install_proof.py'):
         assert name in excluded, f'{name} ships with the installer: add it to the scripts Excludes list'
+
+
+def test_the_verification_probe_is_not_shipped():
+    """`windows_install_proof.py` is a CI probe, not part of the product: its marker mode writes a real employee row
+    (`CI-MARKER-1`) into whatever database it runs against, and on the hotel laptop that database is real. The CI job
+    copies it into the installed folder for its own run; the package must not carry it (Main, 11 Dec 2026)."""
+    source = INSTALLER.read_text(encoding='utf-8')
+    line = next((l for l in source.splitlines() if 'SourceRoot}\\scripts\\*' in l), '')
+    assert line, 'the scripts entry is gone from the installer'
+    excluded = line.split('Excludes:', 1)[1].split(';', 1)[0] if 'Excludes:' in line else ''
+    assert 'windows_install_proof.py' in excluded, (
+        'the verification probe would ship to the hotel; it writes a marker employee row into the real database')

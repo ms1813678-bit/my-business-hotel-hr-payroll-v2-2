@@ -49,7 +49,7 @@ Name: "C:\HotelHR\backups"
 [Files]
 Source: "{#SourceRoot}\app\*"; DestDir: "{app}\app"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceRoot}\alembic\*"; DestDir: "{app}\alembic"; Excludes: "__pycache__\*,*.pyc"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Excludes: "__pycache__\*,*.pyc,pre_push_check.sh,pre_push_check_selftest.sh,error_codes_ast.py,prepush_pg_run.py,pre_push_check_derivation.sh,pre_push_ruff_delta.py"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceRoot}\scripts\*"; DestDir: "{app}\scripts"; Excludes: "__pycache__\*,*.pyc,pre_push_check.sh,pre_push_check_selftest.sh,error_codes_ast.py,prepush_pg_run.py,pre_push_check_derivation.sh,pre_push_ruff_delta.py,windows_install_proof.py"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceRoot}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceRoot}\alembic.ini"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceRoot}\pyproject.toml"; DestDir: "{app}"; Flags: ignoreversion

@@ -336,6 +336,18 @@ jobs:
           }
           if (-not (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP "hony-install-postgres-owner.txt"))) { throw "The CI cluster ownership marker is gone." }
           Write-Host "The interactive branch runs end to end: dead port, wrong password, and a clean install."
+      - name: Copy the verification probe into the installed scripts folder
+        # The probe is not shipped: its marker mode writes a real employee row, and on the hotel laptop the database is
+        # real. The job needs it, so it is copied from the checked-out repository into the installed folder for the run,
+        # and the installer keeps its scripts folder clean.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = Join-Path $env:HONY_INSTALL_DIR "scripts"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "scripts\windows_install_proof.py") -Destination $target -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $target "windows_install_proof.py"))) { throw "The verification probe was not copied into the install." }
+
       - name: Prove a fresh install is empty
         shell: pwsh
         run: |
@@ -395,6 +407,18 @@ jobs:
           } finally {
             Pop-Location
           }
+
+      - name: Copy the verification probe into the installed scripts folder
+        # The probe is not shipped: its marker mode writes a real employee row, and on the hotel laptop the database is
+        # real. The job needs it, so it is copied from the checked-out repository into the installed folder for the run,
+        # and the installer keeps its scripts folder clean.
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = Join-Path $env:HONY_INSTALL_DIR "scripts"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "scripts\windows_install_proof.py") -Destination $target -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $target "windows_install_proof.py"))) { throw "The verification probe was not copied into the install." }
 
       - name: Prove the reinstall kept every row
         shell: pwsh
