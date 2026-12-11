@@ -164,6 +164,9 @@
           <option value="S">إجازة مرضية</option>
           <option value="H">إجازة رسمية</option>
           <option value="W">راحة أسبوعية</option>
+          {% if record.rest_day %}<option value="REST_COMP">بدل يوم راحة</option>
+          <option value="REST_SUBSTITUTE">راحة بديلة</option>
+          <option value="REST_IGNORE">تجاهل</option>{% endif %}
         </select>
         <label for="rin-{{ record.id }}">وقت الدخول (لازم مع «حاضر»)</label>
         <input id="rin-{{ record.id }}" name="clock_in" type="datetime-local"

@@ -45,6 +45,9 @@ class _Catalog(dict):
 
 
 EN = _Catalog('EN', {
+    "بدل يوم راحة": "Compensation for a rest day",
+    "راحة بديلة": "Substitute rest",
+    "تجاهل": "Ignore",
 "العربية": "Arabic",
 "English": "English",
 "中文": "Chinese",
@@ -1184,6 +1187,9 @@ EN = _Catalog('EN', {
 })
 
 ZH = _Catalog('ZH', {
+    "بدل يوم راحة": "休息日补偿",
+    "راحة بديلة": "替代休息",
+    "تجاهل": "忽略",
 "العربية": "阿拉伯语",
 "English": "英语",
 "中文": "中文",

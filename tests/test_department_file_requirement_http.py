@@ -160,3 +160,87 @@ def test_a_refused_department_return_keeps_its_reason(payroll_client, monkeypatc
 
     assert "reason=reference" in response.headers["location"]
     assert RECEIPT_SENTENCES["reference"] in c.get(response.headers["location"]).text
+
+
+# ---- the rest-day decisions are reachable from the screen, and only on a rest day (Main, 11 Dec 2026) --------
+
+def _listed_day(client, day, *, schedule_value, status="needs_review"):
+    """A day listed for review with the comparator's own payload, so the screen reads the same notes it writes."""
+    payload = {"source": "threeway_review", "run_id": 1, "period_start": "2026-11-01", "period_end": "2026-11-30",
+               "employee_id": client.test_employee_id, "work_date": day.isoformat(),
+               "sources_present": ["fingerprint", "schedule"],
+               "issues": [{"code": "schedule_off_or_leave_but_punched", "sources": ["fingerprint", "schedule"],
+                           "difference": {"schedule": schedule_value, "fingerprint": "08:02-16:05"}}]}
+    with client.test_session_factory.begin() as db:
+        record = AttendanceDailyRecord(employee_id=client.test_employee_id, work_date=day, status=status,
+                                       review_notes=json.dumps(payload, sort_keys=True))
+        db.add(record)
+        db.flush()
+        return record.id
+
+
+@pytest.mark.parametrize("code", ["REST_COMP", "REST_SUBSTITUTE", "REST_IGNORE"])
+def test_each_rest_day_decision_posts_from_the_attendance_screen(payroll_client,  # noqa: F811
+             monkeypatch, code):
+    """The code accepted three decisions no screen sent, so HR was told to choose one it could not choose."""
+    c = payroll_client
+    login(c)
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    record_id = _listed_day(c, date(2026, 11, 10), schedule_value="OFF")
+    page = c.get("/attendance/review")
+    assert f'<option value="{code}">' in page.text
+    response = c.post(f"/leave/departments/review/{record_id}/resolve",
+                      data={"csrf_token": csrf(page), "code": code, "reason": "اتفقنا على بدل يوم الراحة",
+                            "back": "attendance"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/attendance/review?resolved={record_id}"
+    with c.test_session_factory() as db:
+        record = db.get(AttendanceDailyRecord, record_id)
+        assert record.status == "rejected"
+        assert code in (record.review_notes or "")
+        # Recorded, and nothing else moves: no register write, no approved times, no money.
+        assert db.scalars(select(LeaveRegisterEntry)).all() == []
+        assert record.approved_clock_in is None and record.approved_clock_out is None
+        audit = db.scalars(select(AuditLog).where(AuditLog.action == "department_file_review_resolved",
+                                                  AuditLog.entity_id == str(record_id))).all()
+        assert [row.new_value for row in audit] == [code]
+
+
+def test_a_leave_day_does_not_offer_the_rest_day_decisions_and_refuses_them(payroll_client,  # noqa: F811
+             monkeypatch):
+    """A leave day with a punch is a question for Mo: REST_IGNORE there would close it with the leave unspent."""
+    c = payroll_client
+    login(c)
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    record_id = _listed_day(c, date(2026, 11, 11), schedule_value="A")
+    page = c.get("/attendance/review")
+    assert 'value="REST_COMP"' not in page.text
+    refused = c.post(f"/leave/departments/review/{record_id}/resolve",
+                     data={"csrf_token": csrf(page), "code": "REST_IGNORE", "reason": "مش عايزين نعمل حاجة",
+                           "back": "attendance"}, follow_redirects=False)
+    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve"
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
+        assert db.scalars(select(LeaveRegisterEntry)).all() == []
+
+
+def test_an_official_holiday_offers_the_rest_day_decisions(payroll_client,  # noqa: F811
+             monkeypatch):
+    """The holiday is the date HR recorded, so it takes the same three decisions as the schedule's own rest day."""
+    from app.models import LeaveHoliday
+
+    c = payroll_client
+    login(c)
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    with c.test_session_factory.begin() as db:
+        db.add(LeaveHoliday(holiday_date=date(2026, 11, 12), name="Official holiday", created_by="hr"))
+    record_id = _listed_day(c, date(2026, 11, 12), schedule_value="08:00")
+    page = c.get("/attendance/review")
+    assert 'value="REST_COMP"' in page.text
+    response = c.post(f"/leave/departments/review/{record_id}/resolve",
+                      data={"csrf_token": csrf(page), "code": "REST_SUBSTITUTE", "reason": "راحة بديلة يوم تاني",
+                            "back": "attendance"}, follow_redirects=False)
+    assert response.headers["location"] == f"/attendance/review?resolved={record_id}"
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceDailyRecord, record_id).status == "rejected"
+        assert db.scalars(select(LeaveRegisterEntry)).all() == []

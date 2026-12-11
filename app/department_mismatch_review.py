@@ -13,7 +13,7 @@ import re
 from sqlalchemy import select
 
 from app.leave_transition_draft import canonical
-from app.models import AttendanceDailyRecord, AuditLog
+from app.models import AttendanceDailyRecord, AuditLog, LeaveHoliday
 
 MISMATCH_NOTE_SOURCE = 'department_comparison_mismatch'
 MISMATCH_KINDS = ('unknown_department_day', 'presence_without_punch', 'leave_with_punch',
@@ -89,6 +89,44 @@ def listed_for_review(db, record_id):
         AuditLog.entity_id == str(record_id)).limit(1)) is not None
 
 
+# A rest day is a day the schedule calls OFF or W, the department file writes W, or a date HR recorded as an official
+# holiday. The three rest-day decisions belong to those days only: a leave day (A, S, H, a leave name) is not a rest
+# day, and offering the decisions there would let a leave day close with no leave spent and no work recorded
+# (Main, 11 Dec 2026).
+REST_DAY_VALUES = frozenset({'OFF', 'W'})
+
+
+def notes_payload(raw):
+    """A day's stored notes as a dict, or {} when they are not the JSON this app writes."""
+    try:
+        value = json.loads(raw or '')
+    except (TypeError, ValueError):
+        return {}
+    return value if type(value) is dict else {}
+
+
+def rest_day_decisions_apply(*, payload, official_holiday=False):
+    """Whether the three rest-day decisions belong to this day.
+
+    A day whose notes are not the payload this app writes says nothing about a leave, so the decisions stay available
+    there: the guard refuses only what it can read, and a leave day always carries its own payload.
+    """
+    if official_holiday:
+        return True
+    payload = payload or {}
+    if not payload:
+        return True
+    for issue in payload.get('issues') or []:
+        if not isinstance(issue, dict):
+            continue
+        if issue.get('code') == 'official_holiday_but_punched':
+            return True
+        for value in (issue.get('difference') or {}).values():
+            if str(value).strip().upper() in REST_DAY_VALUES:
+                return True
+    return str(payload.get('code') or '').strip().upper() == 'W'
+
+
 def listed_review_days(db, *, comparison_sha, limit=200):
     """Open days listed for this comparison, whether the row was created or already existed.
 
@@ -115,6 +153,9 @@ def listed_review_days(db, *, comparison_sha, limit=200):
         record = db.get(AttendanceDailyRecord, record_id, populate_existing=True)
         if record is not None and record.status not in ('approved', 'rejected'):
             found[record_id] = (record, audit.new_value)
+    dates = {record.work_date for record, _ in found.values()}
+    holidays = set(db.scalars(select(LeaveHoliday.holiday_date).where(
+        LeaveHoliday.holiday_date.in_(dates))).all()) if dates else set()
     days = []
     for record, audit_notes in found.values():
         notes = None
@@ -128,7 +169,9 @@ def listed_review_days(db, *, comparison_sha, limit=200):
                 break
         days.append(dict(id=record.id, employee_id=record.employee_id, date=record.work_date,
                          kind=(notes or {}).get('kind'), code=(notes or {}).get('code'),
-                         detail=(notes or {}).get('detail', ''), balance=(notes or {}).get('balance')))
+                         detail=(notes or {}).get('detail', ''), balance=(notes or {}).get('balance'),
+                         rest_day=rest_day_decisions_apply(payload=notes,
+                                                           official_holiday=record.work_date in holidays)))
     days.sort(key=lambda item: (item['date'], item['employee_id']))
     return days[:limit]
 

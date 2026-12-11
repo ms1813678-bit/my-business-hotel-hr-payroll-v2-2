@@ -206,7 +206,7 @@ from app.payroll_workflow import (
     update_payroll_item,
 )
 from app.session_maintenance import prune_sessions
-from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
+from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveHoliday, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import canonical_id, parse_attendance_workbook
 from app.hire_date_rule import HireDateInFuture, check_hire_date
@@ -2287,6 +2287,11 @@ def attendance_review_page(
             ).all()
         )
         records = []
+        from app.department_mismatch_review import notes_payload, rest_day_decisions_apply
+
+        _day_dates = {record.work_date for record, _ in rows}
+        _holiday_dates = set(db.scalars(select(LeaveHoliday.holiday_date).where(
+            LeaveHoliday.holiday_date.in_(_day_dates))).all()) if _day_dates else set()
         for record, employee in rows:
             # Manual HR evidence is the latest explicit correction and must
             # be visible as the default review proposal, without replacing raw punches.
@@ -2310,6 +2315,9 @@ def attendance_review_page(
                 "worked_minutes": record.worked_minutes,
                 "status": record.status, "review_notes": record.review_notes,
                 "review_notes_display": _attendance_notes_display(record.review_notes, request.state.language),
+                # The three rest-day decisions are offered on a rest day only, never on a leave day (Main, 11 Dec 2026).
+                "rest_day": rest_day_decisions_apply(
+                    payload=notes_payload(record.review_notes), official_holiday=record.work_date in _holiday_dates),
             })
         from app.attendance_match_marks import matched_day_marks
         _marks = matched_day_marks(db, [(r.employee_id, r.work_date) for r, _ in rows])

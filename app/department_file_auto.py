@@ -23,7 +23,8 @@ from sqlalchemy import select
 
 from app.attendance_excel_only import flagged_ids
 from app.attendance_workflow import approve_attendance_day
-from app.department_mismatch_review import create_mismatch_review_record
+from app.department_mismatch_review import (create_mismatch_review_record, notes_payload,
+                                            rest_day_decisions_apply)
 from app.department_workbook_store import decode_receipt_evidence
 from app.leave_ledger_read import ledger_balance
 from app.leave_register_review import RegisterEdit, prepare_register_edit
@@ -330,6 +331,10 @@ def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clo
     if code in REST_DAY_DECISIONS:
         # Work on a rest day. The decision is recorded so the item closes and the month can be approved, and nothing is
         # computed from it: the substitute for work on a rest day is Mo's number, never ours (Main, 11 Dec 2026).
+        # Only a rest day takes it: a leave day with a punch is a question for Mo, not a decision this app invents.
+        holiday = db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None
+        if not rest_day_decisions_apply(payload=notes_payload(record.review_notes), official_holiday=holiday):
+            raise ValueError('The rest-day decisions apply to a rest day only.')
         record.status = 'rejected'
         note = f'; HR decision: work on a rest day, {code} ({reason.strip()})'
         record.review_notes = (record.review_notes or '') + note

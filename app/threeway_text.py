@@ -52,6 +52,14 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "A source required for this day has no entry for this employee.",
         "当天必需的数据来源中没有该员工的记录。"),
 }
+# The same issue code covers a rest day (the schedule says OFF or W) and a leave day (A, S, H, a leave name). The three
+# rest-day decisions belong to the rest day only, so a leave day keeps the plain "review it before it counts" wording
+# instead of telling HR to choose a compensation nobody has decided (Main, 11 Dec 2026).
+_LEAVE_DAY_OFF_OR_LEAVE_BUT_PUNCHED = (
+    "الجدول يحدد إجازة لهذا اليوم لكن توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
+    "The schedule shows a leave for this day, but there are fingerprint punches. Review the day before it counts toward salary.",
+    "排班表显示当天请假，但有指纹打卡记录。请先核对，再计入工资。")
+_REST_DAY_VALUES = {"OFF", "W"}
 _GENERIC = ("يوجد فرق بين المصادر يحتاج إلى مراجعة.",
             "There is a difference between the sources that needs review.",
             "数据来源之间存在差异，需要核对。")
@@ -70,7 +78,8 @@ assert set(_SENTENCES) == set(ISSUE_CODES)
 
 def _build() -> dict[str, dict[str, str]]:
     en, zh = {}, {}
-    rows = list(_SENTENCES.values()) + [_GENERIC] + list(_SOURCES.values()) + [_NONE]
+    rows = (list(_SENTENCES.values()) + [_LEAVE_DAY_OFF_OR_LEAVE_BUT_PUNCHED, _GENERIC]
+            + list(_SOURCES.values()) + [_NONE])
     for ar, e, z in rows:
         en[ar], zh[ar] = e, z
     return {"en": en, "zh": zh}
@@ -89,7 +98,17 @@ def _index(language) -> int:
     return _LANGS.get(language if isinstance(language, str) else "", 0)
 
 
-def _sentence(code, i: int) -> str:
+def _is_leave_day(issue) -> bool:
+    """Whether the issue's own difference says the day is a leave, not a rest day."""
+    diff = getattr(issue, "difference", None)
+    if not isinstance(diff, dict):
+        return False
+    return str(diff.get("schedule") or diff.get("department") or "").strip().upper() not in _REST_DAY_VALUES
+
+
+def _sentence(code, i: int, issue=None) -> str:
+    if code == "schedule_off_or_leave_but_punched" and issue is not None and _is_leave_day(issue):
+        return _LEAVE_DAY_OFF_OR_LEAVE_BUT_PUNCHED[i]
     return (_SENTENCES.get(code) or _GENERIC)[i] if isinstance(code, str) else _GENERIC[i]
 
 
@@ -112,6 +131,6 @@ def difference_line(issue, language: str = "ar") -> str:
 def describe(issue, language: str = "ar") -> str:
     """Sentence, then a new line with the difference line when there is one. Unknown code or language falls back safely."""
     i = _index(language)
-    text = _sentence(getattr(issue, "code", None), i)
+    text = _sentence(getattr(issue, "code", None), i, issue)
     line = difference_line(issue, language)
     return f"{text}\n{line}" if line else text
