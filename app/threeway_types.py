@@ -28,6 +28,12 @@ ISSUE_CODES: tuple[str, ...] = (
     "schedule_department_leave_differs",        # both name a leave, not the same one
     "fingerprint_incomplete_endpoints",         # fingerprint punches cannot give both an in and an out
     "source_missing",                           # a source that must speak for this employee-day has no entry
+    # The month review approved nothing on these days and left them open for HR: a day that agrees across the sources
+    # but cannot be approved as it stands is listed with the reason the writer gave, so the open count, the list and the
+    # screen carry the same day (Main, 11 Dec 2026).
+    "attendance_rest_day_has_punches",          # a matching rest day carries a punch: it is work, HR decides
+    "attendance_rest_day_not_a_rest_day",       # no punch, but no recorded source calls the day a rest day
+    "auto_approval_no_attendance_day",          # the sources agree on a work day and no attendance row exists
 )
 
 

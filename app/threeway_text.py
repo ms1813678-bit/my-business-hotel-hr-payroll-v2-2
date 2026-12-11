@@ -47,6 +47,18 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "بصمات هذا اليوم لا تعطي وقت حضور ووقت انصراف معًا.",
         "The fingerprint punches for this day do not give both a check-in and a check-out time.",
         "当天的指纹打卡记录无法同时确定上班和下班时间。"),
+    "attendance_rest_day_has_punches": (
+        "المصادر متطابقة على يوم راحة، لكن الصف فيه بصمة: مش بيتعمد كراحة تلقائيًا. راجع اليوم واختر القرار.",
+        "The sources agree on a rest day, but the row carries a punch: it is not approved as a rest day automatically. Review the day and choose the decision.",
+        "数据来源一致认为是休息日，但该行有打卡记录：不会自动按休息日审批。请核对当天并选择处理方式。"),
+    "attendance_rest_day_not_a_rest_day": (
+        "المصادر متطابقة على يوم بدون بصمة، لكن اليوم مش مسجل راحة في الجدول ولا في ملف القسم: مش بيتعمد تلقائيًا. راجع اليوم.",
+        "The sources agree on a day without punches, but neither the schedule nor the department workbook records it as a rest day: it is not approved automatically. Review the day.",
+        "数据来源一致认为是无打卡的一天，但排班表和部门工作簿都没有记录为休息日：不会自动审批。请核对该天。"),
+    "auto_approval_no_attendance_day": (
+        "المصادر متطابقة على يوم عمل، لكن مفيش صف حضور لهذا اليوم: مش بيتعمد تلقائيًا. راجع اليوم.",
+        "The sources agree on a work day, but no attendance row exists for this day: it is not approved automatically. Review the day.",
+        "数据来源一致认为是工作日，但该天没有考勤记录：不会自动审批。请核对该天。"),
     "source_missing": (
         "مصدر مطلوب لهذا اليوم ليس فيه أي سجل لهذا الموظف.",
         "A source required for this day has no entry for this employee.",

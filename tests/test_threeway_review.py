@@ -178,6 +178,11 @@ def _fingerprint_facts(db, days, employee_id=None):
     return facts
 
 
+def _unpunched(employee_id, day):
+    return DayFacts(source="fingerprint", employee_id=employee_id, work_date=day, clock_in=None, clock_out=None,
+                    punch_count=0, evidence_ref="fp")
+
+
 def _adapters(fingerprint=None, schedule=None, department=None):
     tables = {"fingerprint": fingerprint or {}, "schedule": schedule or {}, "department": department or {}}
 
@@ -242,12 +247,38 @@ def test_matching_day_is_approved_with_the_fingerprint_times(db):
     assert store.open_item_count(db, START, END) == 0
 
 
-def test_auto_day_without_an_attendance_record_is_skipped_not_invented(db):
+def test_auto_day_without_an_attendance_record_is_listed_for_hr_not_approved(db):
+    """Nothing is approved and nothing is invented as approved; the day is open, listed, and says why.
+
+    The month screen used to read zero open items while this day waited for HR: a skip lived only in the run summary.
+    The row is created as needs_review so the count, the list and the screen carry the same day and the same reason.
+    """
     result = _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY)})
 
     assert result.approved == 0 and result.skipped == 1
-    assert result.skip_reasons == {"no_attendance_day": 1}
-    assert db.scalars(select(AttendanceDailyRecord)).all() == []
+    assert result.skip_reasons == {"auto_approval_no_attendance_day": 1}
+    assert [row.status for row in db.scalars(select(AttendanceDailyRecord)).all()] == ["needs_review"]
+    assert result.listed == 1
+    assert store.open_item_count(db, START, END) == 1
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+    assert item["issues"][0]["code"] == "auto_approval_no_attendance_day"
+    assert item["issues"][0]["reason"].startswith("المصادر متطابقة على يوم عمل")
+
+
+def test_a_matching_rest_day_with_a_punch_is_listed_and_counted(db):
+    """The writer refuses a rest day that carries a punch, and that refusal becomes the day's listed reason."""
+    record = _record(db, AUTO_DAY)                     # punches on the row, no times from the fingerprint
+    result = _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY)},
+                  fingerprint={key: _unpunched(*key) for key in [(db.cleaner_id, AUTO_DAY)]})
+
+    assert result.approved == 0 and result.skipped == 1
+    assert result.skip_reasons == {"attendance_rest_day_has_punches": 1}
+    db.refresh(record)
+    assert record.status == "needs_review" and record.approved_by is None
+    assert store.open_item_count(db, START, END) == 1
+    item = store.list_review_days(db, period_start=START, period_end=END)[0]
+    assert item["issues"][0]["code"] == "attendance_rest_day_has_punches"
+    assert item["issues"][0]["reason"].startswith("المصادر متطابقة على يوم راحة")
 
 
 def test_differing_day_is_listed_with_its_reason_and_difference(db):

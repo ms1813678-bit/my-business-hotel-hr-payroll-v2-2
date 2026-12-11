@@ -38,6 +38,13 @@ from app.models import (
 )
 from app.threeway_types import SOURCES, Verdict
 
+# The skip reasons that leave a day open for HR, and so must be listed rather than only counted in the run summary.
+LISTABLE_SKIP_REASONS = frozenset({
+    "attendance_rest_day_has_punches",
+    "attendance_rest_day_not_a_rest_day",
+    "auto_approval_no_attendance_day",
+})
+
 RUN_ACTION = "threeway_review_run"
 LISTED_ACTION = "threeway_review_listed"
 PASSED_ACTION = "threeway_review_passed"
@@ -218,13 +225,18 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
             else:
                 result.skipped += 1
                 result.skip_reasons[outcome] = result.skip_reasons.get(outcome, 0) + 1
+                if outcome in LISTABLE_SKIP_REASONS:
+                    # The day was not approved and it still needs HR. It is listed with the writer's own refusal as its
+                    # issue, so the open count, the review list and the screen carry the same day and the same reason
+                    # instead of a skip that only a run summary mentions (Main, 11 Dec 2026).
+                    pending_listing.append((record, verdict, outcome))
             continue
         result.review += 1
         if record is not None and record.status in RESOLVED_STATUSES:
             # Already approved or rejected: HR resolved this day before, so it is never listed twice.
             result.resolved_earlier += 1
             continue
-        pending_listing.append((record, verdict))
+        pending_listing.append((record, verdict, None))
 
     result.digest = hashlib.sha256("\n".join(sorted(hashes)).encode("utf-8")).hexdigest()
     result.listed = len(pending_listing)
@@ -238,8 +250,9 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
     db.add(run)
     db.flush()
     result.run_id = run.id
-    for record, verdict in pending_listing:
-        _list_day(db, record=record, payload=_listing_payload(run.id, period_start, period_end, verdict),
+    for record, verdict, skip_reason in pending_listing:
+        _list_day(db, record=record,
+                  payload=_listing_payload(run.id, period_start, period_end, verdict, skip_reason=skip_reason),
                   actor=actor_name)
     db.flush()
     return result
@@ -248,7 +261,7 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
 def _approve_auto(db, *, record, fingerprint, actor):
     """Approve a matching day through the existing attendance writer, with the fingerprint's times."""
     if record is None:
-        return "no_attendance_day"
+        return "auto_approval_no_attendance_day"
     if record.status in RESOLVED_STATUSES:
         return "already_resolved"
     if record.status not in OPEN_STATUSES:
@@ -271,7 +284,12 @@ def _approve_auto(db, *, record, fingerprint, actor):
     return "approved"
 
 
-def _listing_payload(run_id, period_start, period_end, verdict):
+def _listing_payload(run_id, period_start, period_end, verdict, skip_reason=None):
+    issues = [{"code": issue.code, "sources": list(issue.sources),
+               "difference": dict(issue.difference)} for issue in verdict.issues]
+    if skip_reason is not None:
+        # The sources agreed and the writer still refused: the refusal is the reason HR reads on the row.
+        issues.append({"code": skip_reason, "sources": list(verdict.sources_present), "difference": {}})
     return {
         "source": NOTE_SOURCE,
         "run_id": run_id,
@@ -280,8 +298,7 @@ def _listing_payload(run_id, period_start, period_end, verdict):
         "employee_id": verdict.employee_id,
         "work_date": verdict.work_date.isoformat(),
         "sources_present": list(verdict.sources_present),
-        "issues": [{"code": issue.code, "sources": list(issue.sources),
-                    "difference": dict(issue.difference)} for issue in verdict.issues],
+        "issues": issues,
         "verdict_hash": verdict_hash(verdict),
     }
 
