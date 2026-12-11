@@ -229,3 +229,50 @@ def test_a_day_the_schedule_calls_off_is_not_a_scheduled_shift():
 def test_a_leave_day_is_not_a_scheduled_shift():
     proposals = _proposals(schedule_facts={(1, date(2026, 11, 1)): _day_facts(leave_code="A")})
     assert proposals[0]["proposal"]["schedule_source"] == "inferred"
+
+
+SCHEDULE_0800 = SimpleNamespace(shift_start=time(8, 0), shift_end=None, is_off=False, leave_code=None)
+
+
+def _schedule_proposals(**overrides):
+    """One 08:00 day the schedule assigned, with punches inside the window it should have."""
+    arguments = {
+        "employees": [{"id": 1, "department_id": 10, "daily_hours": 8}],
+        "patterns_by_department": {},
+        "fingerprint_events": [{"employee_id": 1, "punch_at": datetime(2026, 11, 1, 8, 0)},
+                               {"employee_id": 1, "punch_at": datetime(2026, 11, 1, 16, 0)}],
+        "schedule_facts": {(1, date(2026, 11, 1)): SCHEDULE_0800},
+    }
+    arguments.update(overrides)
+    return build_monthly_reconciliation_proposals(
+        period_start=date(2026, 11, 1), period_end=date(2026, 11, 1), program_events=[],
+        security_assignments=[], security_department_id=99, security_approved_dates=set(), **arguments)
+
+
+def test_a_schedule_start_with_no_department_pattern_takes_its_length_from_the_contract():
+    """A night shift that starts at 20:00 with eight contract hours ends at 04:00, on the hour (11 Dec 2026)."""
+    proposal = _schedule_proposals(
+        schedule_facts={(1, date(2026, 11, 1)): SimpleNamespace(shift_start=time(20, 0), shift_end=None,
+                                                               is_off=False, leave_code=None)},
+        fingerprint_events=[{"employee_id": 1, "punch_at": datetime(2026, 11, 1, 20, 5)},
+                            {"employee_id": 1, "punch_at": datetime(2026, 11, 2, 4, 0)}],
+    )[0]["proposal"]
+    assert proposal["scheduled_start_at"] == datetime(2026, 11, 1, 20, 0)
+    assert proposal["scheduled_end_at"] == datetime(2026, 11, 2, 4, 0)
+    assert proposal["schedule_source"] == "schedule"
+
+
+def test_a_matching_department_pattern_still_wins_over_the_contract_hours():
+    proposal = _schedule_proposals(
+        patterns_by_department={10: [{"id": 4, "name": "MORNING", "start_time": time(8, 0), "end_time": time(14, 0),
+                                      "match_before_minutes": 60, "match_after_minutes": 60}]},
+    )[0]["proposal"]
+    assert proposal["scheduled_end_at"] == datetime(2026, 11, 1, 14, 0)
+    assert proposal["schedule_source"] == "schedule"
+
+
+def test_without_contract_hours_the_schedule_names_no_window():
+    """No pattern and no contract hours means no window, so the day is not turned into a scheduled shift."""
+    proposal = _schedule_proposals(employees=[{"id": 1, "department_id": 10}])[0]["proposal"]
+    assert proposal.get("scheduled_start_at") is None and proposal.get("scheduled_end_at") is None
+    assert proposal.get("schedule_source") in (None, "inferred")

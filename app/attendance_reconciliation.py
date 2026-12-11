@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from app.shift_matching import match_shift_by_clock
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
-
 
 ODD_PUNCH_COUNT_ISSUE = "odd_fingerprint_punch_count"
 SHORT_DAY_ISSUE = "short_day_over_two_hours"
@@ -185,16 +185,36 @@ def _scheduled_shift(schedule_day) -> bool:
                 and not getattr(schedule_day, "leave_code", None))
 
 
-def _pattern_from_schedule(schedule_day, patterns: list[dict]) -> dict | None:
-    """The day's window from the schedule: its start, and the duration of the department shift with that start.
+def _end_from_daily_hours(start: time, daily_hours) -> time | None:
+    """The shift's end when the schedule gives the start and the employee's contract gives the length.
 
-    The schedule cell carries a start time only, so the end comes from the department pattern that starts at the same
-    minute. That lookup is keyed by the schedule, not by the punch, so it does not put the punch back in charge of
-    which shift the day was (Instinct, 10 Dec 2026).
+    The end lands on the whole hour, because a shift that ends at a made-up minute would be invented: a night shift
+    that starts at 20:00 with eight contract hours ends at 04:00 (11 Dec 2026).
+    """
+    if daily_hours is None:
+        return None
+    minutes = int(Decimal(str(daily_hours)) * 60)
+    if minutes <= 0:
+        return None
+    total = start.hour * 60 + start.minute + minutes
+    if start.minute or minutes % 60:
+        total = -(-total // 60) * 60
+    total %= 24 * 60
+    return time(hour=total // 60, minute=total % 60)
+
+
+def _pattern_from_schedule(schedule_day, patterns: list[dict], daily_hours=None) -> dict | None:
+    """The day's window from the schedule: its start, and the length of the shift that starts at that minute.
+
+    The schedule cell carries a start time only. The end comes from the department pattern that starts at the same
+    minute, and when no department pattern starts then, from the employee's contract hours - the start still comes
+    from the schedule, so the punch never decides which shift the day was (Instinct, 10 Dec 2026; 11 Dec 2026).
     """
     start = schedule_day.shift_start
     same_start = next((pattern for pattern in patterns if pattern.get("start_time") == start), None)
     end = getattr(schedule_day, "shift_end", None) or (same_start or {}).get("end_time")
+    if end is None:
+        end = _end_from_daily_hours(start, daily_hours)
     if end is None:
         return None
     return {
@@ -416,7 +436,7 @@ def build_monthly_reconciliation_proposals(
                 # (Instinct, 10 Dec 2026). A day it calls OFF or leave, or has no cell for, is not scheduled.
                 schedule_day = (schedule_facts or {}).get((employee_id, work_date))
                 if schedule_day is not None and _scheduled_shift(schedule_day):
-                    pattern = _pattern_from_schedule(schedule_day, patterns)
+                    pattern = _pattern_from_schedule(schedule_day, patterns, employee.get("daily_hours"))
                     scheduled_from_schedule = pattern is not None
 
             if pattern is None:

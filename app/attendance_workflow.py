@@ -596,6 +596,8 @@ def prepare_and_persist_monthly_reconciliation(
     proposals = build_monthly_reconciliation_proposals(
         employees=[{
             "id": item.id, "department_id": item.department_id,
+            # A schedule cell carries the start only; the contract hours give the shift its length (11 Dec 2026).
+            "daily_hours": item.daily_hours,
             "hire_date": item.hire_date,
             "service_periods": service_periods_by_employee.get(item.id, []),
             "department_by_date": department_history_by_employee[item.id],
