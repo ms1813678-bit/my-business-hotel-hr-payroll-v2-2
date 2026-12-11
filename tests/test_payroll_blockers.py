@@ -62,8 +62,18 @@ def test_the_page_sentence_names_the_employee_in_the_page_language():
 
 
 def test_a_blocker_never_stops_even_when_the_name_has_nothing_to_spell():
-    """A refusal that cannot name the employee is worse than a mixed script, so the stored name prints as it is."""
-    for stored in ("", "—", "12345"):
+    """A refusal that cannot name the employee is worse than a mixed script, so the stored name prints as it is.
+
+    The point is not that a sentence arrives - it is that the name is still inside it. Asserting only "not empty"
+    passes when the spelling drops the name altogether, which is what swapping ui_person_name for spelled_name does.
+    """
+    for stored in ("—", "12345"):
         for language in ("ar", "en", "zh"):
             message = refusal_message("absence_not_whole", {"employee": stored, "entered": "1.5"}, language)
             assert message.strip(), (stored, language)
+            assert stored in message, (stored, language, message)
+    # A stored name that is empty prints nothing there, and the sentence still arrives: this is the only case where
+    # there is no name to look for.
+    for language in ("ar", "en", "zh"):
+        message = refusal_message("absence_not_whole", {"employee": "", "entered": "1.5"}, language)
+        assert message.strip() and "1.5" in message, (language, message)
