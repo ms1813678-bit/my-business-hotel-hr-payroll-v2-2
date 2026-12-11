@@ -56,13 +56,33 @@ fi
 #    reads it was pushed without being run (11 Dec 2026), so the list is derived from the imports, never remembered.
 #    It also picks up the tests that name a template or a route this branch changed: a screen whose sentence moved is
 #    exactly what a reason-table-only list missed on 11 Dec 2026.
-touched=$(git diff --name-only "$base"...HEAD 2>/dev/null | grep -E '^(app/templates/|app/.*_routes\.py)' | sed 's#^app/templates/##; s#^app/##')
+# A template is named by its stem in the tests, not by its file name: security_roster.html is reached through
+# /security-roster/preview. Each touched name is searched three ways - as written, without .html, and with dashes -
+# or a screen's own tests stay out of the run (security_roster.html cost a red head on 11 Dec 2026).
+touched=()
+while IFS= read -r t; do
+  [ -n "$t" ] || continue
+  touched+=("$t")
+  case "$t" in
+    *.html)
+      stem=${t%.html}
+      # Only a two-word stem is searched bare: 'employees' or 'security' alone matches half the suite, and a list
+      # that selects everything selects nothing.
+      # The dashed stem is how a page is reached in a test (/security-roster/preview); the underscored stem alone
+      # matches half the suite through unrelated identifiers, so it is not used.
+      case "$stem" in
+        *_*) touched+=("$(printf '%s' "$stem" | tr '_' '-')") ;;
+      esac ;;
+    *.py) touched+=("${t%.py}") ;;
+  esac
+done < <(git diff --name-only "$base"...HEAD 2>/dev/null | grep -E '^(app/templates/|app/.*_routes\.py)' | sed 's#^app/templates/##; s#^app/##')
 reason_tests=()
 while IFS= read -r file; do reason_tests+=("$file"); done < <(
   { grep -lE "attendance_reasons|threeway_text" tests/test_*.py
-    if [ -n "$touched" ]; then
-      # shellcheck disable=SC2086
-      grep -lF -e $touched tests/test_*.py 2>/dev/null
+    if [ "${#touched[@]}" -gt 0 ]; then
+      # -f, not repeated -e: grep takes exactly one argument after -e, so every later name became a file name and the
+      # whole derivation silently used one pattern until 11 Dec 2026. A pattern file cannot fail that way.
+      grep -lF -f <(printf '%s\n' "${touched[@]}") tests/test_*.py
     fi
   } | sort -u)
 if [ "${#reason_tests[@]}" -gt 0 ]; then
