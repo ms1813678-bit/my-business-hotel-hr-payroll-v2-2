@@ -51,7 +51,7 @@ def test_no_development_file_is_shipped():
     shipped = shipped_entries()
     leaks = sorted(name for name in NEVER_SHIPPED if name in shipped)
     assert not leaks, 'these must not reach the customer: ' + '; '.join(
-        '%s (%s)' % (name, NEVER_SHIPPED[name]) for name in leaks)
+        f'{name} ({NEVER_SHIPPED[name]})' for name in leaks)
 
 
 def test_the_developer_scripts_are_excluded_from_the_shipped_scripts_folder():
@@ -62,4 +62,4 @@ def test_the_developer_scripts_are_excluded_from_the_shipped_scripts_folder():
     assert line, 'the scripts entry is gone from the installer'
     excluded = line.split('Excludes:', 1)[1].split(';', 1)[0] if 'Excludes:' in line else ''
     for name in ('pre_push_check.sh', 'pre_push_check_selftest.sh', 'error_codes_ast.py'):
-        assert name in excluded, '%s ships with the installer: add it to the scripts Excludes list' % name
+        assert name in excluded, f'{name} ships with the installer: add it to the scripts Excludes list'
