@@ -1646,6 +1646,11 @@ def test_the_refusal_tells_the_user_the_exact_next_step():
     code, arabic = owner_message(ValueError("security_department_not_configured"))
     assert code == "department"
     assert "Security" in arabic and "الأقسام" in arabic and "نشط" in arabic
+    # The sentence the owner actually reads comes from OWNER_MESSAGES, not from the attendance catalog, and it told
+    # him to rename the department to "Security" long after the code accepted «الأمن» and "Security Dept"
+    # (reviewer, 11 Dec 2026). Both copies name the shapes that resolve, and neither asks for one name only.
+    assert "غيّر اسم قسم الأمن إلى Security" not in arabic
+    assert "Security Dept" in arabic
     english = attendance_reason(ValueError("security_department_not_configured"), "en")
     chinese = attendance_reason(ValueError("security_department_not_configured"), "zh")
     assert "Security" in english and "Departments" in english

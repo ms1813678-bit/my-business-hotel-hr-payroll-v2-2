@@ -268,7 +268,7 @@ _RAW_CODES = {
     'invalid_report_export': (
         'report', 'تعذر حفظ التقرير: الصيغة المطلوبة لازم تكون Excel أو PDF، أو إن الملف طالع فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
     'security_department_not_configured': (
-        'department', 'مفيش قسم نشط اسمه «الأمن» أو Security، فمش ممكن نحدد موظفي الأمن. أنشئ قسمًا باسم Security من شاشة الموظفين ← الأقسام، أو غيّر اسم قسم الأمن إلى Security، وتأكد إنه نشط، وبعدين أعد المحاولة.'),
+        'department', 'مفيش قسم نشط اسمه قسم الأمن، فمش ممكن نحدد موظفي الأمن. من شاشة الموظفين ← الأقسام، أنشئ قسمًا اسمه Security أو Security Dept أو الأمن، أو غيّر اسم قسم الأمن إلى أحد الأسماء دي، وتأكد إنه نشط، وبعدين أعد المحاولة.'),
     'security_department_must_have_at_least_two_active_employees': (
         'employees', 'قسم الأمن لازم يكون فيه موظفين نشطين، واثنين على الأقل. أكمل بيانات الموظفين أو راجع قسم الأمن.'),
     'security_employee_identifiers_are_ambiguous_for_excel_mapping': (
