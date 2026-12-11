@@ -527,9 +527,14 @@ def _credit_name_for_path(path: str) -> str:
 
 
 def _credit_name(request):
+    # The page decides, not the record: hashing the concrete URL gave one payslip the name "Abu Dalida" and the next
+    # payslip "Abu Younes", because the ids are part of the path (Main, 11 Dec 2026). The route template is the page's
+    # shape, so every payslip keeps one name and two different pages still differ. A request that matched no route
+    # (an error page, a static file, a 404) has no template, so it falls back to its own path.
     name = getattr(request.state, "credit_name", None)
     if name is None:
-        name = _credit_name_for_path(getattr(getattr(request, "url", None), "path", "/"))
+        route = getattr(request.scope.get("route"), "path", None)
+        name = _credit_name_for_path(route or getattr(getattr(request, "url", None), "path", "/"))
         request.state.credit_name = name
     return name
 

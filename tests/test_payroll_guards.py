@@ -1032,3 +1032,62 @@ def test_the_approval_line_cannot_grow_the_words_of_a_payment_again():
 
     assert "تم اعتماد الكشف وصرف الرواتب بتاريخ" not in i18n.EN
     assert "تم اعتماد الكشف وصرف الرواتب بتاريخ" not in i18n.ZH
+
+
+def test_two_payslips_of_one_template_carry_one_footer_name(guard_client):
+    """The footer name came from a hash of the concrete URL, so GRD-0001's payslip said "Abu Dalida" and GRD-0002's
+    said "Abu Younes" on the same template (Main, 11 Dec 2026). The page's shape decides now, not the record."""
+    import re
+
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    with client.test_session_factory() as db:
+        first = db.get(PayrollItem, item_id)
+        template = db.get(Employee, first.employee_id)
+        second_employee = Employee(
+            code="MY-TEST-GRD-0009", full_name="Synthetic Credit Two",
+            department_id=template.department_id, position=template.position, hire_date=template.hire_date,
+            status="active", basic_salary=template.basic_salary, daily_hours=template.daily_hours,
+        )
+        db.add(second_employee)
+        db.flush()
+        columns = {column.name: getattr(first, column.name)
+                   for column in PayrollItem.__table__.columns
+                   if column.name not in ("id", "employee_id", "employee_code_snapshot", "employee_name_snapshot")}
+        second = PayrollItem(employee_id=second_employee.id, employee_code_snapshot="MY-TEST-GRD-0009",
+                             employee_name_snapshot="Synthetic Credit Two", **columns)
+        db.add(second)
+        db.commit()
+        second_id = second.id
+    assert approve_run(client, run_id).status_code == 303
+    _mark_register_approved(client, run_id)
+
+    def credit(page):
+        found = re.search(r"Developed by ([^<·]+) ·", page)
+        assert found, page[:400]
+        return found.group(1).strip()
+
+    one = client.get(f"/payroll/runs/{run_id}/items/{item_id}/payslip").text
+    two = client.get(f"/payroll/runs/{run_id}/items/{second_id}/payslip").text
+    assert credit(one) == credit(two)
+    # A refresh keeps it too, and the page still carries one of the two names Mo chose.
+    assert credit(client.get(f"/payroll/runs/{run_id}/items/{item_id}/payslip").text) == credit(one)
+    assert credit(one) in {"Abu Younes", "Abu Dalida"}
+
+
+def test_the_credit_name_reads_the_route_template_before_the_path():
+    """The source guard: a later edit must not put the concrete URL back in front of the page's shape."""
+    import inspect
+
+    from app import main
+
+    assert main._CREDIT_NAMES == ("Abu Younes", "Abu Dalida")
+    source = inspect.getsource(main._credit_name)
+    assert 'request.scope.get("route")' in source
+    assert source.index('scope.get("route")') < source.index('getattr(getattr(request, "url", None)')
+    # Different page shapes still differ: Mo's decision that pages carry different names stays in force.
+    names = {main._credit_name_for_path(path) for path in
+             ("/payroll/runs/{run_id}", "/attendance", "/settings", "/reports")}
+    assert names == {"Abu Younes", "Abu Dalida"}
