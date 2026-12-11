@@ -51,7 +51,7 @@ def broken_month():
         db.flush()
         employee = Employee(code=CODE, full_name="Broken Payslip Guard", department_id=department.id,
                             position="Security", hire_date=date(2024, 1, 1), status="active",
-                            basic_salary=Decimal("6000"), daily_hours=Decimal(8))
+                            basic_salary=Decimal(6000), daily_hours=Decimal(8))
         db.add(employee)
         db.flush()
         run = PayrollRun(period_start=date(2026, 10, 1), period_end=date(2026, 10, 31),
@@ -62,8 +62,8 @@ def broken_month():
         db.add(PayrollItem(payroll_run_id=run.id, employee_id=employee.id,
                            employee_name_snapshot=employee.full_name, employee_code_snapshot=employee.code,
                            department_name_snapshot="الأمن", position_snapshot="Security",
-                           salary_basis=Decimal("6000"), base_salary=Decimal("6000"), daily_hours=Decimal(8),
-                           net_pay=Decimal("5995")))
+                           salary_basis=Decimal(6000), base_salary=Decimal(6000), daily_hours=Decimal(8),
+                           net_pay=Decimal(5995)))
         db.commit()
     cookie = _cookie(app_main)
     client = TestClient(app_main.app, raise_server_exceptions=False)
