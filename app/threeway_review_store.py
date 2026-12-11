@@ -143,15 +143,8 @@ def verdict_hash(verdict: Verdict) -> str:
 # ---------------------------------------------------------------- the run
 
 
-def run_month_review(db, *, period_start, period_end, actor, adapters=None, comparator=None):
-    """Compare the three sources for one month, approve the matching days, list the differing ones."""
-    _require_period(period_start, period_end)
-    actor_name = _require_actor(actor)
-    lock = month_lock(db, period_start, period_end)
-    if lock:
-        raise ValueError("threeway_review_month_locked")
-    adapters = default_adapters() if adapters is None else adapters
-    compare_day = default_comparator() if comparator is None else comparator
+def _month_scan(db, period_start, period_end, adapters, comparator):
+    """The three sources read once, then one verdict per employee-day. Reads only: nothing is approved or listed."""
     facts = {}
     for name in SOURCES:
         adapter = adapters.get(name)
@@ -171,18 +164,48 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
     scheduled = _employees_with_schedule(db, facts.get("schedule", {}), set(employees))
     department_patterns = _pattern_dicts(db, employees)
 
-    result = RunResult(period_start=period_start, period_end=period_end)
-    hashes = []
-    pending_listing = []
+    verdicts = {}
     for employee_id, work_date in keys:
         record = records.get((employee_id, work_date))
         pattern = patterns.get(record.shift_pattern_id) if record is not None and record.shift_pattern_id else None
         bounds = _bounds_for(pattern, employees.get(employee_id), department_patterns)
         context = _context(employee_id, work_date, employee_id in scheduled, bounds,
                            official_holiday=work_date in holidays)
-        verdict = compare_day(context, facts["fingerprint"].get((employee_id, work_date)),
-                              facts["schedule"].get((employee_id, work_date)),
-                              facts["department"].get((employee_id, work_date)))
+        verdicts[(employee_id, work_date)] = comparator(
+            context, facts["fingerprint"].get((employee_id, work_date)),
+            facts["schedule"].get((employee_id, work_date)),
+            facts["department"].get((employee_id, work_date)))
+    return verdicts, records, facts
+
+
+def month_verdicts(db, *, period_start, period_end, adapters=None, comparator=None):
+    """Every employee-day's verdict for the month, read only.
+
+    One rule for the comparator and its inputs, so a caller that only needs the verdicts - the leave register asking
+    whether a day matched - reads exactly what the month review reads, and neither can drift from the other.
+    """
+    _require_period(period_start, period_end)
+    adapters = default_adapters() if adapters is None else adapters
+    compare_day = default_comparator() if comparator is None else comparator
+    verdicts, _records_by_day, _facts = _month_scan(db, period_start, period_end, adapters, compare_day)
+    return verdicts
+
+
+def run_month_review(db, *, period_start, period_end, actor, adapters=None, comparator=None):
+    """Compare the three sources for one month, approve the matching days, list the differing ones."""
+    _require_period(period_start, period_end)
+    actor_name = _require_actor(actor)
+    lock = month_lock(db, period_start, period_end)
+    if lock:
+        raise ValueError("threeway_review_month_locked")
+    adapters = default_adapters() if adapters is None else adapters
+    compare_day = default_comparator() if comparator is None else comparator
+    verdicts, records, facts = _month_scan(db, period_start, period_end, adapters, compare_day)
+    result = RunResult(period_start=period_start, period_end=period_end)
+    hashes = []
+    pending_listing = []
+    for (employee_id, work_date), verdict in sorted(verdicts.items()):
+        record = records.get((employee_id, work_date))
         result.verdicts += 1
         hashes.append(verdict_hash(verdict))
         if verdict.status == "auto":
