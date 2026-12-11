@@ -36,7 +36,7 @@ PROBE = textwrap.dedent(
 def test_a_page_renders_whichever_module_is_imported_first(first):
     result = subprocess.run(
         [sys.executable, "-c", PROBE.format(first=first)],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=120, check=False,
     )
     assert result.returncode == 0, result.stderr[-3000:]
     assert "rendered" in result.stdout
