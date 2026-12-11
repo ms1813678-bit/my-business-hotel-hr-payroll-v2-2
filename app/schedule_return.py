@@ -444,6 +444,24 @@ def week_cells(db, period_start: date, period_end: date):
     return db.execute(statement).all()
 
 
+def unapproved_weeks_in_period(db, period_start: date, period_end: date) -> list[tuple[int, date]]:
+    """Schedule weeks covering the period that HR has not approved: a draft, or a week the department returned.
+
+    week_cells leaves a draft week out on purpose - its cells are not evidence at all - and a returned week is filled
+    but still waiting for HR. Neither is the approved schedule the decision asks for before a month is approved ("the
+    schedule must be approved before the month", 11 Dec 2026), so the month approval asks this first and refuses by
+    name instead of approving on a schedule that is still in flight.
+    """
+    statement = (
+        select(ScheduleWeek.id, ScheduleWeek.week_start)
+        .where(ScheduleWeek.status.in_((STATUS_DRAFT, STATUS_RETURNED)))
+        .where(ScheduleWeek.week_start <= period_end)
+        .where(ScheduleWeek.week_start >= period_start - timedelta(days=6))
+        .order_by(ScheduleWeek.week_start, ScheduleWeek.id)
+    )
+    return [(row[0], row[1]) for row in db.execute(statement).all()]
+
+
 def facts_from_cell(row) -> DayFacts:
     employee_id, work_date, kind, shift_start, leave_name, week_id = row
     return DayFacts(source="schedule", employee_id=employee_id, work_date=work_date,

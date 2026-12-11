@@ -1114,6 +1114,13 @@ def approve_attendance_month(
     if pending_mismatch_review_exists(db, period_start=month.period_start, period_end=month.period_end):
         raise ValueError("attendance_month_has_unapproved_daily_records")
 
+    # The decision is that the schedule is approved before the month is. A draft week contributes no evidence at all
+    # and a returned week is still waiting for HR, so approving the month with either present approves it on a
+    # schedule that is not approved yet (11 Dec 2026).
+    from app.schedule_return import unapproved_weeks_in_period
+    if unapproved_weeks_in_period(db, month.period_start, month.period_end):
+        raise ValueError("schedule_weeks_not_approved")
+
     from app.department_file_requirement import require_department_files
     require_department_files(db, month.period_start, month.period_end)
     coverage_summary = summarize_attendance_month_coverage(db, month)

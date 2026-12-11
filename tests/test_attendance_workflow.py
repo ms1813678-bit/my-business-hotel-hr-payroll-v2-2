@@ -1619,3 +1619,58 @@ def test_the_refusal_tells_the_user_the_exact_next_step():
     assert "Security" in chinese and "部门" in chinese
     # A Chinese page printing Arabic letters is the leak the i18n gate exists for.
     assert not any("\u0600" <= char <= "\u06ff" for char in chinese + english)
+
+
+def _month_ready_for_the_schedule_guard(db_session):
+    """A month whose only remaining question is the schedule: both sources parsed, one approved day, nothing pending."""
+    from app.models import ScheduleWeek
+
+    work_date = date(2026, 11, 1)
+    program = AttendanceImportBatch(source_type="program_report", period_start=work_date, period_end=work_date,
+                                    original_filename="p.xlsx", file_sha256="7" * 64, uploaded_by="hr-admin",
+                                    status="parsed", row_count=0, issue_count=0)
+    fingerprint = AttendanceImportBatch(source_type="fingerprint", period_start=work_date, period_end=work_date,
+                                        original_filename="f.xlsx", file_sha256="8" * 64, uploaded_by="hr-admin",
+                                        status="parsed", row_count=0, issue_count=0)
+    db_session.add_all([program, fingerprint])
+    db_session.flush()
+    month = AttendanceMonth(period_start=work_date, period_end=work_date, program_import_batch_id=program.id,
+                            fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr-admin")
+    db_session.add(month)
+    db_session.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=1, work_date=work_date,
+                                         status="approved", program_import_batch_id=program.id,
+                                         fingerprint_import_batch_id=fingerprint.id, approved_by="hr-admin",
+                                         approved_at=datetime(2026, 11, 2)))
+    db_session.flush()
+    return month, ScheduleWeek
+
+
+def test_a_month_with_a_draft_schedule_week_is_refused_by_name(db_session):
+    month, ScheduleWeek = _month_ready_for_the_schedule_guard(db_session)
+    department = db_session.scalar(select(Department).where(Department.name == "Attendance Test"))
+    db_session.add(ScheduleWeek(department_id=department.id, week_start=date(2026, 10, 31), status="draft"))
+    db_session.flush()
+    with pytest.raises(ValueError, match="schedule_weeks_not_approved"):
+        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
+                                 coverage_confirmed=True)
+    assert month.status == "under_review"
+
+
+def test_a_returned_schedule_week_also_refuses_the_month(db_session):
+    """A returned week is filled by the department and still waiting for HR, so it is not the approved schedule."""
+    month, ScheduleWeek = _month_ready_for_the_schedule_guard(db_session)
+    department = db_session.scalar(select(Department).where(Department.name == "Attendance Test"))
+    db_session.add(ScheduleWeek(department_id=department.id, week_start=date(2026, 10, 31), status="returned"))
+    db_session.flush()
+    with pytest.raises(ValueError, match="schedule_weeks_not_approved"):
+        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
+                                 coverage_confirmed=True)
+    assert month.status == "under_review"
+
+
+def test_a_month_with_no_schedule_weeks_at_all_still_approves(db_session):
+    """The guard asks only about weeks that exist: a month with no schedule week covering it approves (11 Dec 2026)."""
+    month, _ = _month_ready_for_the_schedule_guard(db_session)
+    approved = approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
+                                        coverage_confirmed=True)
+    assert approved.status == "approved"

@@ -113,6 +113,11 @@ _REASONS: dict[str, tuple] = {
     "attendance_month_source_batch_not_ready_for_approval": ("دفعة مصدر الحضور غير جاهزة للاعتماد.", "The attendance source batch is not ready for approval.", "考勤数据来源批次尚未准备好批准。"),
     "attendance_month_has_unresolved_import_issues": ("توجد مشكلات استيراد حضور غير محلولة.", "There are unresolved attendance import issues.", "存在未解决的考勤导入问题。"),
     "attendance_month_has_no_daily_records": ("لا توجد سجلات حضور يومية في هذا الشهر.", "This month has no daily attendance records.", "该月份没有每日考勤记录。"),
+    "schedule_weeks_not_approved": (
+        "في أسابيع جدول شفتات لسه مش معتمدة (مسودة أو مرجّعة من القسم ومستنية اعتماد الموارد البشرية). الشهر مش هيتعمد قبل ما الجدول يتعمد. اعتمد أسابيع الجدول من شاشة جدول الورديات وبعدين أعد المحاولة.",
+        "Some shift-schedule weeks are not approved yet: a draft, or a week the department returned and HR has not approved. The month cannot be approved before the schedule is. Approve the schedule weeks on the shift schedule screen, then try again.",
+        "部分排班周尚未批准：草稿周，或部门已退回但人事尚未批准的周。排班表批准之前无法批准该月。请在排班页面批准排班周后重试。"),
+
     "attendance_month_has_unapproved_daily_records": ("توجد سجلات حضور يومية غير معتمدة في هذا الشهر.", "This month has unapproved daily attendance records.", "该月份存在未批准的每日考勤记录。"),
     "employee_department_history_is_inconsistent": ("سجل أقسام الموظف غير متسق.", "The employee's department history is inconsistent.", "员工的部门历史记录不一致。"),
     "employee_department_history_is_incomplete": ("سجل أقسام الموظف غير مكتمل.", "The employee's department history is incomplete.", "员工的部门历史记录不完整。"),
