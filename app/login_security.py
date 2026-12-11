@@ -20,7 +20,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -151,7 +151,7 @@ def _prune_counters(db: Session, now: datetime, *, keep: str) -> None:
         until = _parse_ts(data.get("locked_until")) if isinstance(data, dict) else None
         if until is not None and until > now:
             continue
-        seen = (_parse_ts(data.get("seen")) if isinstance(data, dict) else None) or datetime.min.replace(tzinfo=timezone.utc)
+        seen = (_parse_ts(data.get("seen")) if isinstance(data, dict) else None) or datetime.min.replace(tzinfo=UTC)
         unlocked.append((seen, row))
     kept = len(rows) - len(unlocked)
     unlocked.sort(key=lambda item: item[0])
@@ -161,6 +161,75 @@ def _prune_counters(db: Session, now: datetime, *, keep: str) -> None:
             unlocked.remove((seen, row))
     kept += len(unlocked)
     for seen, row in unlocked:
+        if kept <= MAX_COUNTER_ROWS:
+            break
+        db.delete(row)
+        kept -= 1
+
+
+# A guesser rotating account names never trips a per-name lockout, so the address is counted too. It gets a
+# graduated delay rather than a lock: the hotel runs on one address, and locking it would lock the front desk.
+IP_KEY_PREFIX = "login_ip:"
+IP_DELAY_STEPS = (0, 0, 0, 1, 2, 4, 8)  # seconds, by number of failures from that address, capped at the last
+IP_MAX_DELAY_SECONDS = IP_DELAY_STEPS[-1]
+IP_COUNTER_RESET = timedelta(hours=1)
+
+
+def ip_key(address: str) -> str:
+    """Per-address counter key, hashed like the per-name key so the store holds no raw address."""
+    value = str(address or "").strip()[:64]
+    return IP_KEY_PREFIX + hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
+
+
+def ip_delay_seconds(db: Session, address: str, *, now: datetime | None = None) -> int:
+    """How long this address waits before its next login answer, from the failures it already has."""
+    now = now or _now()
+    state = _read_state(db, ip_key(address))
+    seen = _parse_ts(state.get("seen")) if isinstance(state, dict) else None
+    if seen is not None and now - seen > IP_COUNTER_RESET:
+        return 0
+    count = int(state.get("failed_attempts") or 0) if isinstance(state, dict) else 0
+    return IP_DELAY_STEPS[min(count, len(IP_DELAY_STEPS) - 1)]
+
+
+def record_failed_login_ip(db: Session, address: str, *, now: datetime | None = None) -> int:
+    """Count one failed login from this address and return the delay the next answer from it should carry."""
+    now = now or _now()
+    key = ip_key(address)
+    state = _read_state(db, key)
+    seen = _parse_ts(state.get("seen")) if isinstance(state, dict) else None
+    if seen is None or now - seen > IP_COUNTER_RESET:
+        state = {"failed_attempts": 0}
+    state["failed_attempts"] = int(state.get("failed_attempts") or 0) + 1
+    state["seen"] = now.isoformat()
+    _write_state(db, state, "login", key)
+    db.flush()
+    _prune_ip_counters(db, now, keep=key)
+    db.commit()
+    return IP_DELAY_STEPS[min(state["failed_attempts"], len(IP_DELAY_STEPS) - 1)]
+
+
+def _prune_ip_counters(db: Session, now: datetime, *, keep: str) -> None:
+    """The same bound as the per-name counters: idle rows go, then oldest-first above the cap."""
+    rows = db.query(SystemSetting).filter(SystemSetting.key.like(IP_KEY_PREFIX + "%")).all()
+    idle = []
+    for row in rows:
+        if row.key == keep:
+            continue
+        try:
+            data = json.loads(row.value)
+        except (json.JSONDecodeError, TypeError):
+            data = {}
+        seen = (_parse_ts(data.get("seen")) if isinstance(data, dict) else None) or datetime.min.replace(tzinfo=UTC)
+        idle.append((seen, row))
+    kept = len(rows) - len(idle)
+    idle.sort(key=lambda item: item[0])
+    for seen, row in list(idle):
+        if now - seen > IP_COUNTER_RESET:
+            db.delete(row)
+            idle.remove((seen, row))
+    kept += len(idle)
+    for seen, row in idle:
         if kept <= MAX_COUNTER_ROWS:
             break
         db.delete(row)

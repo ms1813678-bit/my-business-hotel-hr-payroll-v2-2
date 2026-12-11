@@ -15,6 +15,7 @@ from app.leave_workbench_routes import leave_workbench_router
 import asyncio
 import logging
 import functools
+import time
 import hashlib
 import hmac
 import math
@@ -77,6 +78,8 @@ from app.login_security import (
     is_real_account,
     lockout_remaining,
     record_failed_attempt,
+    ip_delay_seconds,
+    record_failed_login_ip,
     send_login_alert_async as send_login_alert,
 )
 from app.restore_lock import take_exclusive_credential_gate, takes_exclusive_credential_gate
@@ -1330,9 +1333,16 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                 },
                 status_code=429,
             )
+        address = request.client.host if request.client else "unknown"
         admin = authenticate(db, username.strip(), password)
         if admin is None:
             engaged = record_failed_attempt(db, username, actor="login")
+            # The per-name lockout cannot see a guesser who rotates names, so the address is counted too and its next
+            # answer waits a little longer each time. A delay, never a lock: the hotel runs on one address, and
+            # locking it would lock the front desk (security round, 11 Dec 2026).
+            delay = record_failed_login_ip(db, address)
+            if delay:
+                time.sleep(delay)
             # Owner alerts only for real accounts: the guesser sees the same HTTP answer either way.
             if engaged and is_real_account(db, username):
                 send_login_alert("login_lockout", username.strip(), failed_attempts=FAILED_ATTEMPTS_LIMIT)
@@ -1396,6 +1406,9 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                 entity_id=admin.username,
                 reason="Backup passphrase presented at first post-restore sign-in.",
             ))
+        delay = ip_delay_seconds(db, address)
+        if delay:
+            time.sleep(delay)   # a successful sign-in from a noisy address still waits its turn
         clear_attempts(db, username, actor="login")
         staged_token = request.session.get("security_roster_stage")
         if isinstance(staged_token, str):

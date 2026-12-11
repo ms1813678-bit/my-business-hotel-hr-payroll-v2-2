@@ -207,9 +207,9 @@ def test_login_and_dashboard_require_valid_credentials_and_csrf(client):
 def test_sole_admin_cannot_be_deactivated_or_deleted(client, change):
     from sqlalchemy.exc import IntegrityError
 
-    assert login(client).status_code == 303
     from app.main import SessionLocal
 
+    assert login(client).status_code == 303
     with SessionLocal() as db:
         admin = db.get(AdminAccount, client.test_admin_id)
         if change == "deactivate":
@@ -3256,3 +3256,28 @@ def test_a_browser_form_post_after_the_session_expired_gets_the_login_page_not_j
                       headers={"accept": "application/json"})
     assert api.status_code == 401
     assert api.json()["detail"]
+
+
+def test_a_guesser_rotating_names_is_slowed_by_its_address(client, monkeypatch):
+    """The per-name lockout cannot see one address trying many names, so the address is counted and its answers wait.
+
+    Measured on the route: the delay is a call to `time.sleep` with the step the counter names, and the last step is
+    capped. It is never a lock - the hotel runs on one address (security round, 11 Dec 2026)."""
+    from app import login_security
+    from app.main import SessionLocal
+
+    slept = []
+    monkeypatch.setattr("app.main.time.sleep", lambda seconds: slept.append(seconds))
+    for index in range(1, 9):
+        token = csrf_from(client.get("/login"))
+        client.post("/login", data={"csrf_token": token, "username": f"nobody-{index}", "password": "wrong-password"},
+                    follow_redirects=False)
+    assert slept, "no wait was applied to an address that failed eight times"
+    assert max(slept) <= login_security.IP_MAX_DELAY_SECONDS, slept
+    assert slept[-1] == login_security.IP_MAX_DELAY_SECONDS, slept
+    # The schedule grows and then holds, and a fresh address waits nothing.
+    assert list(login_security.IP_DELAY_STEPS) == sorted(login_security.IP_DELAY_STEPS)
+    with SessionLocal() as db:
+        assert login_security.ip_delay_seconds(db, "203.0.113.9") == 0
+        assert (login_security.record_failed_login_ip(db, "203.0.113.9")
+                == login_security.IP_DELAY_STEPS[1])

@@ -59,3 +59,14 @@ Every entry says: the test, what it expected, what it got, which run it came fro
 4. Watch for state that another file leaves behind in the same pytest process: `app.dependency_overrides` entries,
    `app.main.SessionLocal` captured by value in a module, a module imported lazily inside another test's monkeypatch
    window, `sys.modules` or settings mutated by file order.
+
+## Why a 401 handler edit looked wrong (measured, closed)
+
+Entry as given by the reviewer, verbatim:
+
+> **CSRF runs before the session check, deliberately.** `app/csrf.py:36` validates the form token before `app/main.py:1113` looks at the session. 78 of 80 POST routes redirect to the login page; the two that do not are `/login` and `/login/recover`, which are public. Do not "fix" this by moving the session check first.
+
+The 38-route count that prompted a handler change was measured by a reviewer who did not send
+`Accept: text/html`; with the header the browser sends, the count is zero. Closed at zero on
+`d562068e`, re-confirmed on a delivery-matched PostgreSQL database (21 tests green). The handler was
+not changed.
