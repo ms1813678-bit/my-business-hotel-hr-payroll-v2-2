@@ -14,13 +14,14 @@ character. The three sentences are the ones the template prints for `name`, `tak
 from __future__ import annotations
 
 import json
+import re
 from base64 import b64encode
 from types import SimpleNamespace
 
 import pytest
 from itsdangerous import TimestampSigner
 
-ARABIC = __import__("re").compile(r"[\u0600-\u06FF]")
+ARABIC = re.compile(r"[\u0600-\u06FF]")
 
 CSRF = "pair-screen-csrf-token"
 
@@ -63,7 +64,7 @@ def client():
     from sqlalchemy.pool import StaticPool
 
     import app.db as appdb
-    import app.main as main
+    from app import main
     from app.db import Base
     from app.dependencies import ROLE_SYSTEM_ADMIN
     from app.models import AdminAccount, AdminSession, SyncDeviceState
