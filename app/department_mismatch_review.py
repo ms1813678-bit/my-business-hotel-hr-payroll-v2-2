@@ -6,9 +6,9 @@ needs_review AttendanceDailyRecord rows carrying the comparison evidence.
 Facts only: no times, no approval and no register entry are inferred. An
 existing record for the same employee/day is referenced, never modified.
 """
-from datetime import date
 import json
 import re
+from datetime import date
 
 from sqlalchemy import select
 
@@ -100,13 +100,44 @@ REST_DAY_VALUES = frozenset({'OFF', 'W'})
 LEAVE_CODES = frozenset({'A', 'S', 'H'})
 
 
+SCHEDULE_CELL_TOKEN = "schedule_cell="
+
+
 def notes_payload(raw):
-    """A day's stored notes as a dict, or {} when they are not the JSON this app writes."""
-    try:
-        value = json.loads(raw or '')
-    except (TypeError, ValueError):
+    """A day's stored notes as a dict.
+
+    Two shapes are stored: the JSON payload the mismatch review writes, and the plain sentence the reconciliation
+    writes (`attendance_workflow.persist_daily_attendance_proposal`) - issues joined with "; " plus, since 11 Dec 2026,
+    one `schedule_cell=` token. The reader understands both, because a reader that understood only JSON saw every
+    reconciliation row as an empty payload and answered "unknown" for all of them (11 Dec 2026). A note in neither
+    shape stays unknown: it never becomes a work day and never becomes a rest day.
+    """
+    text = (raw or "").strip()
+    if not text:
         return {}
-    return value if type(value) is dict else {}
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if type(value) is dict:
+        return value
+    payload = {}
+    issues = []
+    for part in text.split("; "):
+        part = part.strip()
+        if not part:
+            continue
+        if part.startswith(SCHEDULE_CELL_TOKEN):
+            payload["schedule"] = part[len(SCHEDULE_CELL_TOKEN):].strip()
+        else:
+            issues.append(part)
+    if issues:
+        payload["issues"] = issues
+    if "schedule" not in payload:
+        # Written before the schedule token existed: the row says nothing about what the schedule called the day, so it
+        # stays unknown - never a work day, never a rest day - and the screen asks for the missing source.
+        payload["legacy_text"] = True
+    return payload
 
 
 REST, LEAVE, UNKNOWN, WORK = 'rest', 'leave', 'unknown', 'work'
@@ -146,7 +177,7 @@ def rest_day_state(*, payload, official_holiday=False):
         # notes cannot be read is unknown, not rest.
         return REST if official_holiday else UNKNOWN
     department_code = department_code_of(payload)
-    schedule_rest = False
+    schedule_rest = str(payload.get("schedule") or "").strip().upper() in REST_DAY_VALUES
     for issue in payload.get('issues') or []:
         if not isinstance(issue, dict):
             continue
@@ -155,10 +186,15 @@ def rest_day_state(*, payload, official_holiday=False):
         difference = issue.get('difference') or {}
         if str(difference.get('schedule') or '').strip().upper() in REST_DAY_VALUES:
             schedule_rest = True
-    if department_code in LEAVE_CODES:
+    if department_code in LEAVE_CODES or str(payload.get("schedule") or "").strip().upper() in LEAVE_CODES:
+        # A cell the schedule filled with a leave name is a leave day, whether the punch is there or not.
         return LEAVE
     if official_holiday or schedule_rest or department_code == 'W':
         return REST
+    if payload.get("legacy_text"):
+        # The plain note says which issue the row carries, not what the day was. Answering WORK there let a row with no
+        # readable source accept a work decision, and answering REST closed it as a rest day with nothing behind it.
+        return UNKNOWN
     return WORK
 
 

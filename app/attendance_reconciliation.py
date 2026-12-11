@@ -555,6 +555,15 @@ def build_monthly_reconciliation_proposals(
                     if program_day
                     else "fingerprint_shift_unmatched_or_ambiguous"
                 )
+                # What the shift schedule said about this day, carried on the row: with no shift pattern, a day the
+                # schedule calls OFF is a rest day with a punch - the ordinary case - and the review decisions must be
+                # able to see that instead of being refused as "not a rest day" (11 Dec 2026). The schedule is the only
+                # legitimate shift source, so its own answer travels with the row rather than being guessed later.
+                schedule_day = (schedule_facts or {}).get((employee_id, work_date))
+                schedule_cell = (
+                    "OFF" if getattr(schedule_day, "is_off", False)
+                    else (getattr(schedule_day, "leave_code", None) or None)
+                )
                 proposal = {
                     "work_date": work_date, "shift_pattern_id": None,
                     "scheduled_start_at": None, "scheduled_end_at": None,
@@ -562,6 +571,7 @@ def build_monthly_reconciliation_proposals(
                     "first_clock_in": None, "last_clock_out": None,
                     "worked_minutes": None,
                     "issues": [issue],
+                    "schedule_cell": schedule_cell,
                     "status": "needs_review",
                 }
                 proposals.append({"employee_id": employee_id, "proposal": proposal})

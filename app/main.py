@@ -741,6 +741,11 @@ def _field_label(value):
 # token to an authored Arabic label that _translate_text localizes; unknown
 # tokens and user text pass through byte-identical. Stored values never change.
 _ATTENDANCE_NOTES_AR = {
+    # The three issues the reconciliation writes on a day with a punch and no shift. They were missing from this map,
+    # so the review screen printed the raw code to the reader in all three languages (11 Dec 2026).
+    "fingerprint_shift_inference_missing": "مفيش وردية معروفة لليوم ده وفيه بصمة؛ راجع الجدول والبصمة",
+    "fingerprint_shift_unmatched_or_ambiguous": "البصمة مش مطابقة لوردية معروفة أو مطابقة لأكتر من وردية؛ راجع اليوم",
+    "security_roster_assignment_missing": "جدول الأمن مش حاطط وردية لليوم ده وفيه بصمة؛ راجع الجدول",
     "security_roster_shift_pattern_missing": "لا يوجد نمط وردية مطابق في جدول الأمن",
     "conflicting_first_punch_shift_proposals": "أول بصمة تطابق أكثر من وردية؛ راجع الوردية المقصودة",
     "multiple_program_clock_in_events": "أحداث حضور متعددة في جدول البرنامج",
@@ -774,6 +779,15 @@ def _attendance_notes_display(value, language):
             parts.append(_translate_text(_ATTENDANCE_NOTES_AR[part], language))
         elif part.startswith(_CONFIRMED_LEAVE_CONFLICT_PREFIX):
             parts.append(_translate_text("بصمة في يوم إجازة أو راحة مؤكدة مسجّلة، رقم السجل:", language) + " " + part[len(_CONFIRMED_LEAVE_CONFLICT_PREFIX):])
+        elif part.startswith("schedule_cell="):
+            # The token the review decisions read. The screen prints what it means, never the token.
+            cell = part[len("schedule_cell="):]
+            if cell.strip().upper() == "OFF":
+                parts.append(_translate_text("الجدول قال راحة في اليوم ده", language))
+            elif cell.strip().upper() in {"W"}:
+                parts.append(_translate_text("الجدول قال راحة أسبوعية في اليوم ده", language))
+            else:
+                parts.append(_translate_text("الجدول قال إجازة في اليوم ده", language) + " (" + cell + ")")
         elif part.startswith("HR decision: "):
             parts.append(_translate_text("قرار الموارد البشرية", language) + ": " + part[len("HR decision: "):])
         else:

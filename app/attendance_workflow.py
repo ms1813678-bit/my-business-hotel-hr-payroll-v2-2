@@ -231,6 +231,17 @@ def persist_attendance_import(db, *, file_bytes: bytes, filename: str, parsed: d
     return batch
 
 
+SCHEDULE_CELL_PREFIX = "schedule_cell="
+
+
+def _notes_with_schedule(issues, schedule_cell) -> str | None:
+    """The review notes: the issues as the screen prints them, plus what the shift schedule said about the day."""
+    parts = [str(issue) for issue in issues if issue]
+    if schedule_cell:
+        parts.append(SCHEDULE_CELL_PREFIX + str(schedule_cell))
+    return "; ".join(parts) or None
+
+
 def persist_daily_attendance_proposal(
     db,
     *,
@@ -262,7 +273,11 @@ def persist_daily_attendance_proposal(
         last_clock_out=proposal.get("last_clock_out"),
         worked_minutes=proposal.get("worked_minutes"),
         status=proposal["status"],
-        review_notes="; ".join(proposal.get("issues", [])) or None,
+        # The notes stay the readable sentence the review screen prints (attendance_review.html), and the schedule's
+        # own answer rides along as one token the decision reader understands. A row written before this carries no
+        # token, so it is read as "unknown" and asks for the missing source instead of being taken as a work day or a
+        # rest day (11 Dec 2026).
+        review_notes=_notes_with_schedule(proposal.get("issues") or [], proposal.get("schedule_cell")),
     )
     # No note is written for a day whose window was inferred from the punch. The rule still charges no lateness
     # against it (payroll_workflow.lateness_is_chargeable), but a note on every such row would put a sentence on
