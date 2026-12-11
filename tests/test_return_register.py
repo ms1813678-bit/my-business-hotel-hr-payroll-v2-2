@@ -140,3 +140,67 @@ def test_a_posted_month_refuses_return_registration_and_routes_to_correction(his
         preview_return_register(db,comparison_id=ctx['compared'].id,employee_id=e.id,**auth)
     assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry))==before
     assert db.scalar(select(func.count()).select_from(LeaveRegisterConsumption))==0
+
+
+def _matched_verdicts(monkeypatch, employee_id, work_date, status="auto"):
+    """The month review's verdict for one day, read through the register's own reader (no verdict decided here)."""
+    from app import leave_register_auto
+    from app.threeway_types import Verdict
+
+    verdicts = {}
+    if status is not None:
+        verdicts[(employee_id, work_date)] = Verdict(
+            employee_id=employee_id, work_date=work_date, status=status,
+            sources_present=("fingerprint", "schedule", "department"))
+    monkeypatch.setattr(leave_register_auto, "month_verdicts_once", lambda db, start, end: verdicts)
+
+
+def _approved_row(db, employee, day, pattern_id):
+    from datetime import datetime
+    from app.models import AttendanceDailyRecord
+    row = AttendanceDailyRecord(
+        employee_id=employee.id, work_date=day, status="approved", shift_pattern_id=pattern_id,
+        approved_clock_in=datetime(day.year, day.month, day.day, 8, 0),
+        approved_clock_out=datetime(day.year, day.month, day.day, 16, 0), approved_by="hr",
+        worked_minutes=480)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def test_a_matched_day_registers_without_a_receipt_and_says_where_the_approval_came_from(request, monkeypatch):
+    """A P day the month review already approved needs no receipt, and its register line names the source."""
+    from app.leave_register_auto import AUTO_REGISTER_NOTE
+
+    ctx = setup_return_chain(request.getfixturevalue("history_context"), returned_code="P", punches=True,
+                             consume_attendance=False)
+    if unsupported_boundary(ctx):
+        return
+    db, employee, day = ctx["db"], ctx["employee"], ctx["employee"].hire_date
+    _approved_row(db, employee, day, ctx["pattern"].id)
+    _matched_verdicts(monkeypatch, employee.id, day)
+
+    proposals, digest = preview_return_register(db, comparison_id=ctx["compared"].id, employee_id=employee.id,
+                                                **ctx["auth"])
+    assert [p["code"] for p in proposals] == [""]
+    assert proposals[0]["auto_matched"] is True and proposals[0]["note"] == AUTO_REGISTER_NOTE
+
+    consume_return_register(db, **invocation(ctx, digest))
+    row = db.scalar(select(LeaveRegisterEntry).where(LeaveRegisterEntry.employee_id == employee.id))
+    assert row.code == "" and row.notes == AUTO_REGISTER_NOTE and row.source == "reviewed-return"
+    assert row.certificate_attached is None and row.leave_record_id is None
+
+
+@pytest.mark.parametrize("status", ["review", None])
+def test_a_review_or_missing_verdict_still_requires_the_receipt(request, monkeypatch, status):
+    """No verdict, or a verdict of review, keeps today's refusal: the register never relaxes a day on its own."""
+    ctx = setup_return_chain(request.getfixturevalue("history_context"), returned_code="P", punches=True,
+                             consume_attendance=False)
+    if unsupported_boundary(ctx):
+        return
+    db, employee, day = ctx["db"], ctx["employee"], ctx["employee"].hire_date
+    _approved_row(db, employee, day, ctx["pattern"].id)
+    _matched_verdicts(monkeypatch, employee.id, day, status=status)
+
+    with pytest.raises(ValueError, match="already consumed same-source attendance receipt"):
+        preview_return_register(db, comparison_id=ctx["compared"].id, employee_id=employee.id, **ctx["auth"])

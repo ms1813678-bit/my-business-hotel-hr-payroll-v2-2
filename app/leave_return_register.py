@@ -47,8 +47,10 @@ def _derive(db,comparison_id,employee_id,identity):
     # Match strongest attendance consume locks before its source readers.
     db.execute(text('LOCK TABLE attendance_daily_records,attendance_months,leave_month_close,payroll_runs,attendance_evidence_occurrence_claims,employee_service_periods,leave_register_entries,leave_register_consumptions IN SHARE ROW EXCLUSIVE MODE'))
     source=read_saved_shift_days(db,comparison_id=comparison_id,employee_id=employee_id,**identity)
-    from app.models import PayrollRun
+    from app.attendance_evidence_review import _record_digest, consume_evidence_review
+    from app.leave_register_auto import AUTO_REGISTER_NOTE, auto_approved_record
     from app.models import DepartmentFingerprintPreparation
+    from app.models import PayrollRun
     saved_comparison=db.get(DepartmentFingerprintPreparation,comparison_id,populate_existing=True)
     aliases={a:i for a,_normalized,i in json.loads(saved_comparison.review_json)['alias_bindings']}
     raw=parse_operational_fingerprint(source.fingerprint_bytes,filename=source.filename_hint,verified_aliases=aliases)
@@ -90,6 +92,16 @@ def _derive(db,comparison_id,employee_id,identity):
                 disposition='review',kind='unknown_department_day',punches=day_punches))
             continue
         if code=='P':
+            approved=auto_approved_record(db,employee_id=employee_id,work_date=d,period_start=first,period_end=last)
+            if approved is not None:
+                # The month review already approved this day by matching the three sources: the register attaches that
+                # approval and needs no receipt, and its line says where the approval came from (Main, 11 Dec 2026).
+                # A day with no verdict, or a verdict of review or manual, falls through to the receipt requirement
+                # exactly as it was.
+                attendance.append((d.isoformat(),None,approved.id,_record_digest(approved)))
+                proposals.append({'employee_id':employee_id,'date':d.isoformat(),'code':'','sheet':sheet,'cell':cell,
+                    'disposition':'register','auto_matched':True,'note':AUTO_REGISTER_NOTE})
+                continue
             if not day_punches:
                 proposals.append(dict(employee_id=employee_id,date=d.isoformat(),code='P',sheet=sheet,cell=cell,
                     disposition='review',kind='presence_without_punch',punches=[]))
@@ -98,7 +110,6 @@ def _derive(db,comparison_id,employee_id,identity):
                 AttendanceEvidenceReviewReceipt.comparison_id==comparison_id,AttendanceEvidenceReviewReceipt.employee_id==employee_id,
                 AttendanceEvidenceReviewReceipt.work_date==d)).all()
             if len(receipts)!=1:raise ValueError('P requires one already consumed same-source attendance receipt.')
-            from app.attendance_evidence_review import consume_evidence_review,_record_digest
             record=consume_evidence_review(db,receipt_id=receipts[0].id,confirmed_request_digest=receipts[0].request_digest,**identity)
             attendance.append((d.isoformat(),receipts[0].id,record.id,_record_digest(record)))
             code=''
@@ -230,7 +241,7 @@ def consume_return_register(db,*,operation_id,comparison_id,employee_id,reviewed
         for p in proposals:
             if p['disposition']!='register':continue
             row=LeaveRegisterEntry(employee_id=employee_id,work_date=date.fromisoformat(p['date']),code=p['code'],
-                certificate_attached=None,notes=None,source='reviewed-return',recorded_by=actor.username,revision=1)
+                certificate_attached=None,notes=p.get('note'),source='reviewed-return',recorded_by=actor.username,revision=1)
             db.add(row);db.flush();ids[p['date']]=row.id
         # Mismatch days land on the attendance review list; existing rows are
         # referenced, never modified.
