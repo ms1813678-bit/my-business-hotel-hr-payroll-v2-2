@@ -46,7 +46,37 @@ def test_the_picker_names_each_language_in_the_pages_language():
         picker = re.search(r'<details class="language-picker">.*?</details>', page.text, re.DOTALL)
         assert picker, "the picker is not on the login page"
         text = picker.group(0)
-        assert not re.search(r"[\u0600-\u06ff]", re.sub(r'aria-label="[^"]*"', "", text)), (
+        # aria-label is translated too, so it is part of what the page shows: a screen reader says it out loud.
+        assert not re.search(r"[\u0600-\u06ff]", text), (
             "an English page carries Arabic inside its language picker: " + text[:200])
         for name in ("English", "Arabic", "Chinese"):
             assert name in text, (name, text[:200])
+
+
+def _error_page(language):
+    """The page `_friendly_error_page` builds: it is returned as it is built, so nothing translates it afterwards."""
+    import re
+    from types import SimpleNamespace
+
+    from app.main import _friendly_error_page
+
+    request = SimpleNamespace(state=SimpleNamespace(language=language),
+                              url=SimpleNamespace(query=""), headers={})
+    page = _friendly_error_page(request, 409, "تعذّر طباعة كشف الرواتب", "سبب الرفض", details="موظف")
+    picker = re.search(r'<div class="lang">.*?</div>', page.body.decode(), re.DOTALL)
+    assert picker, "the error page has no language picker"
+    return picker.group(0)
+
+
+def test_the_error_page_picker_reads_in_the_pages_language():
+    """Every English and Chinese error page carried an Arabic picker until 11 Dec 2026."""
+    for language in ("en", "zh"):
+        text = _error_page(language)
+        assert not re.search(r"[\u0600-\u06ff]", text), (
+            f"the {language} error page carries Arabic in its picker: " + text[:200])
+    assert "English" in _error_page("en") and "Chinese" in _error_page("en")
+    assert "英语" in _error_page("zh") and "中文" in _error_page("zh")
+    # The Arabic page still reads its own names, and no translated one.
+    arabic_page = _error_page("ar")
+    for name in ("العربية", "الإنجليزية", "الصينية"):
+        assert name in arabic_page, (name, arabic_page[:200])

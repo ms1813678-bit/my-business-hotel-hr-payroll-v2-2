@@ -1041,7 +1041,11 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         if back_path else ""
     )
     # The page names each language in the page's own language, like the header picker.
-    page_names = {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"}
+    # The names are translated like the heading and the body above: this page is returned as it is built, so nothing
+    # translates it afterwards. Written raw, every English and Chinese error page carried an Arabic picker
+    # (review, 11 Dec 2026).
+    page_names = {code: translate_text(name, language)
+                  for code, name in {"ar": "العربية", "en": "الإنجليزية", "zh": "الصينية"}.items()}
     # The icon sits in its own element so the name is a text node of its own and translates.
     picker = (
         "<div class=\"lang\"><span aria-hidden=\"true\">◎</span> "
