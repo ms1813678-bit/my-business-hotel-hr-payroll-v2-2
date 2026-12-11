@@ -7,8 +7,8 @@ when he wants one. Nothing is deleted automatically: a cleanup happens only when
 """
 from __future__ import annotations
 
-import hashlib
 import errno
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -50,7 +51,6 @@ from app.restore_lock import (
     hold_restore_lock,
     open_direct_connection,
 )
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PHOTO_DIRECTORY = PROJECT_ROOT / "var" / "employee_photos"
@@ -752,7 +752,30 @@ def _read_manifest(archive_path: Path) -> dict:
         return manifest
 
 
+DAMAGED_ARCHIVE_MESSAGE = (
+    "The selected backup file is damaged and cannot be opened; choose another backup and try again."
+)
+
+
 def verify_backup_archive(
+    archive_path: str | Path,
+    expected_sha256: str | None = None,
+    data_key: bytes | None = None,
+) -> dict:
+    try:
+        return _verify_backup_archive(archive_path, expected_sha256, data_key)
+    except (zipfile.BadZipFile, EOFError, zlib.error) as error:
+        raise ValueError(DAMAGED_ARCHIVE_MESSAGE) from error
+    except ValueError as error:
+        # A truncated or corrupted archive fails its own integrity check inside the crypto layer and the manifest
+        # check. The person reading the screen gets the same one sentence and the same next step.
+        if str(error).startswith(("Encrypted backup integrity check failed",
+                                  "Backup archive integrity check failed")):
+            raise ValueError(DAMAGED_ARCHIVE_MESSAGE) from error
+        raise
+
+
+def _verify_backup_archive(
     archive_path: str | Path,
     expected_sha256: str | None = None,
     data_key: bytes | None = None,
