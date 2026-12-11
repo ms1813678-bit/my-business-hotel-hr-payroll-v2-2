@@ -2630,7 +2630,13 @@ def test_security_roster_page_lists_upcoming_assignments(client):
     page = client.get("/security-roster")
     assert page.status_code == 200
     assert "الورديات القادمة" in page.text
-    assert "العدد:</span> 1" in page.text
+    printed = re.findall(r"العدد:</span> ?([^ |<]+)", page.text)
+    # This assertion failed intermittently (2 of ~8 runs on 11 Dec 2026) and the failure never said which number the
+    # page printed, so the cause could not be named. The message now carries the number, the week the page showed
+    # and the date the test seeded from: a 0 means the route read a different database, a 2 means the +30 row fell
+    # inside the window. The condition is still exactly one, not one-or-two.
+    assert printed == ["1"], (f"upcoming_count printed {printed}, week {re.findall(r'الفترة:</span> ([^<]+)', page.text)}, "
+                             f"seeded from {date.today()}, screen mentions {page.text.count('الورديات القادمة')} times")
     assert "Roster Listed Guard" in page.text
     assert "Morning R4" in page.text
 
