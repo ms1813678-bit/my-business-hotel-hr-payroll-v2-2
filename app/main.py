@@ -548,6 +548,13 @@ templates.env.filters["fmtnum"] = _report_fmt_number
 templates.env.filters["fmtcount"] = _report_fmt_count
 
 
+def _fmt_printed_pounds(value):
+    """The whole pound the page prints, for the figures the payslip prints that way."""
+    from app.print_amounts import printed_pounds
+
+    return f"{printed_pounds(value):,.0f}"
+
+
 def _fmt_money(value):
     """Money on screen: thousands separators and always two decimals, rounded the way the ledger rounds.
 
@@ -574,6 +581,26 @@ def _iso_input(value):
 
 templates.env.filters["iso_input"] = _iso_input
 templates.env.filters["fmt_money"] = _fmt_money
+
+
+def _printed_payslip_lines(items):
+    """The payslip's printed figures per item, so the run screen adds up exactly like the printed page.
+
+    An item whose rows cannot reach its net is left out instead of raising: the printed payslip refuses that item,
+    and the screen keeps showing its stored figures rather than a page error (11 Dec 2026).
+    """
+    from app.payslip import PayslipDoesNotAddUpError, printed_payslip_lines
+
+    lines = {}
+    for item in items:
+        try:
+            lines[item.id] = printed_payslip_lines(item)
+        except PayslipDoesNotAddUpError:
+            continue
+    return lines
+
+
+templates.env.filters["printed_pounds"] = _fmt_printed_pounds
 
 
 
@@ -4128,6 +4155,7 @@ def payroll_run_page(
                 "lateness_uncharged": lateness_visibility(
                     db, run.period_start, run.period_end, getattr(request.state, "language", "ar"),
                     lambda employee: _name_label(employee, getattr(request.state, "language", "ar"))),
+                "printed_lines": _printed_payslip_lines(items),
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),

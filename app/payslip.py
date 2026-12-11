@@ -318,6 +318,36 @@ def period_range(run):
     return _range(run.period_start, run.period_end)
 
 
+def printed_payslip_lines(item) -> dict:
+    """The payslip's own printed figures: whole-pound rows, their two totals, and the gap line.
+
+    One implementation for the printed page and for any screen that shows the same lines. The payroll run screen
+    printed two-decimal components beside a whole-pound net, so a prorated month left half a pound unexplained and
+    HR had no line to read it from (11 Dec 2026). No stored figure changes here: this only says what the page prints,
+    and it refuses with the page's own error when the rows cannot reach the net.
+    """
+    from app.allowance_catalog import total as allowance_total
+    from app.print_amounts import printed_pounds, printed_total
+
+    earnings = [item.base_salary]
+    for amount in (item.attendance_bonus, item.performance_bonus, item.occupancy_bonus, item.other_bonus,
+                   item.staff_reward_amount, item.overtime_amount, allowance_total(item), item.leave_cash_amount):
+        if not _zero(amount):
+            earnings.append(amount)
+    deductions = [entry["amount"] for entry in deduction_entries(item, lambda text: text)]
+    gross = printed_total(earnings)
+    total_deductions = printed_total(deductions)
+    net = printed_pounds(max(_stored_net(item), Decimal(0)))
+    gap = Decimal(0)
+    # A net that stopped at zero with money carried forward is explained by the carried line, not by a gap.
+    if Decimal(str(item.carried_out_amount or 0)) <= 0:
+        gap = net - (gross - total_deductions)
+        allowance = Decimal(len(earnings) + len(deductions)) / 2
+        if gap and abs(gap) > allowance:
+            raise PayslipDoesNotAddUpError(gross, net, abs(gap))
+    return {"gross": gross, "deductions": total_deductions, "net": net, "gap": gap}
+
+
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False,
                       settled_by_debt: bool = False) -> bytes:
     """Render one employee's payroll item as an A4 portrait payslip.
@@ -543,15 +573,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # would invent a pound that does not exist (review of 8 Dec 2026, PAY-5).
     carried_out = Decimal(str(item.carried_out_amount or 0))
     if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
-        rounding_gap = printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions)
+        # The gap comes from the one helper a screen also reads, so the page and the screen cannot disagree.
+        rounding_gap = printed_payslip_lines(item)["gap"]
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
         # gap is a disagreement between the stored net and the lines, not rounding. 10 Dec 2026: a rounding gap
         # prints its line; anything bigger refuses the payslip, because a wrong page in an employee's hand cannot be
         # taken back while an error message to HR is corrected in a minute.
-        allowance = Decimal(len(earnings) + len(deductions)) / 2
-        if rounding_gap and abs(rounding_gap) > allowance:
-            raise PayslipDoesNotAddUpError(gross, max(_stored_net(item), Decimal("0")), abs(rounding_gap))
-        if rounding_gap and abs(rounding_gap) <= allowance:
+        if rounding_gap:
             gap_label = L("فرق التقريب")
             if rounding_gap > 0:
                 earnings.append((gap_label, zh_of("فرق التقريب"), rounding_gap))

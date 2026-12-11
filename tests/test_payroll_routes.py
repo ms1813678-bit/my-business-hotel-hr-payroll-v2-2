@@ -847,3 +847,60 @@ def test_a_refused_register_approval_says_which_rule_refused(payroll_client):
         ("The payroll run is not in an approvable state.", "approve_state"),
     ):
         assert owner_message(RegisterFlowError(text)) == (code, RECEIPT_SENTENCES[code])
+
+
+def test_the_run_screen_adds_up_like_the_printed_payslip(payroll_client):
+    """A prorated month printed piastres beside a whole-pound net, so half a pound hung unexplained (11 Dec 2026).
+
+    The card now carries the payslip's own whole-pound figures and its own gap line, and the stored net is untouched.
+    """
+    from app.allowance_catalog import total as allowance_total
+    from app.payslip import deduction_entries
+    from app.print_amounts import printed_total
+
+    def printed_rows(item):
+        earnings = [item.base_salary] + [
+            amount for amount in (item.attendance_bonus, item.performance_bonus, item.occupancy_bonus,
+                                  item.other_bonus, item.staff_reward_amount, item.overtime_amount,
+                                  allowance_total(item), item.leave_cash_amount)
+            if amount is not None and float(amount) != 0.0]
+        deductions = [entry["amount"] for entry in deduction_entries(item, lambda text: text)]
+        return printed_total(earnings), printed_total(deductions)
+
+    client = payroll_client
+    login(client)
+    run_id = create_test_payroll_run(client)
+    with client.test_session_factory.begin() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        item.base_salary = Decimal("6633.33")  # a basic salary prorated by calendar days
+        gross, deductions = printed_rows(item)
+        item.net_pay = gross - deductions + 1  # one pound the printed rows cannot reach
+        stored_net = item.net_pay
+    page = client.get(f"/payroll/runs/{run_id}")
+    assert page.status_code == 200
+
+    def shown(name):
+        match = re.search(rf'data-printed="{name}">([^<]+)<', page.text)
+        assert match, name
+        return Decimal(match.group(1).replace(",", ""))
+
+    gap = re.search(r'data-printed="gap">([^<]+)<', page.text)
+    assert gap, "the card must print the gap line when the rows leave one"
+    assert Decimal(gap.group(1).replace(",", "")) == Decimal(1)
+    assert "فرق التقريب" in page.text
+    assert shown("net") == shown("gross") - shown("deductions") + Decimal(1)
+    assert shown("net") == stored_net
+    for name in ("gross", "deductions", "net"):  # whole pounds on the card, as on the printed page
+        assert "." not in re.search(rf'data-printed="{name}">([^<]+)<', page.text).group(1)
+    with client.test_session_factory() as db:
+        stored = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        assert stored.net_pay == stored_net
+    # A month whose rows reach the net exactly prints no gap line.
+    with client.test_session_factory.begin() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        gross, deductions = printed_rows(item)
+        item.net_pay = gross - deductions
+        exact_net = item.net_pay
+    exact = client.get(f"/payroll/runs/{run_id}")
+    assert 'data-printed="gap"' not in exact.text
+    assert f'data-printed="net">{exact_net:,.0f}<' in exact.text

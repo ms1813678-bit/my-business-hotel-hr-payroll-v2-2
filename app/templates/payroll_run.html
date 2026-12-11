@@ -128,12 +128,14 @@
             <span class="muted payroll-code">{{ item.employee_code_snapshot }}</span>
           </div>
         </div>
+        {% set printed = printed_lines.get(item.id) %}
         <dl class="payroll-card-figures">
-          <div><dt>المستحقات</dt><dd><bdi>{{ f.gross|fmt_money }}</bdi></dd></div>
-          <div><dt>البدلات</dt><dd><bdi>{{ f.allowances|fmt_money }}</bdi></dd></div>
-          <div><dt>الخصومات</dt><dd class="payroll-neg"><a href="/payroll/items/{{ item.id }}/deduction-detail"><bdi>{{ f.deductions|fmt_money }}</bdi></a></dd></div>
-          {% if f.leave_cash %}<div><dt>بدل رصيد الإجازات</dt><dd><bdi>{{ f.leave_cash|fmt_money }}</bdi></dd></div>{% endif %}
-          <div><dt>الصافي</dt><dd><strong><bdi>{{ item.net_pay|fmt_money }}</bdi></strong></dd></div>
+          <div><dt>المستحقات</dt><dd><bdi{% if printed %} data-printed="gross"{% endif %}>{{ printed.gross|printed_pounds if printed else f.gross|fmt_money }}</bdi></dd></div>
+          <div><dt>البدلات</dt><dd><bdi>{% if printed %}{{ f.allowances|printed_pounds }}{% else %}{{ f.allowances|fmt_money }}{% endif %}</bdi></dd></div>
+          <div><dt>الخصومات</dt><dd class="payroll-neg"><a href="/payroll/items/{{ item.id }}/deduction-detail"><bdi{% if printed %} data-printed="deductions"{% endif %}>{{ printed.deductions|printed_pounds if printed else f.deductions|fmt_money }}</bdi></a></dd></div>
+          {% if f.leave_cash %}<div><dt>بدل رصيد الإجازات</dt><dd><bdi>{{ f.leave_cash|printed_pounds if printed else f.leave_cash|fmt_money }}</bdi></dd></div>{% endif %}
+          {% if printed and printed.gap %}<div><dt>فرق التقريب</dt><dd><bdi data-printed="gap">{{ printed.gap|printed_pounds }}</bdi></dd></div>{% endif %}
+          <div><dt>الصافي</dt><dd><strong><bdi{% if printed %} data-printed="net"{% endif %}>{{ printed.net|printed_pounds if printed else item.net_pay|fmt_money }}</bdi></strong></dd></div>
           <div><dt>الصرف</dt><dd>
             {% if p[2] == "unpaid" %}<span class="badge badge-danger">غير مدفوع</span>
             {% elif p[2] == "partially_paid" %}<span class="badge badge-warning">مدفوع جزئيًا</span>
