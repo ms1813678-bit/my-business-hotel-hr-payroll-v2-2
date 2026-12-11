@@ -9,7 +9,6 @@ import re
 import pytest
 
 from app import main
-
 from app.leave_policy_edit import parse_policy_fields
 from app.refusal_messages import OWNER_MESSAGES, owner_message
 from tests.test_advance_routes import advance_client, csrf, login  # noqa: F401
@@ -82,6 +81,7 @@ def test_the_overtime_routes_send_the_engine_code(advance_client, path, payload,
 ])
 def test_the_overtime_screen_prints_the_sentence_for_the_code(code, expected, absent):
     import types
+
     from app.refusal_messages import OVERTIME_SENTENCES, sentence_for_code
     request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
         restore_epoch=None), url=types.SimpleNamespace(path='/payroll/items/1/overtime-days'), session={},
@@ -123,6 +123,7 @@ def test_the_opening_routes_send_the_engine_code(advance_client, path, payload, 
 ])
 def test_the_opening_screen_prints_the_sentence_for_the_code(code, expected, absent):
     import types
+
     from app.refusal_messages import OPENING_SENTENCES, sentence_for_code
     request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
         restore_epoch=None), url=types.SimpleNamespace(path='/leave/opening'), session={}, query_params={})
@@ -157,6 +158,7 @@ def test_the_compare_route_sends_the_reason_code(advance_client):
 ])
 def test_the_department_screen_prints_the_compare_sentence(code, expected, absent):
     import types
+
     from app.refusal_messages import COMPARE_SENTENCES, sentence_for_code
     request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
         restore_epoch=None), url=types.SimpleNamespace(path='/leave/departments'), session={}, query_params={})
@@ -211,3 +213,46 @@ def test_the_draft_review_shows_the_sick_thresholds_not_the_cash_tier():
         error_text='', versions=[], values=values, before=before, draft=draft, base_id='', admin='a', csrf_token='t')
     assert 'الفئة الكاملة' not in html, "the cash tier is not what the sick thresholds say"
     assert '5,10' in html and '3,7,15' in html, "the thresholds are printed as they were and as they will be"
+
+
+def _codes_without_a_sentence(catalog: dict) -> list[str]:
+    """Refusal codes whose sentence is empty or missing from a catalogue keyed by the Arabic sentence.
+
+    The catalogues in app/i18n.py are keyed by the sentence the owner reads, not by the code, so a code whose Arabic
+    sentence changed silently loses its English and Chinese without anything going red (11 Dec 2026).
+    """
+    from app.refusal_messages import SENTENCES
+
+    return sorted(code for code, sentence in SENTENCES.items() if not (catalog.get(sentence) or '').strip())
+
+
+def test_every_refusal_code_has_a_sentence_in_all_three_languages():
+    """A code with no sentence in one language prints that language's page in Arabic, or prints nothing."""
+    from app.attendance_reasons import reason_text
+    from app.i18n import EN, ZH
+    from app.refusal_messages import SENTENCES
+
+    assert len(SENTENCES) >= 70, "the refusal table shrank? the read is wrong"
+    assert not [code for code, sentence in SENTENCES.items() if not (sentence or '').strip()]
+    # The page reads a code through reason_text(code, language), so that is what is asked, not the catalogue shape.
+    for language in ('ar', 'en', 'zh'):
+        missing = sorted(code for code in SENTENCES if not (reason_text(code, language) or '').strip())
+        assert not missing, (language, missing[:10])
+    assert not _codes_without_a_sentence(EN), _codes_without_a_sentence(EN)
+    assert not _codes_without_a_sentence(ZH), _codes_without_a_sentence(ZH)
+
+    # A catalogue nobody has seen fail is a catalogue nobody has tested: drop one sentence and the check must name it.
+    code, sentence = min(SENTENCES.items())
+    mutated = {key: value for key, value in EN.items() if key != sentence}
+    assert _codes_without_a_sentence(mutated) == [code]
+
+
+def test_owner_message_never_returns_a_code_outside_the_table():
+    """The route puts the returned code in the URL and the screen prints that code's sentence."""
+    from app.refusal_messages import SENTENCES
+
+    assert set(SENTENCES) == {code for code, _ in OWNER_MESSAGES.values()}
+    for raw, (code, sentence) in OWNER_MESSAGES.items():
+        assert owner_message(ValueError(raw)) == (code, sentence)
+    # An unmapped refusal keeps the generic code and leaves the sentence to the screen; it never invents a code.
+    assert owner_message(ValueError('a refusal nobody has mapped yet')) == ('1', '')
