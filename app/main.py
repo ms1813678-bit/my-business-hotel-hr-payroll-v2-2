@@ -6801,6 +6801,15 @@ def restore_backup_route(
         return RedirectResponse("/settings/backup?error=passphrase_wrong_or_damaged", status_code=303)
     except (PassphraseRequiredError, WrongPassphraseError):
         return RedirectResponse("/settings/backup?error=passphrase_wrong", status_code=303)
+    except (ValueError, FileNotFoundError) as error:
+        # A damaged archive, a digest that no longer matches, a missing file and a foreign format each have their own
+        # sentence and their own next step, so the screen can say which one happened.
+        from app.restore_refusal import restore_refusal_code
+
+        code = restore_refusal_code(error)
+        if code:
+            return RedirectResponse(f"/settings/backup?error={code}", status_code=303)
+        return RedirectResponse("/settings/backup?error=restore", status_code=303)
     except Exception:
         return RedirectResponse("/settings/backup?error=restore", status_code=303)
     return RedirectResponse("/login?restored=1", status_code=303)

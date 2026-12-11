@@ -12,7 +12,7 @@ TEMPLATES = sorted(Path(__file__).resolve().parents[1].joinpath("app", "template
 EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
 FILTER_USE = re.compile(r"\|\s*([a-zA-Z_][a-zA-Z0-9_]*)")
 # Sizes, not money: the only amounts allowed to format outside fmt_money.
-NOT_MONEY = {("backup.html", 158)}
+NOT_MONEY = {("backup.html", 162)}
 # The two filters are told apart by name, not by a list of line numbers: `fmt_money` prints an amount and
 # `fmt_month` prints a stored month. Anything else spelled fmt_m* is a truncation of one of them - the old
 # allowlist named a line per position and had already drifted one line off `payroll_run.html`, so a real

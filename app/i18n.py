@@ -8584,3 +8584,12 @@ EN['تعذر حفظ قرار اليوم: يوم الحضور محتاج وقت �
 ZH['تعذر حفظ قرار اليوم: يوم الحضور محتاج وقت دخول ووقت خروج.']='无法保存当日决定：出勤日需要上班时间和下班时间。'
 EN['تعذر حفظ قرار اليوم: السجل مرفوض، وراجع أسباب الرفض في ملاحظات اليوم.']='Could not save the day decision: the register refuses this day; read the reasons in the day notes.'
 ZH['تعذر حفظ قرار اليوم: السجل مرفوض، وراجع أسباب الرفض في ملاحظات اليوم.']='无法保存当日决定：登记簿拒绝了该日；请在当日备注中查看原因。'
+
+EN['النسخة المحددة تالفة ومش بتفتح. اختار نسخة تانية من القائمة وأعد الاستعادة.']='The selected backup is damaged and cannot be opened. Choose another backup from the list and restore again.'
+ZH['النسخة المحددة تالفة ومش بتفتح. اختار نسخة تانية من القائمة وأعد الاستعادة.']='所选备份已损坏且无法打开。请从列表中选择其他备份并重新恢复。'
+EN['بصمة النسخة المحددة مش مطابقة للمسجّل عندنا، يعني الملف اتغيّر بعد ما اتعمل. اختار نسخة تانية من القائمة.']='The selected backup no longer matches the fingerprint we recorded, so the file changed after it was made. Choose another backup from the list.'
+ZH['بصمة النسخة المحددة مش مطابقة للمسجّل عندنا، يعني الملف اتغيّر بعد ما اتعمل. اختار نسخة تانية من القائمة.']='所选备份与我们记录的指纹不再匹配，说明文件在生成后被改动。请从列表中选择其他备份。'
+EN['ملف النسخة المحددة مش موجود على الجهاز. اختار نسخة موجودة، أو اعمل نسخة جديدة الأول.']='The file for the selected backup is not on this machine. Choose a backup that exists, or make a new backup first.'
+ZH['ملف النسخة المحددة مش موجود على الجهاز. اختار نسخة موجودة، أو اعمل نسخة جديدة الأول.']='所选备份的文件不在此设备上。请选择存在的备份，或先创建新备份。'
+EN['النسخة المحددة بصيغة مش من صيغ النسخة الحالية. حدّث البرنامج أو اختار نسخة من نفس الإصدار.']='The selected backup is in a format this version does not read. Update the program, or choose a backup from the same version.'
+ZH['النسخة المحددة بصيغة مش من صيغ النسخة الحالية. حدّث البرنامج أو اختار نسخة من نفس الإصدار.']='所选备份的格式不为本版本所读取。请更新程序，或选择同版本的备份。'

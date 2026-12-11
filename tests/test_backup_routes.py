@@ -626,3 +626,73 @@ def test_the_export_page_says_when_the_archive_was_made_with_an_older_key(backup
     assert "success=export" in location and "older_key=1" in location
     page = client.get(location).text
     assert "هذه النسخة اتعملت بمفتاح تشفير أقدم" in page
+
+
+def test_each_restore_refusal_reason_reaches_the_screen_in_its_own_sentence(backup_client):
+    """A restore that fails for one of the four named reasons must say which one, and what to do about it.
+
+    The route used to answer `?error=restore` for all of them, so the page said "the restore failed, check the log" and
+    the sentence with the next step never reached the screen (Main, 11 Dec 2026)."""
+    from app.backup_workflow import DAMAGED_ARCHIVE_MESSAGE
+    from app.restore_refusal import RESTORE_REFUSAL_CODES, restore_refusal_code
+
+    expected = {
+        'restore_damaged': DAMAGED_ARCHIVE_MESSAGE,
+        'restore_digest': 'The backup archive hash does not match its saved record.',
+        'restore_missing': 'The selected backup file does not exist.',
+        'restore_version': 'Unsupported backup format version.',
+    }
+    for code, message in expected.items():
+        assert restore_refusal_code(ValueError(message)) == code, message
+    assert restore_refusal_code(FileNotFoundError('The selected backup file does not exist.')) == 'restore_missing'
+    # A reason outside the four keeps the general sentence rather than being guessed into one of them.
+    assert restore_refusal_code(ValueError('something else entirely')) is None
+    assert set(expected) == set(RESTORE_REFUSAL_CODES.values())
+
+    client = backup_client
+    login(client)
+    generic = 'تعذرت الاستعادة'
+    for code, sentence in {
+        'restore_damaged': 'النسخة المحددة تالفة ومش بتفتح',
+        'restore_digest': 'بصمة النسخة المحددة مش مطابقة',
+        'restore_missing': 'ملف النسخة المحددة مش موجود',
+        'restore_version': 'بصيغة مش من صيغ النسخة الحالية',
+    }.items():
+        page = client.get(f"/settings/backup?error={code}")
+        assert page.status_code == 200, code
+        assert sentence in page.text, code
+        assert generic not in page.text, (code, 'the general restore sentence answered instead of its own')
+
+
+def test_the_restore_route_answers_the_damaged_archive_with_its_own_code(backup_client, monkeypatch):
+    from app.backup_workflow import DAMAGED_ARCHIVE_MESSAGE
+
+    client = backup_client
+    login(client)
+    token = csrf(client.get("/settings/backup"))
+    with client.test_session_factory() as db:
+        db.add(BackupRun(backup_type="manual", status="success", archive_path="/tmp/synthetic-damaged.zip",
+                         sha256="0" * 64, initiated_by="backup-admin"))
+        db.commit()
+        backup_id = db.scalar(select(BackupRun.id))
+        set_passphrase(db, "Synthetic-Restore-Passphrase-1", actor="backup-admin")
+        db.commit()
+
+    def refuse(*args, **kwargs):
+        raise ValueError(DAMAGED_ARCHIVE_MESSAGE)
+
+    monkeypatch.setattr("app.main.restore_backup", refuse)
+    response = client.post(
+        "/settings/backup/restore",
+        data={
+            "csrf_token": token,
+            "backup_id": str(backup_id),
+            "lost_acknowledged": "1",
+            "reason": "Synthetic damaged archive",
+            "current_password": "Backup-Test-Password-123!",
+            "passphrase": "Synthetic-Restore-Passphrase-1",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("error=restore_damaged"), response.headers["location"]
