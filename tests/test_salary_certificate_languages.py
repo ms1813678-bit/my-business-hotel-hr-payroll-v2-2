@@ -2,8 +2,16 @@
 Each block carries the name in its own language: Arabic in the Arabic block, the Latin spelling in the English and
 Chinese blocks (10 Dec 2026). Synthetic values."""
 import pytest
-from app.salary_certificate_text import (SIGNATURES, TITLES, blank_sheets, language_of, paragraphs, sheets,
-                                         word_document)
+
+from app.salary_certificate_text import (
+    SIGNATURES,
+    TITLES,
+    blank_sheets,
+    language_of,
+    paragraphs,
+    sheets,
+    word_document,
+)
 
 VALUES = dict(employee_name="موظف تجريبي", national_id="29001010101010", start_date="2024-01-01", date="2026-12-05",
               salary="6000.00", salary_words_ar="ستة آلاف", salary_words_zh="六千", latin_name="Test Employee",
@@ -41,12 +49,12 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     ar, zh, _en = paragraphs(stale)
     arabic = " ".join(ar)
     assert "7,000" in arabic
-    # 9 Dec 2026 00:00: the words carry no «مصري», because the sentence itself already says «جنيه مصري فقط».
-    # And since 9 Dec 2026 the parenthesis names no currency at all: the sentence around it already does (CERT-F).
-    assert "سبعة آلاف لا غير" in arabic and "مصري لا غير" not in arabic
-    assert "جنيه مصري فقط (سبعة آلاف لا غير)" in arabic
+    # 11 Dec 2026: the words name the currency and the sentence around them stopped naming it, so «جنيه» appears once.
+    assert "7,000 (سبعة آلاف جنيه لا غير)" in arabic
+    assert arabic.count("جنيه") == 1, arabic
+    assert "مصري لا غير" not in arabic
     assert "ستة آلاف" not in arabic
-    assert "柒仟整" in " ".join(zh)
+    assert "柒仟埃及镑整" in " ".join(zh)
 
 
 def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():

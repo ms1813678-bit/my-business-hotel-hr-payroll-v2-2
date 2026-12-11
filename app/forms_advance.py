@@ -10,7 +10,16 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from app.form_layout import (ApprovalsSection, BoxSection, Choice, Field, FormDoc, GridSection, Label, PlanSection)
+from app.form_layout import (
+    ApprovalsSection,
+    BoxSection,
+    Choice,
+    Field,
+    FormDoc,
+    GridSection,
+    Label,
+    PlanSection,
+)
 
 BLANK_LINE = "______"
 
@@ -100,12 +109,14 @@ def build_advance_form(data: AdvanceFormData | None, language: str) -> FormDoc:
         if kind_ar:
             # The field is only the words ("المبلغ بالحروف" / "大写金额"), with no sentence around it, so the currency
             # has to be inside them (10 Dec 2026).
-            ar, zh = currency_words(printed, unit=True)
+            ar, zh = currency_words(printed)
             return (ar, zh)
         # One English spelling of an amount in the product: the form's own copy wrote lower case, dropped the "and"
         # and printed piastres as digits ("and 50 piastres"), so two documents from the same system reached the same
         # employee in two styles (10 Dec 2026). The payslip's spelling wins.
-        return (currency_words_en(printed, unit=True) + ' only',)   # the words are the sentence here
+        # One shape everywhere: the receipt and the payslip print "Only <words>", so the advance form does too
+        # (11 Dec 2026). It used to put the "only" after the words.
+        return ("Only " + currency_words_en(printed),)
 
     def v(value):
         return (value,) if filled and value not in (None, "") else ()

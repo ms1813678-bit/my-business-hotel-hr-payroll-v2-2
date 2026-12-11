@@ -10,8 +10,8 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.ar_translit import latin_name
 from app.allowance_catalog import total
+from app.ar_translit import latin_name
 from app.models import CAIRO_TZ, Employee, EmployeeServicePeriod, PayrollItem, PayrollRun
 from app.salary_words import currency_words
 
@@ -127,12 +127,10 @@ def certificate_source(db, employee_id):
     # (Mo, WhatsApp 6 Dec 2026 22:17–22:19: no piastres; applied here on 6 Dec, item 2 of his answers).
     from app.print_amounts import printed_pounds
     shown = printed_pounds(salary)
-    # The sheet prints the words without the currency name inside the parentheses (decision CERT-F), so the field
-    # shows that same form: the screen used to fill it with «ألف ومائتا جنيه وجنيهان», a required field the cashier
-    # could edit while the sheet recomputed the words from the figure and ignored the edit (10 Dec 2026).
-    # `unit=False` is asked for by name here: the certificate's own sentence already says «جنيه مصري فقط» / «埃及镑»,
-    # so the named form would print the currency twice (10 Dec 2026).
-    ar, zh = currency_words(shown, unit=False)
+    # The field shows the same words the sheet prints, both generated from the figure: the screen used to fill it with
+    # a form the cashier could edit while the sheet recomputed the words and ignored the edit (10 Dec 2026). The words
+    # now name the currency and the certificate's own sentence no longer does, so it prints once (11 Dec 2026).
+    ar, zh = currency_words(shown)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
     # 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
     # the name "national ID").

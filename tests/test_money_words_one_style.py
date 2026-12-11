@@ -1,62 +1,109 @@
-"""An amount in words names the currency unless the sentence around it already does (Instinct, 10 Dec 2026).
+"""An amount in words always names the currency, and the sentence that prints it never names it again.
 
-History, because this file used to pin the opposite rule and failed two tests on 615f2ab8:
-- 15:12  Instinct: default `unit=False`, every caller leaves the currency out (this file's first form, b95974c0 / 1a6624e1).
-- 16:06:17  Instinct, after rendering the printed sheets: the payslip and the advance form printed "فقط ستة آلاف وسبعمائة لا غير"
-  with no «جنيه», and the Chinese without «埃及镑». The certificate is the exception, because its own sentence already
-  says «جنيه مصري فقط» / «埃及镑» / "Egyptian Pounds" and naming it twice would print it twice.
-- 16:09:49  Instinct, changing his own decision: the DEFAULT is `unit=True`, so a caller that forgets the flag prints a full
-  sentence, not a short one that goes to a bank; the exception is written out by name.
-There is NO decision by the hotel owner on this. It is a wording correction ordered by Instinct: an amount in words on a bank
-paper has to name its currency, or the figure is incomplete. This file was not updated when the default flipped (missed
-in ccb2673b, my mistake).
+History, because this file pinned the opposite rule twice:
+- 15:12 10 Dec  Instinct: default `unit=False`, every caller leaves the currency out.
+- 16:09 10 Dec  Instinct: the default is `unit=True`, and the certificate is the exception by name, because its own
+  sentence already says «جنيه مصري فقط» / «埃及镑» / "Egyptian Pounds".
+- 11 Dec  Main's decision on the reviewer's finding: one style everywhere, the named one. 5,002 read «خمسة آلاف وجنيهان»
+  on the receipt and the advance form and «خمسة آلاف واثنان» on the certificate, which goes to a bank. The certificate
+  without the currency name is the ambiguous one, so the certificate says «جنيهان» too.
 
-The exceptions are pinned by name instead of by a comment next to them: a comment is copied with the line, a new
-`unit=False` that nobody pins fails here, and a pinned one that disappears fails here too.
+So there is no flag left to pass. `currency_words` and `currency_words_en` name the currency, and every sentence that
+prints the words takes its own currency name out. The guard measures the sentence, not the flag: a flag can be passed
+correctly inside a sentence that names the currency, and that prints the name twice - the defect the review called
+CERT-F. A call sitting inside a sentence that names a currency fails here, whatever the call itself looks like.
 """
 import ast
 import inspect
 import pathlib
-from decimal import Decimal
+import re
 
+from app.salary_certificate_text import words_from_amount
 from app.salary_words import currency_words, currency_words_en
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
-# (file, function called, the function it is called in): the certificate's own sentence names the currency.
-UNIT_FALSE_SITES = {
-    ('app/salary_certificate.py', 'currency_words', 'certificate_source'),
-    ('app/salary_certificate_text.py', 'currency_words', 'words_from_amount'),
-    ('app/salary_certificate_text.py', 'currency_words_en', 'paragraphs'),
-}
+CURRENCY_NAMES = ('جنيه', 'قرش', 'Egyptian Pound', 'Piastre', '埃及镑', '皮阿斯特')
+
+CALLS = ('currency_words', 'currency_words_en')
 
 
-def _unit_false_sites():
-    found = set()
+def _calls(path):
+    """Every call of the two functions in a file, with the source of the statement it sits in."""
+    source = path.read_text(encoding='utf-8')
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, 'id', '') in CALLS:
+            yield node, source
+
+
+def test_the_words_always_name_the_currency():
+    assert 'unit' not in inspect.signature(currency_words).parameters, 'the flag that leaves the currency out is back'
+    assert 'unit' not in inspect.signature(currency_words_en).parameters, 'the flag that leaves the currency out is back'
+    assert currency_words(5002)[0] == 'خمسة آلاف وجنيهان لا غير'
+    assert currency_words(1202)[0] == 'ألف ومائتان وجنيهان لا غير'
+    assert currency_words_en(5002) == 'Five Thousand and Two Egyptian Pounds'
+    assert words_from_amount('1202') == ('ألف ومائتان وجنيهان لا غير', '壹仟贰佰零贰埃及镑整'), (
+        'the certificate field stopped printing the named words')
+
+
+def test_no_module_passes_a_unit_flag():
+    """A flag nobody needs is a flag somebody sets. The parameter is gone; a call that still passes it is dead code."""
+    found = []
     for path in sorted((ROOT / 'app').rglob('*.py')):
-        tree = ast.parse(path.read_text(encoding='utf-8'))
-        parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or getattr(node.func, 'id', '') not in ('currency_words', 'currency_words_en'):
-                continue
+        for node, _source in _calls(path):
             for keyword in node.keywords:
-                if keyword.arg == 'unit' and not (isinstance(keyword.value, ast.Constant) and keyword.value.value is True):
-                    owner = node
-                    while owner in parents and not isinstance(owner, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        owner = parents[owner]
-                    found.add((path.relative_to(ROOT).as_posix(), node.func.id, getattr(owner, 'name', '<module>')))
-    return found
+                if keyword.arg == 'unit':
+                    found.append(f'{path.relative_to(ROOT).as_posix()}:{node.lineno}')
+    assert not found, 'these calls still pass a unit flag to a function that has none: ' + repr(found)
 
 
-def test_the_currency_name_is_inside_the_words_by_default():
-    assert inspect.signature(currency_words).parameters['unit'].default is True
-    assert inspect.signature(currency_words_en).parameters['unit'].default is True
-    assert 'جنيهان' in currency_words(Decimal('5002'))[0]
-    assert currency_words(Decimal('5002'), unit=False)[0] == 'خمسة آلاف واثنان لا غير'
+def test_no_call_sits_in_a_sentence_that_names_the_currency():
+    """The words carry the currency now, so a sentence that names it beside them prints it twice."""
+    offenders = []
+    for path in sorted((ROOT / 'app').rglob('*.py')):
+        for node, source in _calls(path):
+            # The line the call is written in, not the whole function: a function may print the words in one sentence
+            # and the currency in another, and only the same sentence doubles it.
+            lines = source.splitlines()
+            line = lines[node.lineno - 1] if node.lineno - 1 < len(lines) else ''
+            if any(name in line for name in CURRENCY_NAMES):
+                offenders.append(f'{path.relative_to(ROOT).as_posix()}:{node.lineno}: {line.strip()[:120]}')
+    assert not offenders, (
+        'these calls print the currency twice - the words name it and so does the line around them: ' + repr(offenders))
 
 
-def test_the_only_callers_that_leave_the_currency_out_are_the_pinned_certificate_ones():
-    found = _unit_false_sites()
-    assert found == UNIT_FALSE_SITES, (
-        'leaving the currency out now but not pinned: ' + repr(sorted(found - UNIT_FALSE_SITES))
-        + '; pinned but no longer leaving it out: ' + repr(sorted(UNIT_FALSE_SITES - found)))
+def _logical_lines(source):
+    """Statements, not physical lines: the English certificate sentence is written as two f-strings on two lines."""
+    depth, current = 0, []
+    for line in source.splitlines():
+        current.append(line)
+        depth += line.count('(') - line.count(')')
+        if depth <= 0:
+            yield '\n'.join(current)
+            depth, current = 0, []
+    if current:
+        yield '\n'.join(current)
+
+
+def test_the_certificate_sentences_leave_the_currency_to_the_words():
+    """The three certificate sentences print the words in parentheses; none of them may name the currency itself."""
+    source = (ROOT / 'app' / 'salary_certificate_text.py').read_text(encoding='utf-8')
+    # Every statement that prints the figure: the currency name must not stand beside it, because the words in the
+    # same sentence name it. The English sentence is three f-strings on three lines, so the check is per statement.
+    sentences = [block.strip() for block in _logical_lines(source) if '{amount}' in block]
+    assert len(sentences) == 3, f'expected the three certificate sentences, found {len(sentences)}: {sentences}'
+    for sentence in sentences:
+        assert not any(name in sentence for name in CURRENCY_NAMES), (
+            'the sentence names the currency and so do the words inside it: ' + sentence[:160])
+
+
+def test_the_advance_form_and_the_receipt_print_only_the_same_way():
+    """«Only …» in front of the words, everywhere: the receipt and the payslip printed it in front, the advance form
+    printed it after the words (11 Dec 2026)."""
+    form = (ROOT / 'app' / 'forms_advance.py').read_text(encoding='utf-8')
+    assert re.search(r'"Only " \+ currency_words_en\(', form), 'the advance form stopped printing "Only" in front'
+    assert "' only'" not in form, 'the advance form puts the "only" after the words again'
+    payslip = (ROOT / 'app' / 'payslip.py').read_text(encoding='utf-8')
+    assert '"Only " + currency_words_en(' in payslip
+    assert "' only'" not in payslip

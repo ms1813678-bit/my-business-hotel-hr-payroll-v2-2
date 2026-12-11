@@ -63,20 +63,21 @@ def test_the_printed_header_carries_the_hotel_name_once(language):
 
 
 @pytest.mark.parametrize("amount,words", [
-    ("1", "One Egyptian Pound only"),
-    ("21", "Twenty One Egyptian Pounds only"),
-    ("100", "One Hundred Egyptian Pounds only"),
-    ("1250.50", "One Thousand Two Hundred and Fifty Egyptian Pounds and Fifty Piastres only"),
-    ("1000000", "One Million Egyptian Pounds only"),
-    ("0.05", "Zero Egyptian Pounds and Five Piastres only"),
+    ("1", "Only One Egyptian Pound"),
+    ("21", "Only Twenty One Egyptian Pounds"),
+    ("100", "Only One Hundred Egyptian Pounds"),
+    ("1250.50", "Only One Thousand Two Hundred and Fifty Egyptian Pounds and Fifty Piastres"),
+    ("1000000", "Only One Million Egyptian Pounds"),
+    ("0.05", "Only Zero Egyptian Pounds and Five Piastres"),
 ])
 def test_the_english_words_are_the_ones_the_payslip_uses(amount, words):
     """Two spellings of the same amount reached the same employee: the form's own copy wrote lower case, dropped the
     "and" and printed piastres as digits. The form now asks the payslip's function (10 Dec 2026)."""
     from app.salary_words import currency_words_en
 
-    # unit=True: the English sheet's line IS the words, so it names the currency (10 Dec 2026).
-    assert currency_words_en(Decimal(amount), unit=True) + " only" == words
+    # The words name the currency and "Only" stands in front of them, the way the receipt and the payslip print it
+    # (11 Dec 2026). The form used to put the "only" after the words: two shapes for one line.
+    assert "Only " + currency_words_en(Decimal(amount)) == words
 
 
 def test_the_form_no_longer_carries_its_own_english_amount_words():
@@ -148,7 +149,7 @@ def test_filled_english_sheet_has_english_words_and_regular_plan():
     # so the words say fifty-one pounds and no piastres. This pin used to expect the stored amount in words beside a
     # rounded figure, which is the defect.
     # The spelling is the payslip's: Title Case, "and" inside the number, piastres in words (10 Dec 2026).
-    assert words == [("One Thousand Two Hundred and Fifty One Egyptian Pounds only",)]
+    assert words == [("Only One Thousand Two Hundred and Fifty One Egyptian Pounds",)]
 
 
 def test_unequal_installments_show_first_and_last():

@@ -1,17 +1,15 @@
 """Per-employee payslip (قسيمة راتب) as a printable one-page PDF."""
 from __future__ import annotations
 
-from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
-
 from calendar import monthrange
 from decimal import Decimal
 from io import BytesIO
 
-from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name, item_position
-from app.report_builder import _L, _fmt_count
 from app.print_amounts import fmt_pounds, printed_pounds, printed_total
-
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
+from app.report_builder import _L, _fmt_count
+from app.xlsx_safety import neutralize_formula_cells
 
 # Cream / gold palette picked by the owner (design 1 layout, design 3 colours).
 CREAM = "#FAF8F4"
@@ -362,8 +360,8 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import HRFlowable, LongTable, SimpleDocTemplate, Spacer, TableStyle
-    from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
 
+    from app.reports import _cell_paragraph as Paragraph  # RTL line order for Arabic cells
     from app.reports import _pdf_cell, _pdf_font_name
 
     def L(text):
@@ -839,13 +837,13 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
         words_amount = printed_pounds(printed_net if printed_net is not None else Decimal("0"))
         # The line below is the words themselves ("فقط ... لا غير" / the Chinese line), so the currency has to be
         # inside them: without it the sheet read «فقط ستة آلاف وسبعمائة لا غير» (the render, 10 Dec 2026).
-        words_ar, words_zh = currency_words(words_amount, unit=True)
+        words_ar, words_zh = currency_words(words_amount)
         if language == "ar":
             words_text = f"فقط {words_ar}"
         elif language == "zh":
             words_text = words_zh
         else:
-            words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
+            words_text = "Only " + currency_words_en(words_amount)   # the line is the words themselves
     if words_text:
         story.append(Spacer(1, 1.5 * mm))
         story.append(Paragraph(cell_(words_text), keep_meta_style if (bilingual and words_zh) else meta_style))
@@ -1059,13 +1057,13 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     # rounding difference (reviewer3 H1 on 438ce82).
     words_amount = net
     # Same line as the PDF: the words stand alone, so they name the currency (the render, 10 Dec 2026).
-    words_ar, words_zh = currency_words(words_amount, unit=True)
+    words_ar, words_zh = currency_words(words_amount)
     if language == "ar":
         words_text = f"فقط {words_ar}"
     elif language == "zh":
         words_text = words_zh
     else:
-        words_text = "Only " + currency_words_en(words_amount, unit=True)   # the line is the words themselves
+        words_text = "Only " + currency_words_en(words_amount)   # the line is the words themselves
     sheet.append([words_text])
     if item.note:
         sheet.append([f"{L('ملاحظات:')} {item.note}"])

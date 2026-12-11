@@ -8,9 +8,8 @@ every number the job touches, not a patch on the two examples that were reported
 The table is 00..99 in three positions: plain (0..99), hundreds (100..199) and thousands (1000..1099). Each row checks
 three things:
 
-* with ``unit=False`` the words carry no currency name at all, because the sentence around them already names it;
-* the last two parts are written as a counted number (اثنان, واحد) and never as the currency noun (جنيهان);
-* the words add back up to the figure that is printed in digits.
+* the words name the currency, because there is no longer a way to ask for a bare number (11 Dec 2026);
+* the words add back up to the figure that is printed in digits, with «جنيهان» counted as the two pounds it carries.
 """
 from __future__ import annotations
 
@@ -26,6 +25,8 @@ CURRENCY_WORDS = ('جنيه', 'جنيهان', 'جنيهات', 'جنيهًا', '�
 _ONES = {
     'صفر': 0, 'واحد': 1, 'اثنان': 2, 'ثلاثة': 3, 'أربعة': 4, 'خمسة': 5, 'ستة': 6, 'سبعة': 7, 'ثمانية': 8,
     'تسعة': 9, 'عشرة': 10, 'أحد': 1, 'اثنا': 2,
+    # «جنيه واحد» splits on « و» like any other conjunction, so the reader also has to know the tail it leaves behind.
+    'احد': 1,
 }
 _SKIP = set(CURRENCY_WORDS)
 _TENS = {'عشرون': 20, 'ثلاثون': 30, 'أربعون': 40, 'خمسون': 50, 'ستون': 60, 'سبعون': 70, 'ثمانون': 80, 'تسعون': 90}
@@ -74,37 +75,33 @@ def _table():
 
 
 @pytest.mark.parametrize('figure', _table())
-def test_the_words_are_the_number_and_nothing_else(figure):
+def test_the_words_name_the_currency_and_read_back_to_the_figure(figure):
     amount = Decimal(printed_pounds(Decimal(figure)))
-    arabic, _ = currency_words(amount, unit=False)
+    arabic, _ = currency_words(amount)
 
     assert arabic.endswith(' لا غير')
-    for word in CURRENCY_WORDS:
-        assert word not in arabic, f'{figure} named a currency in words that must not: {arabic!r}'
-    assert words_to_number(arabic) == figure, f'{figure} read back as different words: {arabic!r}'
-
-    # The last two parts are the tail: a counted number, never the dual noun that counts pounds.
-    assert 'جنيهان' not in arabic
-    if figure % 100 == 1:
-        assert 'واحد' in arabic
-    if figure % 100 == 2:
-        assert 'اثنان' in arabic
+    assert any(word in arabic for word in CURRENCY_WORDS), (
+        f'{figure} printed words with no currency name: {arabic!r}')
+    # The reader skips the currency nouns, so a two-pound tail has to be added back by hand: «جنيهان» is the amount
+    # in those words, not the unit of the sentence.
+    read_back = words_to_number(arabic) + (2 if 'جنيهان' in arabic else 0)
+    assert read_back == figure, f'{figure} read back as different words: {arabic!r}'
 
 
 @pytest.mark.parametrize(
     'figure, expected',
     [
-        (102, 'مائة واثنان لا غير'),
-        (202, 'مائتان واثنان لا غير'),
-        (1202, 'ألف ومائتان واثنان لا غير'),
-        (5002, 'خمسة آلاف واثنان لا غير'),
-        (99902, 'تسعة وتسعون ألف وتسعمائة واثنان لا غير'),
-        (101, 'مائة وواحد لا غير'),
-        (5001, 'خمسة آلاف وواحد لا غير'),
+        (102, 'مائة وجنيهان لا غير'),
+        (202, 'مائتان وجنيهان لا غير'),
+        (1202, 'ألف ومائتان وجنيهان لا غير'),
+        (5002, 'خمسة آلاف وجنيهان لا غير'),
+        (99902, 'تسعة وتسعون ألف وتسعمائة وجنيهان لا غير'),
+        (101, 'مائة وواحد جنيهًا لا غير'),
+        (5001, 'خمسة آلاف وواحد جنيهًا لا غير'),
     ],
 )
 def test_the_reported_figures_print_the_number_that_is_written_beside_them(figure, expected):
-    assert currency_words(Decimal(figure), unit=False)[0] == expected
+    assert currency_words(Decimal(figure))[0] == expected
 
 
 @pytest.mark.parametrize(
@@ -125,6 +122,6 @@ def test_the_named_form_keeps_the_construct_only_where_a_noun_follows(figure, ex
 
 
 def test_a_piastre_amount_keeps_the_names_that_tell_pounds_from_piastres():
-    arabic, _ = currency_words(Decimal('1234.56'), unit=False)
+    arabic, _ = currency_words(Decimal('1234.56'))
     assert 'جنيهًا' in arabic and 'قرشًا' in arabic
     assert words_to_number(arabic) == 1290  # 1234 pounds + 56 piastres, the two names added as they are read

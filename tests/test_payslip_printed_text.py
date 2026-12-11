@@ -59,7 +59,7 @@ def test_printed_payslip_names_the_currency_in_the_amount_in_words(factory):
     """
     text = _arabic_payslip(factory)
     _run, item = load_run_item(factory)
-    words_ar, words_zh = currency_words(item.net_pay, unit=True)
+    words_ar, words_zh = currency_words(item.net_pay)
     squashed = text.replace(" ", "").replace("\n", "")
     assert words_zh in squashed, 'the Chinese line must name the currency'
     assert "جنيه" in text, 'the Arabic line must name the currency'
@@ -99,6 +99,7 @@ def test_a_carried_shortfall_prints_no_rounding_gap(factory):
     not exist appeared on the payslip. A carried shortfall is explained by the carried line, never by rounding.
     """
     from sqlalchemy import select
+
     from app.models import PayrollItem, PayrollRun
     with factory() as db:
         item = db.scalar(select(PayrollItem))

@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from app.ar_translit import transliterate
 from app.salary_certificate_text import paragraphs
-from app.salary_words import currency_words
+from app.salary_words import currency_words, currency_words_en
 
 NAME = "سعاد محمود عبد الله"
 
@@ -20,44 +20,47 @@ def _values(salary: str, arabic_words: str, chinese_words: str) -> dict:
                 latin_name=transliterate(NAME), bank_ar="البنك التجريبي", bank_zh="测试银行")
 
 
-def test_the_arabic_sheet_states_the_amount_in_words_with_no_currency_name_inside_the_parenthesis():
-    arabic_words = currency_words(Decimal("1202"), unit=False)[0]
-    assert arabic_words == "ألف ومائتان واثنان لا غير"
+def test_the_arabic_sheet_states_the_amount_in_words_with_the_currency_named_once():
+    arabic_words = currency_words(Decimal(1202))[0]
+    assert arabic_words == "ألف ومائتان وجنيهان لا غير"
     arabic, _zh, _en = paragraphs(_values("1202.00", arabic_words, "壹仟贰佰零贰整"))
     page = " ".join(arabic)
-    # The real sheet printed «1,202 جنيه مصري فقط (ألف ومائتا وجنيهان لا غير)»: a correct figure beside words that
-    # named two pounds as a currency noun and put «مائتا» where no noun follows it.
-    assert "1,202 جنيه مصري فقط (ألف ومائتان واثنان لا غير)" in page
+    # The sheet printed «1,202 جنيه مصري فقط (ألف ومائتا وجنيهان لا غير)»: a correct figure beside words that put
+    # «مائتا» where no noun follows it. The words name the currency and the sentence no longer does (11 Dec 2026).
+    assert "1,202 (ألف ومائتان وجنيهان لا غير)" in page
+    assert page.count("جنيه") == 1, page
     # «مائتا» is a substring of «مائتان», so the check is on the word as it stands, not on the letters.
-    assert "جنيهان" not in page and "مائتا " not in page and not page.endswith("مائتا")
+    assert "مائتا " not in page and not page.endswith("مائتا")
 
 
 def test_the_english_sheet_states_the_latin_name_of_the_same_employee():
-    english_words = currency_words(Decimal("1202"), unit=False)
-    _ar, _zh, en = paragraphs(_values("1202.00", english_words[0], "壹仟贰佰零贰整"))
+    english_words = currency_words_en(Decimal(1202))
+    assert english_words == "One Thousand Two Hundred and Two Egyptian Pounds"
+    _ar, _zh, en = paragraphs(_values("1202.00", currency_words(Decimal(1202))[0], "壹仟贰佰零贰整"))
     page = " ".join(en)
     assert "Souad Mahmoud Abdullah" in page, page
     assert "Sad" not in page.split()
+    assert page.count("Egyptian Pounds") == 1, page
 
 
 def test_both_fields_are_right_on_the_same_document():
-    arabic_words = currency_words(Decimal("1202"), unit=False)[0]
+    arabic_words = currency_words(Decimal(1202))[0]
     values = _values("1202.00", arabic_words, "壹仟贰佰零贰整")
     arabic, _zh, en = paragraphs(values)
-    assert "1,202 جنيه مصري فقط (ألف ومائتان واثنان لا غير)" in " ".join(arabic)
+    assert "1,202 (ألف ومائتان وجنيهان لا غير)" in " ".join(arabic)
     assert "Souad Mahmoud Abdullah" in " ".join(en)
     assert values["latin_name"] == "Souad Mahmoud Abdullah"
 
 
 def test_the_field_the_cashier_sees_is_the_line_the_sheet_prints_and_cannot_be_edited():
-    """The screen filled the words field with the named form while the sheet printed the unnamed one, and the field was
-    editable: an edit the sheet ignores. The route now builds both from the same `unit=False` call, and the field is
-    read-only so the cashier is not invited to type words the sheet will not use."""
+    """The screen filled the words field with one form while the sheet printed another, and the field was editable: an
+    edit the sheet ignores. The route builds both from the same call, and the field is read-only so the cashier is not
+    invited to type words the sheet will not use."""
     import pathlib
 
     route = pathlib.Path("app/salary_certificate.py").read_text(encoding="utf-8")
-    assert "currency_words(shown, unit=False)" in route
-    assert "currency_words(shown)\n" not in route
+    assert "currency_words(shown)" in route
+    assert "unit=" not in route, 'the route passes a currency flag again'
     page = pathlib.Path("app/templates/salary_certificate.html").read_text(encoding="utf-8")
     for field in ("salary_words_ar", "salary_words_zh"):
         line = next(line for line in page.splitlines() if f'name="{field}"' in line)
