@@ -342,3 +342,10 @@ A test file that imports a fixture by name and also takes it as a test parameter
 `conftest.py` and the name resolves by itself, **or** the test imports the module and calls what it needs - never both a
 bare import and a parameter of the same name. Existing files are fixed only where they are being touched; this is not a
 cleanup campaign.
+
+## Dead refusals left dead, on purpose (11 Dec 2026)
+
+`app/clearance_dues.py:77-91` and `:165-171`, and `app/clearance_net_dues.py:102-104`, define refusals that no
+production code raises: the only references are tests. Main's order is to leave them until after the freeze - the
+freeze is closer than the cleanup, and deleting a refusal is a change to a money screen's vocabulary, not a tidy-up.
+Recorded here so the next reader knows they are known, not missed.

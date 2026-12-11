@@ -951,19 +951,21 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         or attendance_month.status != "approved"
         or attendance_month.fingerprint_import_batch_id is None
     ):
-        raise ValueError("Attendance for this exact month must be fully approved before payroll.")
+        raise PayrollCreateError("create_unapproved",
+                                 "Attendance for this exact month must be fully approved before payroll.")
     # The 2026 retroactive load carries no three-source review, so blocking on
     # open review items would lock every 2026 month. Open items warn and ask for an explicit acknowledgement instead
     # of refusing the run (shift schedules and three-source review:16 — a month with no review at all warns and asks
     # for acknowledgment, 5 Dec 2026 09:37).
     open_review_items = _open_threeway_review_items(db, start, end)
     if open_review_items > 0 and not threeway_acknowledged:
-        raise ValueError("Open three-way review items for this month must be acknowledged before payroll.")
+        raise PayrollCreateError("create_threeway",
+                                 "Open three-way review items for this month must be acknowledged before payroll.")
     existing = db.scalar(
         select(PayrollRun.id).where(PayrollRun.period_start == start, PayrollRun.status != "cancelled")
     )
     if existing is not None:
-        raise ValueError("A payroll run already exists for this month.")
+        raise PayrollCreateError("create_exists", "A payroll run already exists for this month.")
     # A later month cannot be
     # created while an earlier month's run is still open (draft, approved or reopened).
     earlier_open = db.scalar(
@@ -972,7 +974,8 @@ def create_payroll_run(db: Session, *, year: int, month: int, actor: str,
         ).limit(1)
     )
     if earlier_open is not None:
-        raise ValueError("An earlier payroll run is still open; close it before creating a later month.")
+        raise PayrollCreateError("create_earlier_open",
+                                 "An earlier payroll run is still open; close it before creating a later month.")
 
     service_periods = db.scalars(
         select(EmployeeServicePeriod).where(
@@ -2297,8 +2300,24 @@ def refresh_identity_snapshots(db: Session, run: PayrollRun, *, actor: str) -> l
     return changed
 
 
+class PayrollCreateError(ValueError):
+    """A month that cannot be created, carrying the code the payroll page branches on.
+
+    The route used to read these sentences in English and guess the code from their words, so a refusal that spoke a
+    different sentence landed on another branch: a figure above the money column ceiling reached the cashier as
+    «يجب اعتماد الحضور للشهر نفسه» and sent them to the wrong place entirely (review, 11 Dec 2026). The code is the
+    exception's now, and the English sentence is only for the log.
+    """
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
+
+
 class NoEmployeeInServiceError(ValueError):
     """A payroll run for a month with nobody in service: refused before anything is written."""
+
+    code = "create_no_employees"
 
 
 class PayrollRunCancelRefused(ValueError):

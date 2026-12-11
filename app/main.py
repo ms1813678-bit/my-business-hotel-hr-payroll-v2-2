@@ -3966,13 +3966,15 @@ def create_payroll_run_route(
     except PayrollBlocked as blocked:
         return RedirectResponse(f"/payroll?{blocked.query()}&year={year}&month={month}", status_code=303)
     except ValueError as exc:
-        text = str(exc)
-        reason = ("create_exists" if "already exists" in text
-                  else "create_no_employees" if "No employee is in service" in text
-                  else "create_unapproved" if "fully approved" in text
-                  else "create_threeway" if "must be acknowledged" in text
-                  else "create_earlier_open" if "earlier payroll run" in text else "create")
-        return RedirectResponse(f"/payroll?error={reason}&year={year}&month={month}", status_code=303)
+        # The code the exception carries, never a guess from its English words (review, 11 Dec 2026). A figure above the
+        # money column ceiling used to read "attendance is not approved" because no branch of the word-matching named it.
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0]
+        extra = ""
+        if code == "allowance_ceiling":
+            # The page names the cell and the figure it refused, so the cashier can go straight to it.
+            extra = "&field=" + str(getattr(exc, "field", "")) + "&amount=" + str(getattr(exc, "amount", ""))
+        return RedirectResponse(f"/payroll?error={code}&year={year}&month={month}{extra}", status_code=303)
     except SQLAlchemyError:
         return RedirectResponse("/payroll?error=create", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)

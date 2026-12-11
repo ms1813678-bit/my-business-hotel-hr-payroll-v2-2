@@ -62,6 +62,13 @@ _REFUSALS = {
                "only, with no fraction; enter a whole number."),
         "zh": ("未保存缺勤天数：{employee} 输入了 {entered} 天。缺勤只按整天记录，不能有小数，请输入整数天数。"),
     },
+    "allowance_ceiling": {
+        "ar": ("إجمالي هذا الشهر أكبر من أقصى مبلغ يقبله البرنامج. الخانة اللي فوق الحد: {field} — {amount}. "
+               "راجع البدلات والراتب قبل إنشاء المسير."),
+        "en": ("This month's total is above the largest amount the program accepts. The cell over the limit: "
+               "{field} — {amount}. Review the allowances and the salary before creating the run."),
+        "zh": ("本月合计超过程序允许的最大金额。超出上限的项目：{field} — {amount}。请在创建工资单前核对补贴和工资。"),
+    },
     "absence_over_limit": {
         "ar": ("لم تُحفظ أيام الغياب: الموظف {employee} لديه أيام غياب أكثر من أيام الشهر. هذا الشهر {limit} يومًا "
                "فقط، فأدخل رقمًا لا يتجاوزها."),
@@ -72,12 +79,31 @@ _REFUSALS = {
 }
 
 
+# The money fields a payroll row can refuse on, named the way each page names them. The exception carries the column
+# name (base_salary); a cashier reads «الراتب الأساسي». Same wording as the allowances page's own labels.
+_MONEY_FIELDS = {
+    "base_salary": {"ar": "الراتب الأساسي", "en": "the basic salary", "zh": "基本工资"},
+    "attendance_bonus": {"ar": "مكافأة الحضور", "en": "the attendance bonus", "zh": "出勤奖金"},
+    "performance_bonus": {"ar": "مكافأة الأداء", "en": "the performance bonus", "zh": "绩效奖金"},
+    "occupancy_bonus": {"ar": "مكافأة الإشغال", "en": "the occupancy bonus", "zh": "入住率奖金"},
+    "overtime_amount": {"ar": "قيمة الوقت الإضافي", "en": "the overtime amount", "zh": "加班金额"},
+    "other_bonus": {"ar": "إضافات أخرى", "en": "other additions", "zh": "其他增加项"},
+    "staff_reward_amount": {"ar": "مكافآت إدارية", "en": "the staff reward", "zh": "管理奖金"},
+    "absence_deduction": {"ar": "خصم الغياب", "en": "the absence deduction", "zh": "缺勤扣款"},
+    "carried_out_amount": {"ar": "المبلغ المرحَّل", "en": "the carried amount", "zh": "结转金额"},
+    "net_pay": {"ar": "صافي الراتب", "en": "the net pay", "zh": "实发工资"},
+}
+
+
 def refusal_message(error, params, language: str = "ar") -> str:
     """The approved refusal sentence in the page's language, or an empty string for any other error code."""
     texts = _REFUSALS.get(error or "")
     if not texts:
         return ""
-    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit", "entered")}
+    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit", "entered",
+                                                           "amount")}
+    field = str(params.get("field") or "")
+    values["field"] = _MONEY_FIELDS.get(field, {}).get(language, field)
     # The page speaks one language (11 Dec 2026): an Arabic name inside the Chinese or English sentence is the same
     # defect as an Arabic block inside a Chinese document. Spelled by the resolver the documents use, and a refusal
     # never stops, so a name with nothing to spell prints as it is stored.

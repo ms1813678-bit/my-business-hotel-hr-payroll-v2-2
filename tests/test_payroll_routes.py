@@ -996,3 +996,89 @@ def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
     for name in ("gross", "deductions", "net"):
         assert "." not in re.search(rf'data-total="{name}">([^<]+)<', page.text).group(1), name
     assert "." not in re.search(r'إجمالي المتبقي</span>: <bdi>([^<]+)<', page.text).group(1)
+
+
+def test_a_figure_above_the_money_ceiling_names_the_ceiling_not_the_attendance(payroll_client, monkeypatch):
+    """The route used to guess the error code from the exception's English words.
+
+    PayrollAmountCeilingError carries code "allowance_ceiling", and no word of its sentence matched, so it fell to
+    "create" and the cashier read «يجب اعتماد الحضور للشهر نفسه» while the real cause was one figure above the money
+    column ceiling - a direction to the wrong place entirely (review, 11 Dec 2026).
+    """
+    from decimal import Decimal as D
+
+    import app.main as main_module
+    from app.payroll_workflow import PayrollAmountCeilingError
+
+    client = payroll_client
+    login(client)
+
+    def refused(*_args, **_kwargs):
+        raise PayrollAmountCeilingError("base_salary", D(10000000000000))
+
+    monkeypatch.setattr(main_module, "create_payroll_run", refused)
+    response = client.post("/payroll", data={"csrf_token": csrf(client.get("/payroll")),
+                                             "year": "2026", "month": "10"}, follow_redirects=False)
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert "error=allowance_ceiling" in location, location
+    assert "field=base_salary" in location and "amount=10000000000000" in location, location
+
+    from app.i18n import translate_text
+    expected = {
+        "ar": ("الراتب الأساسي", "أقصى مبلغ يقبله البرنامج"),
+        "en": ("the basic salary", "above the largest amount the program accepts"),
+        "zh": ("基本工资", "超过程序允许的最大金额"),
+    }
+    attendance_sentence = translate_text(
+        "تعذر إنشاء مسير الرواتب. يجب اعتماد الحضور للشهر نفسه، ولا يجوز تكرار مسير الشهر.", "ar")
+    for language, (cell, ceiling_phrase) in expected.items():
+        client.cookies.set("my_hr_language", language)
+        page = client.get(location)
+        assert page.status_code == 200
+        assert cell in page.text, (language, page.text[:200])
+        assert ceiling_phrase in page.text, (language, "the page does not name the ceiling")
+        assert "10000000000000" in page.text, (language, "the refused figure is not on the page")
+        wrong = translate_text(attendance_sentence, language)
+        assert wrong not in page.text, (language, "the attendance sentence is back on a ceiling refusal")
+    client.cookies.delete("my_hr_language")
+
+
+def test_each_refused_month_carries_its_own_code_and_the_route_does_not_read_english(payroll_client, monkeypatch):
+    """The five month refusals send the code the payroll page branches on, and the route maps none of them by text."""
+    import app.main as main_module
+    from app.payroll_workflow import NoEmployeeInServiceError, PayrollCreateError
+
+    client = payroll_client
+    login(client)
+    cases = [
+        (PayrollCreateError("create_unapproved", "Attendance for this exact month must be fully approved before payroll."),
+         "create_unapproved"),
+        (PayrollCreateError("create_threeway", "Open three-way review items for this month must be acknowledged before payroll."),
+         "create_threeway"),
+        (PayrollCreateError("create_exists", "A payroll run already exists for this month."), "create_exists"),
+        (PayrollCreateError("create_earlier_open", "An earlier payroll run is still open; close it before creating a later month."),
+         "create_earlier_open"),
+        (NoEmployeeInServiceError("No employee is in service in 2026-10, so there is no payroll run to create."),
+         "create_no_employees"),
+    ]
+    for exc, code in cases:
+        monkeypatch.setattr(main_module, "create_payroll_run",
+                            lambda *_a, _refusal=exc, **_k: (_ for _ in ()).throw(_refusal))
+        response = client.post("/payroll", data={"csrf_token": csrf(client.get("/payroll")),
+                                                 "year": "2026", "month": "10"}, follow_redirects=False)
+        assert response.status_code == 303
+        assert f"error={code}" in response.headers["location"], (code, response.headers["location"])
+        # The page has a sentence for each code, so none of them falls through to the neutral line.
+        page = client.get(response.headers["location"])
+        assert "حدث خطأ غير متوقع" not in page.text, (code, "fell through to the neutral sentence")
+
+
+def test_no_money_route_guesses_an_error_code_from_a_sentence():
+    """A route that reads the words of a refusal to pick a code breaks the moment the words change."""
+    import pathlib
+
+    source = pathlib.Path("app/main.py").read_text(encoding="utf-8")
+    for needle in ('"already exists" in text', '"No employee is in service" in text', '"fully approved" in text',
+                   '"must be acknowledged" in text', '"earlier payroll run" in text'):
+        assert needle not in source, f'the payroll route reads the refusal sentence again: {needle}'
