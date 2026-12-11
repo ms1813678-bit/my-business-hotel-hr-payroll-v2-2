@@ -1,13 +1,18 @@
-"""The Chinese block names the employee in the Latin spelling alone, and the English block does the same.
+"""Option 2 meant: the Arabic name stays on the printed certificate so a bad Latin spelling can be caught.
 
-This file used to assert the opposite. The Latin spelling is generated from the Arabic name and the generator gets it
-wrong (Marwa came out as Marua), so on 10 Dec 2026 the Chinese block printed `Marwa Mohamed (مروة محمد)` - Mo delegated
-the choice that evening («انت اختار») and option 2 was chosen to let whoever prints the certificate catch a bad spelling
-against the Arabic beside it. The 11 Dec 2026 review put the rule back: each block is pure in its own language, so Arabic
-letters do not belong inside the Chinese sentence. The Arabic block on the same sheet still carries the Arabic name, which
-is where the comparison happens now. The assertion below is inverted rather than deleted so the reversal stays visible.
+The Latin spelling is generated from the Arabic name and the generator gets it wrong (Marwa came out as Marua). Mo
+delegated the choice on 10 Dec 2026 («انت اختار»), and option 2 was chosen for that reason: keep the Arabic name where
+whoever prints the certificate can compare it against the Latin spelling before it reaches the bank.
+
+Two rules meet here and both hold at once, so nothing has to be given up:
+  - the Chinese block is pure Chinese, so it carries the Latin spelling and no Arabic letters at all;
+  - the Arabic block carries the Arabic name;
+  - the sheet that prints both blocks therefore carries both names, which is what makes option 2 measurable.
+The Chinese UI prints the same Arabic + Chinese sheet (Mo, 2 Dec 2026: Arabic and Chinese in the Arabic and Chinese
+UIs), so the Arabic name is on the page in a Chinese certificate too. The English-UI certificate prints the English block
+alone, and that one carries the Latin spelling with no Arabic on it.
 """
-from app.salary_certificate_text import paragraphs
+from app.salary_certificate_text import paragraphs, sheets
 
 VALUES = {
     "employee_name": "مروة محمد",
@@ -48,3 +53,36 @@ def test_the_arabic_block_keeps_the_arabic_name():
     arabic, _chinese, _english = _lines()
     sentence = next(line for line in arabic if "تشهد إدارة الفندق" in line)
     assert "مروة محمد" in sentence
+
+
+def _arabic_letters(lines):
+    return [c for line in lines for c in line if "\u0600" <= c <= "\u06ff"]
+
+
+def test_the_printed_sheet_carries_both_names_so_a_bad_latin_spelling_is_caught():
+    """Option 2's purpose, measured: both names are on the sheet, in the blocks that belong to them."""
+    printed = sheets(dict(VALUES))
+    blocks = dict(printed)
+    assert [name for name, _lines in printed] == ["ar", "zh"], printed
+    assert "مروة محمد" in " ".join(blocks["ar"]), blocks["ar"]
+    assert "Marwa Mohamed" in " ".join(blocks["zh"]), blocks["zh"]
+    # The Chinese block on the same sheet stays free of Arabic letters while the sheet as a whole carries the name.
+    assert not _arabic_letters(blocks["zh"]), blocks["zh"]
+    assert _arabic_letters(blocks["ar"]), blocks["ar"]
+
+
+def test_a_chinese_ui_certificate_prints_the_same_sheet_and_keeps_the_arabic_name_on_it():
+    """The Chinese UI shares the Arabic + Chinese sheet (Mo, 2 Dec 2026), so the name is there to compare in that UI too."""
+    printed = sheets(dict(VALUES), "zh")
+    blocks = dict(printed)
+    assert [name for name, _lines in printed] == ["ar", "zh"], printed
+    assert "مروة محمد" in " ".join(blocks["ar"]), blocks["ar"]
+    assert not _arabic_letters(blocks["zh"]), blocks["zh"]
+    assert "Marwa Mohamed" in " ".join(blocks["zh"]), blocks["zh"]
+
+
+def test_the_english_ui_certificate_prints_the_latin_name_with_no_arabic_on_the_sheet():
+    printed = sheets(dict(VALUES), "en")
+    assert [name for name, _lines in printed] == ["en"], printed
+    assert "Marwa Mohamed" in " ".join(printed[0][1]), printed[0][1]
+    assert not _arabic_letters(printed[0][1]), printed[0][1]
