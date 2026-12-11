@@ -3132,3 +3132,32 @@ def test_an_unmapped_import_issue_code_reaches_the_owner_as_a_sentence(client):
     assert page.status_code == 200
     assert "مشكلة في هذا السطر" in page.text
     assert "a_code_no_map_knows" not in page.text
+
+
+def test_the_audit_log_holds_an_identifier_as_changed_not_by_value():
+    """The audit log is immutable and the finance role reads it, so a national ID, a passport number and a fingerprint
+    ID are recorded by field name and the word "changed", never by value (security round, 11 Dec 2026)."""
+    from app.audit_values import SENSITIVE_AUDIT_FIELDS, audit_change_text
+
+    changes = [("national_id", "29001011234567", "29001011234568"),
+               ("phone", "01000000000", "01111111111"),
+               ("fingerprint_id", None, "FP-9"),
+               ("passport_number", "A1234567", "A7654321")]
+    old, new = audit_change_text(changes, "old"), audit_change_text(changes, "new")
+    assert "national_id=changed" in old and "national_id=changed" in new
+    assert "29001011234567" not in old and "29001011234568" not in new
+    assert "passport_number=changed" in new and "A7654321" not in new
+    assert "fingerprint_id=—" in old and "fingerprint_id=changed" in new and "FP-9" not in new
+    # A field that is not one of the three keeps its value, so the log still says what happened.
+    assert "phone=01000000000" in old and "phone=01111111111" in new
+    # The three are a pinned set by name, not a pattern that could quietly widen.
+    assert set(SENSITIVE_AUDIT_FIELDS) == {"national_id", "passport_number", "fingerprint_id"}
+
+
+def test_both_employee_audit_writers_go_through_the_helper():
+    import pathlib
+
+    source = (pathlib.Path(__file__).resolve().parents[1] / "app/main.py").read_text(encoding="utf-8")
+    # The edit form and the approved change request both wrote the values themselves before this.
+    assert 'f"{name}={old}"' not in source and 'f"{name}={new}"' not in source
+    assert source.count("audit_change_text(") >= 4

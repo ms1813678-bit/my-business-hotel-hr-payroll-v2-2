@@ -1,6 +1,7 @@
 import os
 from app.pay_basis_routes import pay_basis_router
 from app.payroll_math import money
+from app.audit_values import audit_change_text
 from app.attendance_reasons import REASONS, attendance_reason, is_reason_text, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
@@ -7267,8 +7268,9 @@ def edit_employee(
                 action="employee_updated",
                 entity_type="employee",
                 entity_id=str(employee.id),
-                old_value="; ".join(f"{name}={old}" for name, old, _ in changes),
-                new_value="; ".join(f"{name}={new}" for name, _, new in changes),
+                # An identifier is recorded as changed, never by value: this log is immutable and finance reads it.
+                old_value=audit_change_text(changes, "old"),
+                new_value=audit_change_text(changes, "new"),
                 reason=reason,
             ))
     return RedirectResponse("/employees", status_code=303)
@@ -7445,8 +7447,8 @@ def review_employee_data_change_request(
             if derived:
                 db.add(AuditLog(
                     actor=admin.username, action="employee_updated", entity_type="employee", entity_id=str(employee.id),
-                    old_value="; ".join(f"{name}={old}" for name, old, _ in derived),
-                    new_value="; ".join(f"{name}={new}" for name, _, new in derived),
+                    old_value=audit_change_text(derived, "old"),
+                    new_value=audit_change_text(derived, "new"),
                     reason=f"Approved request #{request_id}: {decision_reason}",
                 ))
             change_request.status = "applied"
