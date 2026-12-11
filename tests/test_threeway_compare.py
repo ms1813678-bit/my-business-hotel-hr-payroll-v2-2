@@ -129,8 +129,19 @@ def test_a_punch_gets_the_same_shift_answer_in_both_paths():
     assert "shift_start_outside_window" not in codes(compare_day(untrimmed, fp("08:45", "17:00"), sch_shift("08:00"), None))
 
 
+# Codes the approval step raises, never the comparator: the sources agree and the day still cannot be approved as it
+# stands. Each one is pinned by name here and produced by tests/test_threeway_review.py, so a code that stops being
+# raised, or a new comparator code that is never reached, still turns this red.
+APPROVAL_STEP_CODES = {
+    "attendance_rest_day_has_punches",
+    "attendance_rest_day_not_a_rest_day",
+    "auto_approval_no_attendance_day",
+}
+
+
 def test_every_issue_code_is_reachable():
-    assert {c[0] for c in CASES} == set(ISSUE_CODES)
+    assert APPROVAL_STEP_CODES <= set(ISSUE_CODES)
+    assert {c[0] for c in CASES} == set(ISSUE_CODES) - APPROVAL_STEP_CODES
 
 
 # ---- window edges, seconds, details
