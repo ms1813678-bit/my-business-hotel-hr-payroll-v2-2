@@ -172,6 +172,20 @@ while IFS= read -r file; do reason_tests+=("$file"); done < <(
       grep -lF -f <(printf '%s\n' "${touched[@]}") tests/test_*.py
     fi
   } | sort -u)
+# Two holes the derivation above cannot see, both measured on 11 Dec 2026.
+# (a) A test file this branch changed or added is always run. The patterns read app code, and a new test that imports
+#     `from app import main` matched nothing, so its own five tests would have been pushed unrun.
+# (b) app/main.py holds the central exception handlers that answer every route, and the touched-pattern reads only
+#     templates and *_routes.py, so a change to a handler derived no route test at all. The handler names are a named
+#     set, not every test that imports app.main: that would be 154 files, and the gate would become the full suite.
+while IFS= read -r extra; do [ -n "$extra" ] && reason_tests+=("$extra"); done < <(
+  { git diff --name-only "$base"...HEAD | grep -E '^tests/test_[^/]*\.py$'
+    if git diff --name-only "$base"...HEAD | grep -qx 'app/main.py'; then
+      grep -lE "database_unavailable_handler|unexpected_exception_handler|_friendly_error_page|database_down|busy_response|authentication_exception_handler" tests/test_*.py
+    fi
+  })
+reason_tests=($(printf '%s\n' "${reason_tests[@]}" | sed '/^$/d' | sort -u))
+
 if [ "${#reason_tests[@]}" -eq 0 ]; then
   echo "FAIL: the derived test list is empty - the rule or its patterns are wrong, and an empty list runs nothing"
   fail_now
