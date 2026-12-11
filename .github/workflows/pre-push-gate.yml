@@ -29,3 +29,58 @@ jobs:
           output=$(bash scripts/pre_push_check.sh --coverage-selftest || true)
           printf '%s\n' "$output"
           printf '%s\n' "$output" | grep -q '^coverage: 0 file(s) inspected, 0 test(s) run, 0 gate(s) run$'
+
+  coverage:
+    # The selftest job proves the gate refuses. This one proves it measures: it runs the derivation a real push would
+    # run and fails when any number it reports is zero. No database and no suite - pytest --collect-only proves the
+    # derived files are real and importable, which is what a gate that silently derived nothing would fail at.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      # Collecting a test imports the module under it, so the application's own dependencies are needed. Nothing more:
+      # no database service, no extra tooling.
+      - name: Install the package the tests import
+        run: python -m pip install -e ".[dev]"
+      - name: Derive the list a real push would run, and refuse a zero
+        run: |
+          set -u
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main || true
+          base=$(git merge-base HEAD origin/main)
+          echo "base: $base"
+          files=$(bash scripts/pre_push_check_derivation.sh "$base")
+          count=$(printf '%s\n' "$files" | grep -c . || true)
+          echo "coverage: $count derived test file(s)"
+          if [ "$count" -eq 0 ]; then
+            echo "FAIL: the derivation produced no test files on a real commit, so the gate would run nothing"
+            exit 1
+          fi
+          printf '%s\n' "$files" > /tmp/derived.txt
+          printf '%s\n' "$files"
+      - name: Collect the derived tests, and refuse a zero
+        run: |
+          set -u
+          tests=$(python -m pytest --collect-only -q $(cat /tmp/derived.txt) 2>&1 | tail -1)
+          echo "collect: $tests"
+          collected=$(printf '%s' "$tests" | grep -oE '^[0-9]+' || echo 0)
+          echo "coverage: $collected test(s) collected"
+          if [ "${collected:-0}" -eq 0 ]; then
+            echo "FAIL: the derived files collected no tests"
+            exit 1
+          fi
+      - name: Count the ruff keys the delta would look at, and refuse a zero
+        run: |
+          set -u
+          base=$(git merge-base HEAD origin/main)
+          changed=$(git diff --name-only "$base"...HEAD -- '*.py' | grep -c . || true)
+          echo "coverage: $changed Python file(s) for the ruff delta"
+          if [ "${changed:-0}" -eq 0 ]; then
+            echo "FAIL: the ruff delta would inspect no file, so it cannot report anything"
+            exit 1
+          fi
