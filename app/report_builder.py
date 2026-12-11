@@ -1044,6 +1044,17 @@ def _pct_change(current: Decimal, previous: Decimal) -> str | None:
     return f"{float(change):+.1f}%"
 
 
+def _gap_pct_change(current: Decimal, previous: Decimal) -> str | None:
+    """The change column for a rounding gap, or None when it says nothing.
+
+    A gap is a pound or two of rounding either side of zero, so a percentage of it is noise: one pound of gap after one
+    pound of the other sign printed -200.0%. The gap's own two columns already say what moved (Main, 11 Dec 2026).
+    """
+    if (current < 0) != (previous < 0):
+        return None
+    return _pct_change(current, previous)
+
+
 def _build_payroll_result(db: Session, selection: ReportSelection, start: date, end: date) -> ReportResult:
     employees = _scoped_employees(db, selection)
     employee_map = {employee.id: employee for employee in employees}
@@ -1587,6 +1598,16 @@ def build_report(db: Session, selection: ReportSelection, today: date | None = N
     if selection.report_type == REPORT_TYPE_COMPREHENSIVE:
         raise ValueError("التقرير الشامل يُصدَّر مباشرة دون معاينة مفصلة.")
     start, end = resolve_period(selection, today)
+    # Dates that disagree with the chosen period were dropped in silence: a call asking for December's dates with
+    # "this_month" answered November and said nothing (Main, 11 Dec 2026). The dates are the request, so the caller
+    # hears about it instead of getting another month.
+    if selection.period_choice != "custom" and (selection.start_date or selection.end_date):
+        asked = (selection.start_date or start, selection.end_date or end)
+        if asked != (start, end):
+            raise ValueError(
+                "التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، "
+                "أو امسح التواريخ لاستخدام الفترة."
+            )
     partial = partial_payroll_months(selection, start, end)
     if partial:
         raise PartialPayrollMonth(partial)
@@ -2910,7 +2931,9 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
                        Paragraph(cell_(f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
                 if show_compare:
                     row.append(Paragraph(cell_(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}"), cell_style))
-                    row.append(Paragraph(cell_(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—"), cell_style))
+                    change = (_gap_pct_change(summary['current'][key], summary['previous'][key]) if key == "gap"
+                              else _pct_change(summary['current'][key], summary['previous'][key]))
+                    row.append(Paragraph(cell_(str(change or "—") if summary["current_approved_runs"] else "—"), cell_style))
                 table_rows.append(row)
             row = [Paragraph(cell_(L("عدد الموظفين")), cell_style),
                    Paragraph(cell_(str(summary["current"]["employees"]) if summary["current_approved_runs"] else "—"), cell_style)]
@@ -3326,7 +3349,9 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 row = [L(label), f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
                 if show_compare:
                     row.append(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}")
-                    row.append(str(_pct_change(summary['current'][key], summary['previous'][key]) or "—") if summary["current_approved_runs"] else "—")
+                    change = (_gap_pct_change(summary['current'][key], summary['previous'][key]) if key == "gap"
+                              else _pct_change(summary['current'][key], summary['previous'][key]))
+                    row.append(str(change or "—") if summary["current_approved_runs"] else "—")
                 sheet.append(row)
             row = [L("عدد الموظفين"), str(summary["current"]["employees"]) if summary["current_approved_runs"] else "—"]
             if show_compare:

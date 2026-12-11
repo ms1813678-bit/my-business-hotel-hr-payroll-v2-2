@@ -26,3 +26,21 @@ def test_the_comparison_card_is_narrow_when_the_previous_period_is_empty():
     assert '.report-comparison-card--empty' in css and '.report-comparison-card {' in css
     assert '.report-summary-strip .sum-strip { display: grid' in css, (
         'the summary strip is not a grid, so it will wrap unevenly again')
+
+
+def test_a_rounding_gap_shows_no_change_percentage_when_the_sign_flips():
+    """One pound of gap after one pound the other way printed -200.0% in the month summary's change column.
+
+    A rounding gap is a pound or two either side of zero, so a percentage of it is noise; the two amount columns
+    already say what moved (Main, 11 Dec 2026)."""
+    from decimal import Decimal
+
+    from app.report_builder import _gap_pct_change, _pct_change
+
+    # The case that printed the nonsense first.
+    assert _gap_pct_change(Decimal(1), Decimal(-1)) is None
+    assert _gap_pct_change(Decimal(-1), Decimal(1)) is None
+    # Same sign keeps the ordinary percentage, and the existing zero rule still holds.
+    assert _gap_pct_change(Decimal(3), Decimal(1)) == _pct_change(Decimal(3), Decimal(1))
+    assert _gap_pct_change(Decimal(0), Decimal(0)) is None
+    assert _gap_pct_change(Decimal(-2), Decimal(-1)) == _pct_change(Decimal(-2), Decimal(-1))

@@ -91,3 +91,30 @@ def test_attendance_today_yesterday_tomorrow_use_the_cairo_day(monkeypatch, ques
     monkeypatch.setattr(aiq, "format_attendance_analysis", lambda report, language: "ok")
     assert aiq.answer_structured_hr_query(question) == "ok"
     assert seen == [expected]
+
+
+def test_dates_that_disagree_with_the_chosen_period_are_refused_not_dropped():
+    """A payroll report asked for December's dates with "this_month" answered November and said nothing.
+
+    The screen sends the two dates with every request, so the rule is: dates equal to what the period resolves to are
+    the same request and pass; dates that disagree are refused with the fix named (Main, 11 Dec 2026).
+    """
+    today = real_date(2026, 12, 11)
+    # The good case first: no dates, and dates equal to the resolved period, both give November.
+    plain = rb.ReportSelection(report_type=rb.REPORT_TYPE_PAYROLL, period_choice="this_month")
+    assert rb.resolve_period(plain, today) == (real_date(2026, 11, 1), real_date(2026, 11, 30))
+    same = rb.ReportSelection(report_type=rb.REPORT_TYPE_PAYROLL, period_choice="this_month",
+                           start_date=real_date(2026, 11, 1), end_date=real_date(2026, 11, 30))
+    assert rb.resolve_period(same, today) == (real_date(2026, 11, 1), real_date(2026, 11, 30))
+
+    # December's dates beside "this_month" are refused, and the sentence names the way out.
+    december = rb.ReportSelection(report_type=rb.REPORT_TYPE_PAYROLL, period_choice="this_month",
+                               start_date=real_date(2026, 12, 1), end_date=real_date(2026, 12, 31))
+    with pytest.raises(ValueError) as refused:
+        rb.build_report(None, december, today=today)
+    assert "فترة مخصصة" in str(refused.value), str(refused.value)
+
+    # With the custom choice the same dates are the request, and they are used.
+    custom = rb.ReportSelection(report_type=rb.REPORT_TYPE_PAYROLL, period_choice="custom",
+                             start_date=real_date(2026, 12, 1), end_date=real_date(2026, 12, 31))
+    assert rb.resolve_period(custom, today) == (real_date(2026, 12, 1), real_date(2026, 12, 31))
