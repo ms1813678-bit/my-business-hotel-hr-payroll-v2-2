@@ -51,6 +51,7 @@ run() {
 
 ARCH="MANUAL_ARCHIVE_ROUNDTRIP=1"
 run "archive round trip" synthetic_archive_roundtrip "$ARCH" tests/test_actual_archive_roundtrip.py
+run "backup round trip" synthetic_backup_roundtrip "" tests/test_backup_roundtrip_pg.py
 run "archive overtime chain" synthetic_archive_overtime "$ARCH" tests/test_item2_archive_ot.py
 run "rotation source cycle" synthetic_archive_rotation "$ARCH" tests/test_rotation_source_cycle.py
 fresh_db synthetic_archive_rotation_target
