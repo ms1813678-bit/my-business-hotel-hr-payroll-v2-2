@@ -31,7 +31,7 @@
     {% elif error == "reverse_applied" %}مش ممكن إلغاء تأكيد الصرف: قسط من السلفة دي اتخصم خلاص في مسير رواتب. الخصم قائم، والإلغاء من هنا مش هيمسحه.
     {% elif error == "reverse_state" %}إلغاء تأكيد الصرف متاح للسلفة المصروفة بس.
     {% elif error == "reverse" %}تعذر إلغاء تأكيد الصرف. مفيش حاجة اتغيّرت.
-    {% else %}السجل المطلوب غير موجود.{% endif %}
+    {% else %}{% include "_neutral_error.html" %}{% endif %}
   </section>
   {% endif %}
 

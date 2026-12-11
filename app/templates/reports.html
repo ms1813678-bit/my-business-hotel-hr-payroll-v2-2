@@ -16,6 +16,7 @@
 {% if error == "preset" %}<p class="error">تعذر حفظ الاختيار. راجع الاسم وحاول مرة أخرى.</p>{% endif %}
 {% if error == "comprehensive" %}<p class="error">التقرير الشامل يُصدَّر مباشرة بصيغة Excel أو PDF دون معاينة.</p>{% endif %}
 {% if error == "partial_month" %}<p class="error">تعذر إنشاء تقرير الرواتب: الشهر يجب أن يكون كاملًا. عدّل الفترة إلى شهور كاملة.</p><p class="error">الأشهر التي يجب أن تكون كاملة: <bdi dir="ltr">{{ request.query_params.get("months","") }}</bdi></p>{% endif %}
+  {% if error and error not in ['comprehensive', 'dates', 'partial_month', 'preset', 'report'] %}{% include "_neutral_error.html" %}{% endif %}
 {% if saved %}<p class="success-note">تم حفظ الاختيار.</p>{% endif %}
 {% if deleted %}<p class="success-note">تم حذف الاختيار.</p>{% endif %}
 

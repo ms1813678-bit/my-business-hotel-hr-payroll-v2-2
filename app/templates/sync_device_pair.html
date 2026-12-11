@@ -9,6 +9,7 @@
   {% if error == 'name' %}<p class="error">اسم الجهاز غير صالح. استخدم حروفا إنجليزية وأرقاما وشرطة فقط.</p>{% endif %}
   {% if error == 'taken' %}<p class="error">هذا الاسم مستخدم من قبل. اختر اسما جديدا.</p>{% endif %}
   {% if error == 'role' %}<p class="error">الدور غير صالح.</p>{% endif %}
+  {% if error and error not in ['name', 'role', 'taken'] %}{% include "_neutral_error.html" %}{% endif %}
   <form method="post" action="{% if old_id %}/sync/devices/replace/{{ old_id }}{% else %}/sync/devices/new{% endif %}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="submission_key" value="{{ submission_key }}">

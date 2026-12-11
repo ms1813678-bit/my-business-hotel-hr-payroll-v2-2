@@ -24,6 +24,7 @@
   {% if error == "self" %}<p class="error">لا يمكنك تعطيل حسابك الحالي.</p>{% endif %}
   {% if error == "last_admin" %}<p class="error">لا يمكن تعطيل حساب مدير الموارد البشرية الوحيد.</p>{% endif %}
   {% if error == "reset_required" %}<p class="error">هذا الحساب رجع من نسخة احتياطية قديمة وكلمة مروره القديمة غير موثوقة. لا يمكن تفعيله كما هو: اضغط «إعادة تعيين كلمة المرور» بجانبه، وسيُفعَّل تلقائيًا بكلمة المرور الجديدة.</p>{% endif %}
+  {% if error and error not in ['actor', 'auth', 'auth_locked', 'exists', 'last_admin', 'mismatch', 'missing', 'reset_required', 'role', 'self', 'stale', 'weak'] %}{% include "_neutral_error.html" %}{% endif %}
   {% if saved == "created" %}<p class="success-note">تم إنشاء الحساب وتسجيل الإجراء.</p>{% endif %}
   {% if saved == "deactivated" %}<p class="success-note">تم تعطيل الحساب وإغلاق جلساته وتسجيل الإجراء.</p>{% endif %}
   {% if saved == "activated" %}<p class="success-note">تمت إعادة تفعيل الحساب وتسجيل الإجراء.</p>{% endif %}

@@ -1,0 +1,5 @@
+{#- The one line for a code the screen has no sentence of its own for: the neutral failure, not a guess. Every
+    template that can print an error code includes this, so a new screen cannot inherit a sentence about a different
+    state - "the record was not found" was the fallback on two screens, and a database that failed said the record
+    did not exist. The sentence is app.refusal_messages.GENERIC_SENTENCE, translated by app/i18n.py. -#}
+<span>حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مسؤول التشغيل.</span>
