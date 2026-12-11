@@ -312,3 +312,11 @@ run independent `{% if %}`s (`accounts.html` does), and both owe the include. Th
 `LeaveMonthClose` and `PayrollRun` (imported, unused) and `UP017` (the `datetime.utcnow`/`UTC` alias). They are older
 than the branch, and opening the door to every old warning would never close; they are listed so the next reader knows
 they are known, not missed (11 Dec 2026).
+
+## Test fixtures: one pattern, so F811 stops recurring
+
+A test file that imports a fixture by name and also takes it as a test parameter defines the name twice, and ruff's
+`F811` fails the gate's delta. Three new tests hit it in one day (11 Dec 2026). The rule: **either** the fixture lives in
+`conftest.py` and the name resolves by itself, **or** the test imports the module and calls what it needs - never both a
+bare import and a parameter of the same name. Existing files are fixed only where they are being touched; this is not a
+cleanup campaign.
