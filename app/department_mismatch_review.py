@@ -122,7 +122,9 @@ def rest_day_state(*, payload, official_holiday=False):
     """
     payload = payload or {}
     if not payload:
-        return UNKNOWN
+        # A recorded official holiday is a rest day by its date, so it needs no notes to say so. Any other day whose
+        # notes cannot be read is unknown, not rest.
+        return REST if official_holiday else UNKNOWN
     department_code = str(payload.get('code') or '').strip().upper()
     schedule_rest = False
     for issue in payload.get('issues') or []:

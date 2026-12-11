@@ -48,6 +48,7 @@ PASS_SOURCE = "threeway_review_pass"
 RUN_REASON = "مراجعة المصادر الثلاثة"
 LISTING_REASON = "مراجعة المصادر الثلاثة"
 AUTO_REASON = "اعتماد تلقائي: المصادر متطابقة"
+AUTO_REST_REASON = "اعتماد تلقائي: المصادر متطابقة — يوم راحة"
 
 RESOLVED_STATUSES = ("approved", "rejected")
 OPEN_STATUSES = ("ready_for_review", "needs_review")
@@ -255,7 +256,16 @@ def _approve_auto(db, *, record, fingerprint, actor):
     clock_in = getattr(fingerprint, "clock_in", None)
     clock_out = getattr(fingerprint, "clock_out", None)
     if clock_in is None or clock_out is None or clock_out <= clock_in:
-        return "no_fingerprint_times"
+        # A matching rest day has no punch and no times: it is approved as a rest day, with nothing invented. The
+        # writer refuses a day that is not a recorded rest day or that carries any punch, and its refusal becomes the
+        # skip reason the month screen shows instead of a silent "no_fingerprint_times" (Main, 11 Dec 2026).
+        from app.attendance_workflow import approve_attendance_rest_day
+
+        try:
+            approve_attendance_rest_day(db, record_id=record.id, actor=actor, reason=AUTO_REST_REASON)
+        except ValueError as refusal:
+            return str(refusal)
+        return "approved"
     approve_attendance_day(db, record_id=record.id, clock_in=clock_in, clock_out=clock_out, actor=actor,
                            reason=AUTO_REASON)
     return "approved"

@@ -1022,6 +1022,84 @@ def approve_attendance_day(
     return record
 
 
+REST_DAY_PUNCH_FIELDS = ("program_clock_in", "program_clock_out", "first_clock_in", "last_clock_out",
+                          "manual_clock_in", "manual_clock_out")
+
+
+def _day_is_a_recorded_rest_day(db, record) -> bool:
+    """Whether a readable source says this day is a rest day: the schedule cell, or a recorded official holiday.
+
+    The row's own notes are read too, so a day the department file calls W counts even without a schedule. A day
+    nothing readable calls rest is refused: approving it as rest would remove a real absence from the money.
+    """
+    from app.department_mismatch_review import REST, notes_payload, rest_day_state
+    from app.schedule_return import facts_from_cell, week_cells
+
+    if db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None:
+        return True
+    for row in week_cells(db, record.work_date, record.work_date):
+        if row[0] != record.employee_id:
+            continue
+        facts = facts_from_cell(row)
+        if facts.is_off or (facts.leave_code or "").strip().upper() == "W":
+            return True
+    return rest_day_state(payload=notes_payload(record.review_notes)) == REST
+
+
+def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):
+    """Approve a matching rest day: no times, no worked minutes, nothing invented.
+
+    A matching rest day has no punch and no times, and approve_attendance_day needs two real datetimes, so it was
+    skipped and stayed open - 36 open days in a month where all three sources agreed (Main, 11 Dec 2026). This writer
+    closes that day as a rest day: worked_minutes stays zero, no time is written, and the row must be a rest day by a
+    readable source and carry no punch at all, or it is refused by name.
+    """
+    if not actor or not actor.strip():
+        raise ValueError("attendance_approving_admin_required")
+    if not reason or len(reason.strip()) < 3:
+        raise ValueError("attendance_approval_reason_required")
+    record = db.scalar(
+        select(AttendanceDailyRecord)
+        .where(AttendanceDailyRecord.id == record_id)
+        .with_for_update()
+    )
+    if record is None:
+        raise ValueError("attendance_daily_record_not_found")
+    if record.status == "approved":
+        raise ValueError("attendance_daily_record_already_approved")
+    if record.status not in {"ready_for_review", "needs_review"}:
+        raise ValueError("attendance_daily_record_not_reviewable")
+    if any(getattr(record, name) is not None for name in REST_DAY_PUNCH_FIELDS):
+        raise ValueError("attendance_rest_day_has_punches")
+    if not _day_is_a_recorded_rest_day(db, record):
+        raise ValueError("attendance_rest_day_not_a_rest_day")
+
+    old_value = (
+        f"program_in={record.program_clock_in}; program_out={record.program_clock_out}; "
+        f"fingerprint_in={record.first_clock_in}; fingerprint_out={record.last_clock_out}"
+    )
+    record.approved_clock_in = None
+    record.approved_clock_out = None
+    record.worked_minutes = 0
+    record.approved_by = actor
+    record.approved_at = datetime.now(timezone.utc)
+    record.status = "approved"
+    record.review_notes = (
+        f"{record.review_notes}; " if record.review_notes else ""
+    ) + f"HR decision: {reason.strip()}"
+    db.add(AuditLog(
+        actor=actor,
+        action="attendance_rest_day_approved",
+        entity_type="attendance_daily_record",
+        entity_id=str(record.id),
+        old_value=old_value,
+        new_value="rest_day=1; clock_in=None; clock_out=None",
+        reason=reason.strip(),
+    ))
+    db.flush()
+    return record
+
+
 def approve_attendance_month(
     db,
     *,

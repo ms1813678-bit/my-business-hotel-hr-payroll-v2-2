@@ -730,3 +730,59 @@ def test_the_holiday_flag_reaches_the_comparator_by_date_and_not_by_month(db):
     flags = {(context.employee_id, context.work_date): context.official_holiday for context, *_ in seen}
     assert flags[(db.cleaner_id, REVIEW_DAY)] is True
     assert flags[(db.cleaner_id, AUTO_DAY)] is False
+
+
+def test_a_matching_rest_day_is_approved_as_a_rest_day_with_no_times(db):
+    """A rest day has no punch, so the day writer could not approve it and it stayed open.
+
+    A month where all three sources agreed still left 36 open days - one weekly rest per employee - and the screen said
+    zero open items (Main, 11 Dec 2026). A matching rest day is now approved as a rest day: no times, no worked
+    minutes, and an audit line that says so.
+    """
+    from app.models import LeaveHoliday
+
+    db.add(LeaveHoliday(holiday_date=AUTO_DAY, name="Official holiday", created_by="hr"))
+    db.flush()
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    result = _run(db, {(db.manager_id, AUTO_DAY): _auto(db.manager_id, AUTO_DAY)},
+                  fingerprint={(db.manager_id, AUTO_DAY): DayFacts(
+                      "fingerprint", db.manager_id, AUTO_DAY, punch_count=0, evidence_ref="fp")})
+
+    assert (result.auto, result.approved, result.skipped) == (1, 1, 0)
+    db.refresh(record)
+    assert record.status == "approved"
+    assert record.approved_clock_in is None and record.approved_clock_out is None
+    assert record.worked_minutes == 0
+    audit = _audits(db, "attendance_rest_day_approved")
+    assert len(audit) == 1 and audit[0].entity_id == str(record.id)
+    assert audit[0].new_value == "rest_day=1; clock_in=None; clock_out=None"
+    assert _audits(db, "attendance_day_approved") == []
+
+
+def test_a_present_day_without_punches_is_never_approved_as_a_rest_day(db):
+    """A day nothing readable calls rest could be a real absence: approving it as rest would remove it from the money."""
+    record = _record(db, AUTO_DAY, db.manager_id, first=None, last=None, pattern=False)
+    result = _run(db, {(db.manager_id, AUTO_DAY): _auto(db.manager_id, AUTO_DAY)},
+                  fingerprint={(db.manager_id, AUTO_DAY): DayFacts(
+                      "fingerprint", db.manager_id, AUTO_DAY, punch_count=0, evidence_ref="fp")})
+
+    assert (result.approved, result.skipped) == (0, 1)
+    assert result.skip_reasons == {"attendance_rest_day_not_a_rest_day": 1}
+    db.refresh(record)
+    assert record.status == "needs_review"
+    assert _audits(db, "attendance_rest_day_approved") == []
+
+
+def test_a_rest_day_that_carries_a_punch_is_refused_by_the_rest_day_writer(db):
+    """The writer refuses a punch itself, not only the caller: a rest day with a punch is a real difference."""
+    from app.attendance_workflow import approve_attendance_rest_day
+    from app.models import LeaveHoliday
+
+    db.add(LeaveHoliday(holiday_date=AUTO_DAY, name="Official holiday", created_by="hr"))
+    db.flush()
+    record = _record(db, AUTO_DAY, db.manager_id, pattern=False)
+
+    with pytest.raises(ValueError, match="attendance_rest_day_has_punches"):
+        approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="اعتماد يوم راحة")
+    db.refresh(record)
+    assert record.status == "needs_review"
