@@ -77,3 +77,18 @@ def test_a_blocker_never_stops_even_when_the_name_has_nothing_to_spell():
     for language in ("ar", "en", "zh"):
         message = refusal_message("absence_not_whole", {"employee": "", "entered": "1.5"}, language)
         assert message.strip() and "1.5" in message, (language, message)
+
+
+def test_every_refusal_prints_the_facts_its_own_sentence_carries():
+    """Each code is measured on its own facts, not on "a sentence arrived": a dropped figure is a wrong message."""
+    cases = {
+        "midmonth_hours": {"employee": "مروة محمد", "emp_code": "MY-0001", "date": "15/10/2026"},
+        "absence_over_limit": {"employee": "مروة محمد", "limit": "31"},
+        "absence_not_whole": {"employee": "مروة محمد", "entered": "1.5"},
+    }
+    for code, params in cases.items():
+        for language in ("ar", "en", "zh"):
+            message = refusal_message(code, params, language)
+            for key in ("emp_code", "date", "limit", "entered"):
+                if key in params:
+                    assert params[key] in message, (code, language, key, message)

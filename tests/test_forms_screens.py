@@ -196,7 +196,10 @@ def test_form_pages_show_one_language_only(forms_client, language):
             assert not ARABIC.search(visible), (language, path, ARABIC.findall(visible)[:5])
         if language == "zh":
             assert CHINESE.search(visible)
-    assert "Employee clearance form" in client.get("/forms").text if language == "en" else True
+    if language == "en":
+        # This line used to read `assert ... if language == "en" else True`, so on the Arabic and Chinese runs it
+        # asserted True and measured nothing (review, 11 Dec 2026). The English page names its own forms in English.
+        assert "Employee clearance form" in client.get("/forms").text
 
 
 @pytest.mark.parametrize("language", ["en", "zh"])

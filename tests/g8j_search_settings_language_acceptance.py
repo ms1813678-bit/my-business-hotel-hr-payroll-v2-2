@@ -180,8 +180,14 @@ def test_language_control_is_consistent_between_login_and_settings(client):
                 assert f"/language/{code}" in block, (language, code)
                 assert name in block, (language, name)
             assert block.count('aria-current="true"') == 1, language
-        # Login and settings offer the same control, named the same way for the same page language.
-        assert pickers[0] == login_picker.group(0) if language == "ar" else True
+        # Login and settings offer the same control, named the same way for the same page language. The login page is
+        # read once in Arabic, so the Arabic blocks match it exactly and the other two must differ - the picker names
+        # each language in the page's own language. This line read `... if language == "ar" else True` until 11 Dec 2026,
+        # so on the English and Chinese runs it asserted True and measured nothing.
+        if language == "ar":
+            assert pickers[0] == login_picker.group(0)
+        else:
+            assert pickers[0] != login_picker.group(0), (language, pickers[0][:200])
     client.cookies.set("my_hr_language", "ar")
 
 
