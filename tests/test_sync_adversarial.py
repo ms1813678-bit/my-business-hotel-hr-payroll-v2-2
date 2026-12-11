@@ -780,7 +780,7 @@ def test_admin_device_edit_of_national_id_applies_and_propagates_q3(env):
 
 
 def test_national_id_push_is_validated_like_the_screens_q3(env):
-    """Q3 follow-up (Mo, 29 Nov 2026, relayed via main): sync push validates national_id exactly
+    """Q3 follow-up (Mo, 29 Nov 2026): sync push validates national_id exactly
     like the screens. A structurally invalid value refuses the whole session (422,
     national_id_not_valid) carrying the screens' own message - already trilingual and pure in
     app/i18n.py - and nothing is stored. Clearing the field stays allowed, as on the screens."""
@@ -996,7 +996,7 @@ def _seed_employee(env, code, name, national_id=None, fingerprint_id=None):
 
 
 def test_unique_collision_becomes_a_conflict_and_the_chain_continues(env):
-    """Review finding (relayed via main, 29 Nov 2026): a device value colliding with a UNIQUE field of ANOTHER record
+    """Review finding (29 Nov 2026): a device value colliding with a UNIQUE field of ANOTHER record
     (national_id here) wedged the device - every retry 409'd, even after the operator entered a
     corrected value as a NEW row. Now the colliding op is a recorded unique_collision conflict
     (imported unstamped, like a moved base), the valid ops of the same session still apply, the
@@ -1038,7 +1038,7 @@ def test_unique_collision_becomes_a_conflict_and_the_chain_continues(env):
 
 
 def test_unique_collision_on_an_existing_record_keeps_the_earlier_valid_row_stamped(env):
-    """Reviewer 2 on delta v3 (relayed via main, 29 Nov 2026): the v3 consumption of a failed
+    """Reviewer 2 on delta v3 (29 Nov 2026): the v3 consumption of a failed
     record's earlier rows is gated on the record having been created in this same session.
     On a PRE-EXISTING employee, a valid earlier set followed by a colliding national_id set
     must leave the earlier row applied AND stamped (kills 'created_here removed/widened'
@@ -1185,7 +1185,7 @@ def test_device_cannot_create_leave_type_without_chinese_name(env):
 
 
 def test_failed_create_insert_consumes_later_rows_as_conflicts(env):
-    """Forgiving (reviewer 2 decision, 29 Nov 2026, relayed via main; a design choice, NOT a Mo
+    """Forgiving (reviewer 2 decision, 29 Nov 2026; a design choice, NOT a Mo
     decision): when a create's insert collides with a unique rule, the op becomes a
     unique_collision conflict AND later rows for the same new record in the same session are
     consumed as unique_collision conflicts too - the session applies, the consumed rows import

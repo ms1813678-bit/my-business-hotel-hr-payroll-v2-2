@@ -1,4 +1,4 @@
-"""One-time identity backfill runner (item 6و, Mo START 29 Nov 2026, relayed via main).
+"""One-time identity backfill runner (item 6و, Mo START 29 Nov 2026).
 
 Journals the national_id / fingerprint_id values that existed before Q3 started syncing
 them, so every device receives them on its next pull. Runs ONCE after deploy; a marker row

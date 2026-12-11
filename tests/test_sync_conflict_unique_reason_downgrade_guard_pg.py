@@ -1,6 +1,6 @@
 """Migration 0090 downgrade must refuse while unique_collision conflict rows exist (scratch PostgreSQL).
 
-Reviewer 2 finding (relayed via main, 29 Nov 2026): with such a row present, re-adding the
+Reviewer 2 finding (, 29 Nov 2026): with such a row present, re-adding the
 4-reason CHECK failed with a raw CheckViolation. Sync migrations refuse instead
 ('Refusing downgrade: ...', e.g. 0088), never deleting conflict evidence."""
 import os

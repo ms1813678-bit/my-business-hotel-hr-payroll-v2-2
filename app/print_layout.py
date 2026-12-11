@@ -1,7 +1,7 @@
 """Print layout skeleton: the logo slot for printed pages.
 
 The slot shows the transparent logo drawing only (no white box), as the owner
-asked in his own message of 29 Nov 2026 22:30 (relayed by the coordinator): use
+asked in his own message of 29 Nov 2026 22:30: use
 only the logo drawing. ``hotel-logo-print-approved.png`` has a white edge and is
 NOT used for print. Set ``PRINT_LOGO_URL`` to ``None`` to get the empty
 placeholder box back.

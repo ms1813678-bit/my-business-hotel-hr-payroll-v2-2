@@ -1,11 +1,11 @@
 """Clearance net dues, pure (item 9 backend, step 2).
 
-Mo (WhatsApp 29 Nov, relayed by main): salary for worked days = monthly pay / ACTUAL days in the
+Mo (WhatsApp 29 Nov): salary for worked days = monthly pay / ACTUAL days in the
 month x days worked (12:32:44). ONLY basic salary enters all dues calculations and all deductions;
 bonuses of any type are outside them (12:39:02, supersedes the earlier "approved bonuses count").
 So there is no bonus input here at all.
 
-Mo (29 Nov 12:41:42, relayed by main): the SYSTEM computes the amount received and HR reviews it
+Mo (29 Nov 12:41:42): the SYSTEM computes the amount received and HR reviews it
 (RECEIVED_SOURCE).
 WRITER DEFAULT (not a Mo decision):
 - Round the salary line half-up to cents once.

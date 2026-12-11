@@ -3,7 +3,7 @@ letterhead and one transparent logo (Mo's one-sheet decision, 5 Dec 2026).
 
 LABELLED DEFAULT: wording is lane E's provisional receipt text (forms_print.receipt_sheets), not the owner's
 sample. The .docx is binary, so these tests open the zip and compare it with the print page's own wording.
-Scope source: the coordinator's assignment (30 Nov 2026 00:08), recorded here as source, not as authority.
+Scope source: the assignment (30 Nov 2026 00:08), recorded here as source, not as authority.
 Synthetic data only (G8F).
 """
 import importlib.util

@@ -25,7 +25,7 @@ PARENT_REFS = {
 OUT_OF_SCOPE_REFS = {"employees": {"branch_id": "branches"}}
 # Columns that do not sync, by explicit name. Until the stage 4a review national_id and
 # fingerprint_id were kept out by an accident of a "_id" suffix rule, then named here as a writer
-# default. Q3 (Mo, 29 Nov 2026, relayed via main; his choice against the written recommendation):
+# default. Q3 (Mo, 29 Nov 2026; his choice against the written recommendation):
 # national_id and fingerprint_id sync to ALL devices - journaled, sent on pull, accepted on push.
 NOT_SYNCED = {"employees": set()}
 

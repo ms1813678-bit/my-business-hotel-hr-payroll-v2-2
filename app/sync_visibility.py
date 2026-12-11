@@ -36,7 +36,7 @@ _LEAVE_RECORD = frozenset({
     "cancelled_by", "cancelled_at", "cancellation_reason",
 })
 
-# Salary change notices (Mo, 30 Nov 2026, option 1, relayed via main): the HR manager and the finance manager see them,
+# Salary change notices (Mo, 30 Nov 2026, option 1): the HR manager and the finance manager see them,
 # the assistant never does (salary is hidden from that device in every case).
 _SALARY_NOTICE = frozenset({"employee_id", "old_salary", "new_salary", "effective_date", "reason", "actor_role",
                             "actor_label", "status", "created_at"})

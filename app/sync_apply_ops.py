@@ -31,7 +31,7 @@ PLAN_BASES_KEY = "sync_apply_plan_bases"
 class CreateInsertFailed(Exception):
     """This session's insert for the op's (entity, uid) already failed with a unique collision and
     became a recorded conflict. Any LATER row for the same new record in the same session is
-    consumed the same way (forgiving, reviewer 2 decision 29 Nov 2026 relayed via main): the chain
+    consumed the same way (forgiving, reviewer 2 decision 29 Nov 2026): the chain
     continues and the operator re-enters the record as a NEW row. Carries the op."""
 
     def __init__(self, op):

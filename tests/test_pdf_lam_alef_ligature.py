@@ -1,6 +1,6 @@
 """The Arabic lam+alef pair prints as the ligature it is, not as two letters with a gap.
 
-Mo reported «ل ا غير» on the payslip words line (11 Dec 2026, relayed by the coordinator). The text was clean: plain
+Mo reported «ل ا غير» on the payslip words line (11 Dec 2026). The text was clean: plain
 U+0644 U+0627, no separator. The cause was the shaper configuration: `_arabic_reshaper` was built with
 `support_ligatures: False`, an explicit setting that arrived inside the 22 Nov 2026 reports-redesign commit
 (32622fd7) whose message is about report screens and says nothing about shaping. The module-level `reshape` call it

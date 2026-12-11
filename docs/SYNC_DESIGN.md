@@ -63,7 +63,7 @@ What needs the real hotel PCs: real network behavior (Wi-Fi, router and Windows 
 
 ## 7. Questions for Mo (answered 2026-11-27 18:57)
 
-Mo answered "نعم" (yes) to both proposals below on WhatsApp at 2026-11-27 18:57:17 (wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTVDNTJGQjI1RTAzNzU3NkM2NURBRTQ5RkIwMUMyNkUA), as a reply to the two questions the coordinator asked him; the one-word reply is read as yes to both. These are now the design.
+Mo answered "نعم" (yes) to both proposals below on WhatsApp at 2026-11-27 18:57:17 (wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTVDNTJGQjI1RTAzNzU3NkM2NURBRTQ5RkIwMUMyNkUA), as a reply to the two questions Instinct asked him; the one-word reply is read as yes to both. These are now the design.
 
 - Decided: device credentials use a one-time pairing code shown on the main device and typed on the new device.
 - Decided: LAN access. The app is bound to this PC only today. Sync needs the main device to accept connections from the two other PCs on the hotel network. LAN access is off by default, turned on by the administrator in settings, and only for the sync address.
@@ -84,7 +84,7 @@ Proposals for the next parts (technical items 1 to 3 need no business answer; no
 2. `branch_name` is derived on the main device when exported. A device keeps it in a read-only, sync-managed cache keyed by branch uid. Branch renames are sent as new `branch_name` values.
 3. The first full-state sync starts the device at the main's current `main_seq`, never at 0.
 
-Mo's 27 Nov 21:22 voice note (wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUxQkY5NjREREIzNDUxQUJERTBGMTM5NDM3NDUyODAA), as the coordinator relayed and I checked in the channel: the main device enters the initial data, then it spreads to the other devices; each device sees only what it is allowed to see; he leaves the distribution to us. It is not a literal yes to "employees, departments and leave only on the other PCs", so the first-sync scope below is a proposal that follows from that note.
+Mo's 27 Nov 21:22 voice note (wamid.HBgMMjAxNTAwMDY5Mzc1FQIAEhggQTUxQkY5NjREREIzNDUxQUJERTBGMTM5NDM3NDUyODAA), as Instinct relayed and I checked in the channel: the main device enters the initial data, then it spreads to the other devices; each device sees only what it is allowed to see; he leaves the distribution to us. It is not a literal yes to "employees, departments and leave only on the other PCs", so the first-sync scope below is a proposal that follows from that note.
 
 Proposed first sync scope (not decided by Mo in these words): employees, departments, leave types and leave records go to the other devices, each role filtered; payroll runs, advances and attendance reports stay on the main device.
 
@@ -235,7 +235,7 @@ Design (writer default until reviewed):
 - The device is told the session was refused (today's 409 answer); re-entry happens on main or on
   the device as new edits, never by replaying the refused session.
 
-## Design choice: unique collisions on push become conflicts, follow-ups are consumed (reviewer 2, 29 Nov 2026, relayed via main - NOT a Mo decision)
+## Design choice: unique collisions on push become conflicts, follow-ups are consumed (reviewer 2, 29 Nov 2026 - NOT a Mo decision)
 
 - A device value that collides with a UNIQUE field of ANOTHER record (national_id, fingerprint_id, code) no longer rolls the session back. Each op writes inside a SAVEPOINT; a collision (SQLSTATE 23505 only) becomes a recorded `unique_collision` conflict, imported unstamped like a moved row, and the rest of the session applies. Any other database error still refuses the whole session.
 - Forgiving variant for creates: when a create's insert becomes a `unique_collision` conflict, LATER rows for the same new record in the same session are consumed as `unique_collision` conflicts too (the record does not exist for this session), so the chain continues. The operator re-enters the record as a NEW row (new uid) in a later session. Reviewer 2 weighed the strict variant (refuse the follow-ups) as a re-send wedge and chose this one.

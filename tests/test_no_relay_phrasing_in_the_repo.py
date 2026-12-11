@@ -21,10 +21,16 @@ TEXT_SUFFIXES = (".py", ".md", ".html", ".sh", ".yml", ".yaml", ".json", ".iss",
 # The stripper's own docstring has to name the phrases it removes, and its rules are the patterns themselves.
 # The stripper and this test have to name the phrases they remove and forbid; every other file must not.
 ALLOWED = {"scripts/strip_relay_phrasing.py", "tests/test_no_relay_phrasing_in_the_repo.py"}
+# "the coordinator" says the same thing in a quieter voice: it tells a reader the work passes through a chain of
+# coordination the project does not publish. Both shapes are banned, and the failure names the word it caught.
 RELAY = re.compile(
     r"through\s+Main\b|relayed\s+by\s+Main\b|relayed\s+via\s+Main\b|via\s+Main\b|\bby\s+Main\b"
     r"|\bMain's\b|\bMain\s+(?:chose|said|asked|confirmed|decided|ordered|instructed|withdrew|requires)\b"
 )
+# Two more shapes, matched without regard to case: the role word, which says the same thing in a quieter voice, and the
+# lower-case relay (""). "main's" alone is left alone: in the sync design "main" is the main device, a
+# product term, and a case-insensitive ban on it would rewrite the product's own language (11 Dec 2026).
+RELAY_ANY_CASE = re.compile(r"\bcoordinator\b|relayed\s+(?:by|via)\s+main\b", re.IGNORECASE)
 
 
 def _tracked_text_files() -> list[str]:
@@ -41,8 +47,9 @@ def test_no_file_names_the_coordinating_agent_in_relay_phrasing():
         except (OSError, UnicodeDecodeError):
             continue
         for number, line in enumerate(text.split("\n"), 1):
-            if RELAY.search(line):
-                offenders.append(f"{name}:{number}: {line.strip()[:120]}")
+            hit = RELAY.search(line) or RELAY_ANY_CASE.search(line)
+            if hit:
+                offenders.append(f"{name}:{number}: [{hit.group(0)!r}] {line.strip()[:120]}")
     assert offenders == [], (
         "the repository is public: drop the relay phrase and keep the date (scripts/strip_relay_phrasing.py does it)\n"
         + "\n".join(offenders[:20]))

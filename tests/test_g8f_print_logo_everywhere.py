@@ -2,7 +2,7 @@
 all four PDF exports (custom, monthly, comprehensive HR, payslip) and the two
 print forms (clearance and work-start receipt, both sheets). Scope source: the
 owner's own message of 29 Nov 2026 22:33, "apply the logo on the whole report",
-relayed by the coordinator (recorded here as source, not as authority).
+(recorded here as source, not as authority).
 Synthetic data only (G8F prefix).
 """
 import re

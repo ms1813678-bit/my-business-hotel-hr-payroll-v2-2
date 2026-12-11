@@ -1,7 +1,7 @@
 """PDF line order for wrapped Arabic cells (patch K).
 
 Scope source: the owner's own channel message at 29 Nov 2026 08:56:37 (phone
-message "1 وده في pdf بس"), relayed by the coordinator: option B (break the
+message "1 وده في pdf بس"): option B (break the
 lines in logical order and draw them in reading order), PDF only, Excel and
 HTML untouched. This docstring records the source; it is not itself authority.
 

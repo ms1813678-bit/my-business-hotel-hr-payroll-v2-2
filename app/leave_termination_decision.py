@@ -22,7 +22,7 @@ The only write is one append-only audit row. The clearance dues screens
 (item 9) are not built; the audit row is the hand-off point, and nothing feeds
 dues today.
 
-Before six months (Mo, 29 Nov 00:13, relayed by main; counted hire day and last day both, all
+Before six months (Mo, 29 Nov 00:13; counted hire day and last day both, all
 employees): the leave entitlement is CANCELLED, so the cap is zero and no positive decided days
 are possible, and the annual leave already taken (register A days from hire to the last work day)
 is DEDUCTED from clearance dues. Owner decision (Mo, 29 Nov 00:37:38 and 00:39:02, verified in his messages): only basic
@@ -339,7 +339,7 @@ def information_amount(days, item):
     """Information only. None when no days or no chosen basis."""
     if item is None or as_fraction(days) <= 0:
         return None
-    # Owner decision (29 Nov 12:39, relayed by main): only basic salary enters dues, no bonus of any type.
+    # Owner decision (29 Nov 12:39): only basic salary enters dues, no bonus of any type.
     return calculate_leave_cash(days=days, basic_salary=item.salary_basis)
 
 

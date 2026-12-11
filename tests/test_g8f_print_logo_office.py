@@ -1,6 +1,6 @@
 """The transparent logo is inside the Word and Excel downloads too.
 
-Scope source: the coordinator's relay of the owner's reply "1" of 29 Nov 2026 22:54 (add the logo
+Scope source: the relay of the owner's reply "1" of 29 Nov 2026 22:54 (add the logo
 to the DOCX and Excel downloads). The .docx templates are binary, so these tests are the review
 evidence: they open the zip and check the picture part, the relationship and the drawing.
 Synthetic data only (G8F prefix).

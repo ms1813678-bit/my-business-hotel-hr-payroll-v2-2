@@ -1,7 +1,7 @@
 """Lane F item 7: print layout skeleton and logo slot.
 
 The slot shows the transparent logo drawing only, no white box (owner's own
-message of 29 Nov 2026 22:30, relayed by the coordinator; this docstring records
+message of 29 Nov 2026 22:30; this docstring records
 the source and is not itself authority). The empty placeholder still works when
 the URL is None. Hidden on screen, shown in print CSS, language-pure in
 ar/en/zh. Synthetic G8F data only.

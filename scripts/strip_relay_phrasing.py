@@ -47,11 +47,26 @@ RULES = [
     # 2. possessives
     (re.compile(r"\bMain's word\b"), "the go-ahead"),
     (re.compile(r"\bMain's\b"), "the"),
+    # The same rule for the role word, which says the same thing in a quieter voice: "relayed by the coordinator" names
+    # a chain of coordination the repository does not publish either (11 Dec 2026).
+    (re.compile(r"\(\s*(?:relayed by|relayed via|via|through|by|as)\s+the coordinator\s*\)", re.IGNORECASE), ""),
+    (re.compile(r",?\s*(?:relayed by|relayed via|via|through)\s+the coordinator\b", re.IGNORECASE), ""),
+    (re.compile(r"\bthe coordinator's\b", re.IGNORECASE), "the"),
+    (re.compile(r"\bthe coordinator\b", re.IGNORECASE), "Instinct"),
     # 3. the coordinator as the one who chose or said
     (re.compile(r"\bMain\b(?=\s+(?:chose|said|asked|confirmed|decided|deleted|requires|instructed|ordered|measured|"
                 r"found|read|corrected|withdrew|wants|needs|is|was|has|had|keeps|took|renamed|relayed))"),
      "Instinct"),
 ]
+
+# The same phrasing in lower case ("relayed by main", "main's decision") is the same statement, and a case-sensitive
+# scan read the repository as clean while twenty lines still named the chain (11 Dec 2026). Only the relay shapes are
+# matched in lower case: a blanket ignore-case turned ordinary words like "main window" into the agent's name.
+LOWER_RELAY = [
+    (re.compile(r",?\s*relayed\s+(?:by|via)\s+main\b", re.IGNORECASE), ""),
+    (re.compile(r"\b(?:assigned|recorded|chosen|decided)\s+by\s+main\b", re.IGNORECASE), ""),
+]
+RULES = RULES + LOWER_RELAY
 
 # Only ever applied to a line the relay rules changed, so no real parenthesis in working code is rewritten.
 TIDY = [

@@ -2,7 +2,7 @@
 
 Source of the wording: the owner's own channel message at 29 Nov 2026 09:14:21
 ("توصيتك", a reply to the label question whose recommendation was this change),
-as relayed by the coordinator. The attendance-review label 'البصمة:' (a
+The attendance-review label 'البصمة:' (a
 fingerprint punch) is deliberately unchanged. This docstring records the
 source; it is not itself authority.
 """

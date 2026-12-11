@@ -62,7 +62,7 @@ STAMPED_FIELDS = {("leave_records", "created_by"), ("leave_records", "created_at
                   *{(NOTICES, f) for f in NOTICE_STAMPED}}  # main writes these, never the device
 
 SALARY_FIELDS = {("employees", "basic_salary")}
-# Q4 (Mo, 29 Nov 2026, relayed via main): position, department and daily-hours edits are blocked
+# Q4 (Mo, 29 Nov 2026): position, department and daily-hours edits are blocked
 # on devices like salary; they stay main-device-only. The assistant branch in may_edit still allows
 # department_uid as a CREATE field of an incomplete employee (rule 8); the session precheck already
 # refuses assistant sets on existing employees (employee_edit_not_allowed), so the block below
@@ -333,7 +333,7 @@ def apply_op(db, op, as_decided=False):
         db.flush()
         return
     if key in db.info.get(FAILED_INSERTS_KEY, ()):
-        # forgiving (reviewer 2, 29 Nov 2026, relayed via main): the record's insert already became
+        # forgiving (reviewer 2, 29 Nov 2026): the record's insert already became
         # a unique_collision conflict this session; consume follow-up rows for it the same way so
         # the device chain continues - the operator re-enters the record as a NEW row
         raise CreateInsertFailed(op)

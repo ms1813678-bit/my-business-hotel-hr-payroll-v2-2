@@ -989,7 +989,7 @@ def test_dashboard_former_employee_counts_exclude_incomplete():
 
 
 def test_position_department_and_hours_edits_are_main_only_q4(env):
-    """Q4 (Mo, 29 Nov 2026, relayed via main): position, department and daily-hours edits are
+    """Q4 (Mo, 29 Nov 2026): position, department and daily-hours edits are
     blocked on devices like salary - the session is returned with not_editable, nothing is
     written, and other employee fields still sync from an administrator device."""
     devs = ["q4adm%d-%s" % (i, env.tag) for i in range(4)]

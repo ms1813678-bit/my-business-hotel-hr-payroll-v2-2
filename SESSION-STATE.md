@@ -305,3 +305,10 @@ run independent `{% if %}`s (`accounts.html` does), and both owe the include. Th
    rejected. Zero fails. With a mutation: remove the include from one template and the test must go red.
 3. The rule the test enforces is "can print an error code ⇒ includes the neutral partial", so a screen with no
    `{% else %}` at all is still covered.
+
+## Open debt, recorded so it is not forgotten
+
+`app/threeway_review_store.py` carries three ruff findings that predate this branch and are not fixed here: `F401` for
+`LeaveMonthClose` and `PayrollRun` (imported, unused) and `UP017` (the `datetime.utcnow`/`UTC` alias). They are older
+than the branch, and opening the door to every old warning would never close; they are listed so the next reader knows
+they are known, not missed (11 Dec 2026).
