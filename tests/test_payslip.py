@@ -511,3 +511,25 @@ def test_a_prorated_month_payslip_adds_up_and_carries_its_gap_line(factory):
         with pytest.raises(PayslipDoesNotAddUpError) as refusal:
             build_payslip_pdf(run, item, (Decimal(0), item.net_pay, "unpaid"), now, language="ar")
         assert refusal.value.gap == Decimal(6900) - printed_rows
+
+
+def test_a_payslip_that_does_not_add_up_is_named_on_the_card_in_every_language():
+    """The card falls back to stored figures, so it must say so: silence is the defect (11 Dec 2026)."""
+    from app.payroll_printed_mismatch import notice
+
+    assert notice([], 'ar') is None
+    assert notice(['', None], 'ar') is None
+    for language in ('ar', 'en', 'zh'):
+        shown = notice(['سالم', 'منى'], language)
+        assert shown and shown['sentence'].strip()
+        assert 'سالم' in shown['sentence'] and 'منى' in shown['sentence']
+    assert 'do not add up' in notice(['Salem'], 'en')['sentence']
+    assert '无法核对一致' in notice(['Salem'], 'zh')['sentence']
+    assert 'لا تتجمع' in notice(['Salem'], 'ar')['sentence']
+
+    # The card has to print it: a sentence no template shows is the same silence in a new place.
+    import pathlib
+
+    template = pathlib.Path('app/templates/payroll_run.html').read_text(encoding='utf-8')
+    assert 'payslip_mismatch.sentence' in template
+    assert 'data-payslip-mismatch' in template

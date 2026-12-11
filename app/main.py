@@ -182,6 +182,7 @@ from app.department_file_requirement import MissingDepartmentFilesError, missing
 from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
 from app.payroll_lateness_visibility import visibility as lateness_visibility
+from app import payroll_printed_mismatch
 from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_carry_in import release_carry_in
@@ -606,16 +607,18 @@ def _printed_payslip_lines(items):
     from app.payslip import PayslipDoesNotAddUpError, printed_payslip_lines
 
     lines = {}
+    mismatched = []
     for item in items:
         try:
             lines[item.id] = printed_payslip_lines(item)
         except PayslipDoesNotAddUpError as exc:
             # The card falls back to the stored figures when no printed line exists, so without this line the screen
-            # showed a payslip that does not add up as if it did (11 Dec 2026). The visible marker on the card is its
-            # own item; this is the trail the reviewer follows.
+            # showed a payslip that does not add up as if it did (11 Dec 2026). The card says so too: the returned
+            # list is what payroll_run.html marks.
             logging.getLogger(__name__).warning("printed payslip does not add up, item %s: %s", item.id, exc)
+            mismatched.append(item)
             continue
-    return lines
+    return lines, mismatched
 
 
 templates.env.filters["printed_pounds"] = _fmt_printed_pounds
@@ -4171,6 +4174,13 @@ def payroll_run_page(
                 PayrollItem, PayrollItem.payroll_run_id == PayrollRun.id).where(PayrollItem.id == item_id))
             for item_id in set(carried_in_sources.values())
         }
+        # A payslip whose printed lines do not add up is shown on stored figures, so the card must say so: a card that
+        # looks like every other card is the defect (11 Dec 2026). The sentence lives in its own module so all three
+        # languages stay together and the screen prints a variable, never a Python-built sentence.
+        printed_lines, payslip_mismatched = _printed_payslip_lines(items)
+        printed_mismatch_notice = payroll_printed_mismatch.notice(
+            [item.employee_name_snapshot for item in payslip_mismatched],
+            getattr(request.state, "language", "ar"))
         return templates.TemplateResponse(
             request=request,
             name="payroll_run.html",
@@ -4198,7 +4208,8 @@ def payroll_run_page(
                 "lateness_uncharged": lateness_visibility(
                     db, run.period_start, run.period_end, getattr(request.state, "language", "ar"),
                     lambda employee: _name_label(employee, getattr(request.state, "language", "ar"))),
-                "printed_lines": _printed_payslip_lines(items),
+                "printed_lines": printed_lines,
+                "payslip_mismatch": printed_mismatch_notice,
                 "totals": totals,
                 # The date the last payment was recorded, or None: the register block prints it instead of dating
                 # a disbursement on the approval line (11 Dec 2026).
