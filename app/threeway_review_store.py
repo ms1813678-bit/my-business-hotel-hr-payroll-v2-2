@@ -28,7 +28,6 @@ from app.shift_matching import effective_bounds
 from app.models import (
     CAIRO_TZ,
     AttendanceDailyRecord,
-    AttendanceMonth,
     AuditLog,
     Employee,
     LeaveHoliday,

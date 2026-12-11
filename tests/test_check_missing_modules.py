@@ -18,6 +18,13 @@ def _checker():
     return module
 
 
+def _posix(text: str) -> str:
+    """The checker prints the path the operating system gives it: app\\attendance_workflow.py:1 on Windows. The test
+    compares against the POSIX shape, so the separator is normalised here rather than removed from the checker - the
+    checker must keep printing what the platform gives it (11 Dec 2026)."""
+    return text.replace("\\", "/")
+
+
 def _tree(tmp_path: Path, files: dict[str, str]) -> Path:
     for name, text in files.items():
         path = tmp_path / name
@@ -35,7 +42,7 @@ def test_an_unguarded_import_of_a_missing_module_is_caught(tmp_path):
     })
     offenders = _checker().missing_unguarded(root)
     assert len(offenders) == 1
-    assert "app.month_lock" in offenders[0] and "app/attendance_workflow.py:1" in offenders[0]
+    assert "app.month_lock" in offenders[0] and "app/attendance_workflow.py:1" in _posix(offenders[0])
 
 
 def test_a_guarded_import_of_a_missing_module_passes(tmp_path):

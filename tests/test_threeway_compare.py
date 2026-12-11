@@ -145,9 +145,31 @@ APPROVAL_STEP_CODES = {
 }
 
 
+# Codes the rest-day writer raises, not the comparator. approve_attendance_rest_day refuses with these, and
+# tests/test_threeway_review.py reaches every one of them with a real harness (the lock suffix included). They sit in
+# ISSUE_CODES so the month review can list the day with the writer's reason; compare_day never produces them, so a
+# CASES row cannot exist for them - the classification is the honest answer, not a shorter list (11 Dec 2026).
+WRITER_CODES = {
+    "attendance_rest_day_is_absence",
+    "attendance_rest_day_leave_receipt_recorded",
+    "attendance_rest_day_month_locked:leave_month_closed",
+    "attendance_rest_day_month_locked:payroll_approved",
+    "attendance_rest_day_month_locked:attendance_month_approved",
+}
+
+
 def test_every_issue_code_is_reachable():
     assert APPROVAL_STEP_CODES <= set(ISSUE_CODES)
-    assert {c[0] for c in CASES} == set(ISSUE_CODES) - APPROVAL_STEP_CODES
+    assert {c[0] for c in CASES} == set(ISSUE_CODES) - APPROVAL_STEP_CODES - WRITER_CODES
+
+
+def test_each_writer_code_is_reached_by_the_test_that_owns_it():
+    """A classification that points at a test which stopped reaching the code is a false pass."""
+    import pathlib
+
+    source = (pathlib.Path(__file__).with_name("test_threeway_review.py")).read_text(encoding="utf-8")
+    missing = sorted(code for code in WRITER_CODES if code not in source)
+    assert not missing, "classified as writer codes and no test reaches them: " + ", ".join(missing)
 
 
 # ---- window edges, seconds, details
