@@ -50,10 +50,11 @@ def test_something_that_only_looks_like_a_send_is_not_counted(description, sourc
 # pinned as unexplained rather than quietly dropped: either they are dead too, or they are produced by a mechanism
 # nobody has named yet, and that is a question for the reviewer, not a wider net.
 PINNED_ORPHANS: dict[str, str] = {
-    # Empty on purpose. On 11 Dec 2026 the reviewer's four dead codes were removed from the templates
-    # (allowance_carry, approve_inactive, overdraft, paid_blocked), and the two that looked dead were proved live:
-    # `request` and `reject` are the third argument of getattr(exc, "code", ...) in the two advance routes, which
-    # the matcher now reads. An entry here is a code with a branch and no sender, and it has to carry its reason.
+    'approve_inactive': 'advances.html:24 - the real refusal became employee_inactive (advance_workflow.py:206)',
+    'paid_blocked': 'advances.html:27 - split into paid_cap (:533) and paid_schedule_used (:484)',
+    'overdraft': 'leave.html:16 - the state goes to /leave?overdraft={record_id}, not to an error code',
+    'reject': 'advances.html:25 - the route sends the engine code now; the branch still carries the rejection rule sentence',
+    'request': 'advances.html:18 - the route sends the engine code now; the branch still carries the request rule sentence',
 }
 
 
