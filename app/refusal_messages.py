@@ -411,6 +411,12 @@ def owner_message(exc: BaseException) -> tuple[str, str]:
     text = str(exc).strip()
     hit = OWNER_MESSAGES.get(text)
     if hit is None:
+        # The engine's own code wins over its words. AdvanceError and its siblings already carry the code the screen
+        # branches on (`request_window`, `reject_state`, ...), and reading only the English text threw it away: the
+        # route then sent the unknown code '1' and the screen could not print the rule sentence it has a branch for.
+        code = getattr(exc, 'code', None)
+        if isinstance(code, str) and code.strip():
+            return code.strip(), ''
         log.warning('refusal without an owner sentence: %s', text)
         return '1', ''
     return hit

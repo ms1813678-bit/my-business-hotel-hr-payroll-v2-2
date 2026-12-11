@@ -121,7 +121,7 @@ def _recheck_cap_exception(db: Session, request: AdvanceRequest, month: date, ac
     others = reserved_amount(db, request.employee_id, month, exclude_id=request.id)
     amount = Decimal(request.amount)
     if others + amount > limit:
-        raise ValueError(message)
+        raise AdvanceError("request_cap", message)
     over = money(min(amount, others + amount - cap))
     if over <= 0:
         request.cap_exception = False
@@ -241,8 +241,9 @@ def create_advance(
         already_reserved = reserved_amount(db, employee_id, payroll_month)
         if already_reserved + amount > cap:
             if not cap_exception:
-                raise ValueError(
-                    f"Monthly advance limit is {cap}; already reserved: {already_reserved}."
+                raise AdvanceError(
+                    "request_cap",
+                    f"Monthly advance limit is {cap}; already reserved: {already_reserved}.",
                 )
             # Only this request's own share above the cap (an earlier exception already used up part of the room).
             exception_over = money(min(amount, already_reserved + amount - cap))

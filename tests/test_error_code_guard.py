@@ -49,13 +49,12 @@ def test_something_that_only_looks_like_a_send_is_not_counted(description, sourc
 # out of the same measurement - `reject` and `request` - and nothing in the app produces them either, so they are
 # pinned as unexplained rather than quietly dropped: either they are dead too, or they are produced by a mechanism
 # nobody has named yet, and that is a question for the reviewer, not a wider net.
-PINNED_ORPHANS: dict[str, str] = {
-    'approve_inactive': 'advances.html:24 - the real refusal became employee_inactive (advance_workflow.py:206)',
-    'paid_blocked': 'advances.html:27 - split into paid_cap (:533) and paid_schedule_used (:484)',
-    'overdraft': 'leave.html:16 - the state goes to /leave?overdraft={record_id}, not to an error code',
-    'reject': 'advances.html:25 - the route sends the engine code now; the branch still carries the rejection rule sentence',
-    'request': 'advances.html:18 - the route sends the engine code now; the branch still carries the request rule sentence',
-}
+PINNED_ORPHANS: dict[str, str] = {}
+# Emptied on 11 Dec 2026: the five codes that sat here are removed with their sentences, not explained. `paid_blocked`
+# and `approve_inactive` were split into the codes the workflow really raises, `overdraft` never had a sender (the
+# state goes to /leave?overdraft={id}), and `request` and `reject` lost their senders when the two advance routes began
+# sending the engine's own code. A dead code's sentence is a sentence for a state that cannot happen: it takes room in
+# translation and review and reads as coverage that is not there. tests/test_dead_codes_are_gone.py keeps them out.
 
 
 def test_every_code_a_template_handles_is_a_code_the_app_sends():
