@@ -124,7 +124,7 @@ def test_the_same_form_approves_a_present_day_only_with_two_times(payroll_client
     refused = c.post(f"/leave/departments/review/{record_id}/resolve",
                      data={"csrf_token": token, "code": "PRESENT", "reason": "الموظف حضر",
                            "back": "attendance"}, follow_redirects=False)
-    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve"
+    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve_times"
     with c.test_session_factory() as db:
         assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
     accepted = c.post(f"/leave/departments/review/{record_id}/resolve",
@@ -218,7 +218,7 @@ def test_a_leave_day_does_not_offer_the_rest_day_decisions_and_refuses_them(payr
     refused = c.post(f"/leave/departments/review/{record_id}/resolve",
                      data={"csrf_token": csrf(page), "code": "REST_IGNORE", "reason": "مش عايزين نعمل حاجة",
                            "back": "attendance"}, follow_redirects=False)
-    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve"
+    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve_rest"
     with c.test_session_factory() as db:
         assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
         assert db.scalars(select(LeaveRegisterEntry)).all() == []
@@ -273,7 +273,7 @@ def test_a_day_the_notes_cannot_describe_says_so_and_points_at_the_sources(payro
                      data={"csrf_token": csrf(page), "code": "REST_IGNORE", "reason": "مش عارفين اليوم ده إيه",
                            "back": "attendance"}, follow_redirects=False)
     assert refused.status_code == 303
-    assert refused.headers["location"] == "/attendance/review?error=resolve"
+    assert refused.headers["location"] == "/attendance/review?error=resolve_rest"
     with c.test_session_factory() as db:
         assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
         assert db.scalars(select(LeaveRegisterEntry)).all() == []

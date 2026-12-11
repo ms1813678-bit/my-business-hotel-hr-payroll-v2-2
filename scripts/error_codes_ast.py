@@ -235,13 +235,16 @@ def template_renderers(root: pathlib.Path) -> dict[str, set[pathlib.Path]]:
 
 def all_sent(root: pathlib.Path) -> set[str]:
     """Every code the application can send: the modelled positions, the declared sources and the refusal table."""
+    from app.open_day_refusal import BLOCKED_REFUSAL_CODE, RESOLVE_REFUSAL_CODES
     from app.refusal_messages import SENTENCES
 
     base = pathlib.Path(root)
     sent = codes_sent(base / 'app') if (base / 'app').exists() else codes_sent(base)
     for codes in external_codes(base).values():
         sent |= codes
-    return sent | set(SENTENCES)
+    # The open-day refusal table holds the rule's own words on the left and the page code on the right; the route
+    # redirects with exactly that code, so its values are codes the app sends.
+    return sent | set(SENTENCES) | set(RESOLVE_REFUSAL_CODES.values()) | {BLOCKED_REFUSAL_CODE}
 
 
 if __name__ == '__main__':

@@ -6,6 +6,9 @@ which rule to fix (Claude/ChatGPT review, 11 Dec 2026). The rules live here, apa
 readable and testable without the application.
 """
 
+# A day whose register is blocked names its own code: the refusal carries the rule's words after a fixed prefix.
+BLOCKED_REFUSAL_CODE = 'resolve_blocked'
+
 RESOLVE_REFUSAL_CODES = {
     'A register code is required.': 'resolve_code',
     'A reason is required.': 'resolve_reason',
@@ -22,5 +25,5 @@ def resolve_refusal_code(exc) -> str:
     if message in RESOLVE_REFUSAL_CODES:
         return RESOLVE_REFUSAL_CODES[message]
     if message.startswith('Register blocked: '):
-        return 'resolve_blocked'
+        return BLOCKED_REFUSAL_CODE
     return 'resolve'
