@@ -131,7 +131,10 @@ PAYROLL_FIELD_DEFS = [
     # Mo, 6 Dec 2026 22:17 (item 3): this column carries the base after proration, so it says so;
     # the plain "الأساسي" is the contracted basis the workbook's Basic column shows.
     ("pay_basic", "الأساسي بعد التناسب"),
-    ("pay_allowances", "البدلات والحوافز"),
+    # The column also carries the leave-balance allowance, which has its own line in the breakdown below it: a row
+    # with 450 of leave allowance and 550 of incentives read a column of 1,000 over a breakdown of 550 and 450, and
+    # the name was the only thing missing. No figure moved (review, 11 Dec 2026).
+    ("pay_allowances", "البدلات والحوافز وبدل الإجازات"),
     ("pay_deductions", "الخصومات والجزاءات"),
     ("pay_advances", "السلف المخصومة"),
     ("pay_net", "صافي الراتب"),
@@ -2893,7 +2896,7 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             table_rows = [[Paragraph(cell_(h), header_style) for h in header]]
             summary_lines = [
                 ("إجمالي الأساسي", "base"),
-                ("البدلات والحوافز", "allowances"),
+                ("البدلات والحوافز وبدل الإجازات", "allowances"),
                 ("الخصومات والجزاءات", "deductions"),
                 ("السلف المخصومة", "advances"),
             ]
@@ -3310,7 +3313,7 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
                 cell.fill = head_fill
             summary_lines = [
                 ("إجمالي الأساسي", "base"),
-                ("البدلات والحوافز", "allowances"),
+                ("البدلات والحوافز وبدل الإجازات", "allowances"),
                 ("الخصومات والجزاءات", "deductions"),
                 ("السلف المخصومة", "advances"),
             ]
