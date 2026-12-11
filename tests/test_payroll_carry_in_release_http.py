@@ -159,3 +159,49 @@ def test_the_release_route_requires_the_csrf_token(client):
                            data={"reason": REASON}, follow_redirects=False)
     assert response.status_code in (400, 403)
     assert _carry(client).state == APPLIED
+
+
+def _set_run_status(client, status):
+    with client.test_session_factory() as db:
+        run = db.get(PayrollRun, client.carry_ids["run"])
+        run.status = status
+        db.commit()
+
+
+def _run_page(client):
+    return client.get(f"/payroll/runs/{client.carry_ids['run']}")
+
+
+def test_the_release_is_offered_while_the_month_is_a_draft(client):
+    _login(client)
+    page = _run_page(client)
+    assert page.status_code == 200
+    assert f"/payroll/items/{client.carry_ids['item']}/carry-in/release" in page.text
+
+
+@pytest.mark.parametrize("status", ["approved", "closed"])
+def test_an_approved_or_closed_month_is_not_offered_the_release(client, status):
+    """The button on an approved month reads as "release" while the money stays deducted (Grok, 11 Dec 2026)."""
+    _login(client)
+    _set_run_status(client, status)
+    page = _run_page(client)
+    assert page.status_code == 200
+    assert f"/payroll/items/{client.carry_ids['item']}/carry-in/release" not in page.text
+    assert "الإفراج عن الخصم المرحَّل متاح قبل اعتماد الشهر بس" in page.text
+
+
+@pytest.mark.parametrize("status", ["approved", "closed"])
+def test_the_release_route_refuses_after_approval_and_changes_nothing(client, status):
+    token = _login(client)
+    _set_run_status(client, status)
+    with client.test_session_factory() as db:
+        before = db.get(PayrollItem, client.carry_ids["item"]).carried_in_deduction
+    response = client.post(f"/payroll/items/{client.carry_ids['item']}/carry-in/release",
+                           data={"reason": REASON, "csrf_token": token}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/payroll/runs/{client.carry_ids['run']}?error=carry_release"
+    assert _carry(client).state == APPLIED
+    with client.test_session_factory() as db:
+        assert db.get(PayrollItem, client.carry_ids["item"]).carried_in_deduction == before
+    assert _audit(client, "payroll_carry_in_released") is None
+    assert _audit(client, "payroll_carry_in_released_after_approval") is None

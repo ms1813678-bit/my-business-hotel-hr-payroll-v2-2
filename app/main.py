@@ -4778,6 +4778,13 @@ def release_carry_in_route(
                 PayrollCarryIn.target_item_id == item_id, PayrollCarryIn.state == "applied"))
             if carry is None:
                 return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
+            # Release changes what a month takes, so it belongs to a month that has not been approved yet. On an
+            # approved or closed run the service would only write an audit line and leave the money deducted, which
+            # reads as "released" while the employee stays short (Grok review, 11 Dec 2026). The page does not offer
+            # the button there either; this is the second door, for a request posted by hand.
+            run = db.get(PayrollRun, run_id)
+            if run is None or run.status not in {"draft", "reopened"}:
+                return RedirectResponse(f"/payroll/runs/{run_id}?error=carry_release", status_code=303)
             release_carry_in(db, source_item_id=carry.source_item_id, reason=reason, actor=admin.username)
     except ValueError:
         # The service refuses a blank reason; the page says so in words instead of a database error.

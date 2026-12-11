@@ -114,9 +114,9 @@ _REASONS: dict[str, tuple] = {
     "attendance_month_has_unresolved_import_issues": ("توجد مشكلات استيراد حضور غير محلولة.", "There are unresolved attendance import issues.", "存在未解决的考勤导入问题。"),
     "attendance_month_has_no_daily_records": ("لا توجد سجلات حضور يومية في هذا الشهر.", "This month has no daily attendance records.", "该月份没有每日考勤记录。"),
     "schedule_weeks_not_approved": (
-        "في أسابيع جدول شفتات لسه مش معتمدة (مسودة أو مرجّعة من القسم ومستنية اعتماد الموارد البشرية). الشهر مش هيتعمد قبل ما الجدول يتعمد. اعتمد أسابيع الجدول من شاشة جدول الورديات وبعدين أعد المحاولة.",
-        "Some shift-schedule weeks are not approved yet: a draft, or a week the department returned and HR has not approved. The month cannot be approved before the schedule is. Approve the schedule weeks on the shift schedule screen, then try again.",
-        "部分排班周尚未批准：草稿周，或部门已退回但人事尚未批准的周。排班表批准之前无法批准该月。请在排班页面批准排班周后重试。"),
+        "في أسابيع جدول شفتات لسه ما رجعتش من القسم. الشهر مش هيتعمد قبل ما الجدول يرجع، لأن أيامه تبقى بلا دليل. رجّع أسابيع الجدول من شاشة جدول الورديات وبعدين أعد المحاولة.",
+        "Some shift-schedule weeks have not come back from the department yet. The month cannot be approved before the schedule returns, because its days would have no evidence behind them. Return the schedule weeks on the shift schedule screen, then try again.",
+        "部分排班周尚未由部门交回。在排班表交回之前无法批准该月，因为这些日期没有依据。请在排班页面交回排班周后重试。"),
 
     "attendance_month_has_unapproved_daily_records": ("توجد سجلات حضور يومية غير معتمدة في هذا الشهر.", "This month has unapproved daily attendance records.", "该月份存在未批准的每日考勤记录。"),
     "employee_department_history_is_inconsistent": ("سجل أقسام الموظف غير متسق.", "The employee's department history is inconsistent.", "员工的部门历史记录不一致。"),
@@ -192,6 +192,10 @@ _REASONS[ERROR_MESSAGE] = (
 
 # Parameterised refusals: strict patterns, only digits / short codes are captured.
 _PATTERNS = [
+    (re.compile(r"schedule_weeks_not_approved:([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII),
+     ("أسبوع الجدول اللي بدايته {0} لسه مسودة ما رجعتش من القسم. رجّعه من شاشة جدول الورديات وبعدين اعتمد الشهر.",
+      "The schedule week starting {0} is still a draft that has not come back from the department. Return it on the shift schedule screen, then approve the month.",
+      "起始于 {0} 的排班周仍是草稿，尚未由部门交回。请在排班页面交回后再批准该月。")),
     (re.compile(r"Monthly advance limit is ([0-9]{1,12}(?:\.[0-9]{1,4})?); already reserved: ([0-9]{1,12}(?:\.[0-9]{1,4})?)\.", re.ASCII),
      ("الحد الشهري للسلف {0}؛ المحجوز بالفعل: {1}.", "The monthly advance limit is {0}; already reserved: {1}.", "每月预支上限为 {0}；已预留：{1}。")),
     (re.compile(r"Payroll deductions exceed earnings for employee #([0-9]{1,10})\.", re.ASCII),

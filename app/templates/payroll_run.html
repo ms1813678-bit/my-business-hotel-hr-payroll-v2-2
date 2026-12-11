@@ -164,6 +164,7 @@
       </div>
       {% if item.id in carried_in_sources %}
       <p class="payroll-card-extra muted"><span>مرحَّل من الشهر السابق</span> <bdi>{{ item.carried_in_deduction|fmt_money }}</bdi> <span>من مسير</span> {{ source_months.get(carried_in_sources.get(item.id))|fmt_month }}</p>
+      {% if run.status in ["draft", "reopened"] %}
       <details>
         <summary>إفراج عن الخصم المرحَّل</summary>
         <p>الإفراج بيشيل الخصم المرحَّل من الشهر ده لأن الشهر اللي جاي منه مبقاش مستحق، والسبب بيتسجل في سجل المراجعة.</p>
@@ -172,6 +173,9 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">إفراج</button>
         </form>
       </details>
+      {% else %}
+      <p class="payroll-card-extra muted">الإفراج عن الخصم المرحَّل متاح قبل اعتماد الشهر بس؛ الشهر ده معتمد أو مقفول، فالمبلغ اللي اتخصم بيفضل زي ما هو.</p>
+      {% endif %}
       {% endif %}
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
       <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|printed_pounds) }} · {{ kv_pair('بعد التناسب', item.base_salary|printed_pounds) }} · {{ kv_pair('المدفوع', p[0]|printed_pounds) }} · {{ kv_pair('المتبقي', p[1]|printed_pounds) }}</p>

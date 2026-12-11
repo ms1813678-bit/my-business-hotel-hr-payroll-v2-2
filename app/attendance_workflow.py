@@ -1262,12 +1262,13 @@ def approve_attendance_month(
     if pending_mismatch_review_exists(db, period_start=month.period_start, period_end=month.period_end):
         raise ValueError("attendance_month_has_unapproved_daily_records")
 
-    # The decision is that the schedule is approved before the month is. A draft week contributes no evidence at all
-    # and a returned week is still waiting for HR, so approving the month with either present approves it on a
-    # schedule that is not approved yet (11 Dec 2026).
-    from app.schedule_return import unapproved_weeks_in_period
-    if unapproved_weeks_in_period(db, month.period_start, month.period_end):
-        raise ValueError("schedule_weeks_not_approved")
+    # Mo's decision: returning a week is the whole weekly flow, and the month is where approval happens (5 Dec 2026,
+    # "الصح"). A returned week is therefore finished, and only a week the department has not returned - a draft - is a
+    # schedule that is not there yet. The refusal names that week so the reader knows which one to chase.
+    from app.schedule_return import draft_weeks_in_period
+    draft_weeks = draft_weeks_in_period(db, month.period_start, month.period_end)
+    if draft_weeks:
+        raise ValueError(f"schedule_weeks_not_approved:{draft_weeks[0][1].isoformat()}")
 
     from app.department_file_requirement import require_department_files
     require_department_files(db, month.period_start, month.period_end)

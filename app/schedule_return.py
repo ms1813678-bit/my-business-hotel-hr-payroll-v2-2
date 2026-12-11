@@ -444,17 +444,18 @@ def week_cells(db, period_start: date, period_end: date):
     return db.execute(statement).all()
 
 
-def unapproved_weeks_in_period(db, period_start: date, period_end: date) -> list[tuple[int, date]]:
-    """Schedule weeks covering the period that HR has not approved: a draft, or a week the department returned.
+def draft_weeks_in_period(db, period_start: date, period_end: date) -> list[tuple[int, date]]:
+    """Schedule weeks covering the period that the department has not returned yet.
 
-    week_cells leaves a draft week out on purpose - its cells are not evidence at all - and a returned week is filled
-    but still waiting for HR. Neither is the approved schedule the decision asks for before a month is approved ("the
-    schedule must be approved before the month", 11 Dec 2026), so the month approval asks this first and refuses by
-    name instead of approving on a schedule that is still in flight.
+    Mo's decision (`knowledge/decisions/my-business-hotel-shift-schedules-and-three-source-review.md`): the weekly flow
+    has no separate approval step - returning the schedule is enough, and approval is at month level; the unused
+    "approved" state was sent to the trash branch on 5 Dec 2026. So a returned week is finished as far as the month is
+    concerned, and only a draft week is a schedule that has not come back at all. The month approval asks this first and
+    refuses by name, because a month approved on a draft schedule has no evidence behind its days.
     """
     statement = (
         select(ScheduleWeek.id, ScheduleWeek.week_start)
-        .where(ScheduleWeek.status.in_((STATUS_DRAFT, STATUS_RETURNED)))
+        .where(ScheduleWeek.status == STATUS_DRAFT)
         .where(ScheduleWeek.week_start <= period_end)
         .where(ScheduleWeek.week_start >= period_start - timedelta(days=6))
         .order_by(ScheduleWeek.week_start, ScheduleWeek.id)
