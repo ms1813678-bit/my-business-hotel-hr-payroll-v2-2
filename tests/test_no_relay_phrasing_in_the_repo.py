@@ -1,7 +1,7 @@
 """The public repository does not name the coordinating agent in its relay phrasing.
 
-Comments used to say "through Instinct", "relayed" or "Instinct chose". They describe a reporting chain between the
-coordinator and the owner, and in a public repository they read as though a person called Instinct made the decision. The
+Comments used to say "through Main", "relayed by Main" or "Main chose". They describe a reporting chain between the
+coordinator and the owner, and in a public repository they read as though a person called Main made the decision. The
 date is what carries the decision's weight and it stays; the chain does not (Instinct, 10 Dec 2026, on the owner's
 standing rule that the repository is public).
 
@@ -46,3 +46,62 @@ def test_no_file_names_the_coordinating_agent_in_relay_phrasing():
     assert offenders == [], (
         "the repository is public: drop the relay phrase and keep the date (scripts/strip_relay_phrasing.py does it)\n"
         + "\n".join(offenders[:20]))
+
+
+def test_the_stripper_never_rewrites_its_own_rules_or_this_test():
+    """A tool that cleans itself with itself turns its rules into tautologies: the first run made rule 1 read
+    "(item 4)" -> "(item 4)", rule 2 "the X" becomes "the X", and the docstring said the wrong word was banned
+    (11 Dec 2026). The files that define and check the rule are skipped by path."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("strip_relay_phrasing", ROOT / "scripts/strip_relay_phrasing.py")
+    strip = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(strip)
+
+    assert "scripts/strip_relay_phrasing.py" not in set(strip.files())
+    assert "tests/test_no_relay_phrasing_in_the_repo.py" not in set(strip.files())
+    assert set(strip.RULE_DEFINING_FILES) == ALLOWED
+
+
+def test_every_rule_still_names_a_real_change_and_never_bans_the_product_name():
+    """The docstring is the rule, so it has to stay readable: each arrow carries a real before and after, and the word
+    the script bans is the coordinator's, not the product's."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("strip_relay_phrasing", ROOT / "scripts/strip_relay_phrasing.py")
+    strip = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(strip)
+
+    doc = strip.__doc__ or ""
+    arrows = [line for line in doc.split("\n") if "->" in line]
+    assert arrows, "the rules lost their before/after examples"
+    for line in arrows:
+        left, right = line.split("->", 1)
+        assert left.strip() != right.strip(), line
+        assert "Main" in left, line
+    assert "forbidden" not in doc.lower()
+    assert "never say Instinct" not in doc and "never write Instinct" not in doc
+
+
+def test_running_the_stripper_twice_changes_nothing_the_second_time():
+    """Idempotent: a second pass over every file it manages must not touch a byte, or the repo drifts on every run."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("strip_relay_phrasing", ROOT / "scripts/strip_relay_phrasing.py")
+    strip = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(strip)
+
+    checked = 0
+    for name in strip.files():
+        path = ROOT / name
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        once = strip.rewrite_python(text) if name.endswith(".py") else "\n".join(
+            strip.rewrite_line(line) for line in text.split("\n"))
+        twice = strip.rewrite_python(once) if name.endswith(".py") else "\n".join(
+            strip.rewrite_line(line) for line in once.split("\n"))
+        assert twice == once, name
+        checked += 1
+    assert checked > 100, checked

@@ -37,6 +37,7 @@ from app.models import (
     ShiftPattern,
 )
 from app.threeway_types import SOURCES, Verdict
+from app.month_lock import month_lock  # re-exported: callers keep importing it from here
 
 # The skip reasons that leave a day open for HR, and so must be listed rather than only counted in the run summary.
 LISTABLE_SKIP_REASONS = frozenset({
@@ -496,21 +497,6 @@ def _passed_row(db, record_id, item_id):
 # ---------------------------------------------------------------- helpers
 
 
-def month_lock(db, period_start, period_end):
-    """The same three locks department-file handling refuses: a closed leave month, an approved payroll run, an
-    approved attendance month (app/department_file_auto._locked). Empty when the month is open."""
-    if db.scalar(select(LeaveMonthClose.id).where(
-            LeaveMonthClose.year == period_start.year, LeaveMonthClose.month == period_start.month)):
-        return "leave_month_closed"
-    if db.scalar(select(PayrollRun.id).where(
-            PayrollRun.period_start <= period_end, PayrollRun.period_end >= period_start,
-            PayrollRun.status.in_(("approved", "closed")))):
-        return "payroll_approved"
-    if db.scalar(select(AttendanceMonth.id).where(
-            AttendanceMonth.period_start <= period_end, AttendanceMonth.period_end >= period_start,
-            AttendanceMonth.status == "approved")):
-        return "attendance_month_approved"
-    return ""
 
 
 def _pattern_dicts(db, employees):

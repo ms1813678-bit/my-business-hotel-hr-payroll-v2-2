@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.month_lock import month_lock
 from app.security_department import resolve_security_department
 from app.models import (AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AttendancePunch, AuditLog, Employee, EmployeeChange, EmployeeServicePeriod, LeaveHoliday, LeaveRecord, LeaveRegisterEntry, SecurityShiftAssignment, ShiftPattern)
 from app.time_semantics import DST_WALL_FALLBACK_ISSUE, local_elapsed_minutes_detail
@@ -1041,11 +1042,25 @@ def _day_is_a_recorded_rest_day(db, record) -> bool:
     from app.schedule_return import facts_from_cell, week_cells
 
     holiday = db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None
+    # A recorded leave receipt on an official holiday: the writer cannot know whether the holiday or the leave owns the
+    # day, so it refuses by name and the day goes to HR instead of spending the employee's leave silently (Main,
+    # 11 Dec 2026). Guessing here is the one thing that costs the employee balance.
+    if holiday and db.scalar(
+            select(LeaveRecord.id).where(
+                LeaveRecord.employee_id == record.employee_id,
+                LeaveRecord.start_date <= record.work_date,
+                LeaveRecord.end_date >= record.work_date,
+                LeaveRecord.status != "cancelled",
+            )) is not None:
+        raise ValueError("attendance_rest_day_leave_receipt_recorded")
     payload_state = rest_day_state(payload=notes_payload(record.review_notes), official_holiday=holiday)
     if payload_state == LEAVE:
         raise ValueError("attendance_rest_day_is_a_leave_day")
-    if payload_state == WORK:
-        return False
+    # The guard collects the signals instead of returning on the first one: the table cell OFF used to answer REST
+    # before the department file was read, so a department code P with no punch was approved as a rest day. A day any
+    # readable source calls work, with no punch at all, is an absence: it goes to HR, never to the rest-day writer
+    # (Main, 11 Dec 2026).
+    work_signal = payload_state == WORK
     rest_signal = payload_state == REST
     for row in week_cells(db, record.work_date, record.work_date):
         if row[0] != record.employee_id:
@@ -1056,8 +1071,13 @@ def _day_is_a_recorded_rest_day(db, record) -> bool:
             raise ValueError("attendance_rest_day_is_a_leave_day")
         if facts.is_off or code in {"OFF", "W"}:
             rest_signal = True
-            continue
-        # A shift, or any other cell value, says the schedule calls this day work: the sources do not agree on rest.
+        elif code or facts.shift_start is not None:
+            # P, any other department code, or a shift: this source calls the day work. An empty cell says nothing.
+            work_signal = True
+    has_punch = any(getattr(record, name) is not None for name in REST_DAY_PUNCH_FIELDS)
+    if work_signal and not has_punch:
+        raise ValueError("attendance_rest_day_is_absence")
+    if work_signal:
         return False
     return holiday or rest_signal
 
@@ -1087,6 +1107,12 @@ def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):
         raise ValueError("attendance_daily_record_not_reviewable")
     if any(getattr(record, name) is not None for name in REST_DAY_PUNCH_FIELDS):
         raise ValueError("attendance_rest_day_has_punches")
+    # The lock lives in the writer, not only in the caller: an approved attendance month, a closed leave month or an
+    # approved payroll run refuses the write even when the caller forgot to check (Main, 11 Dec 2026). One code, and
+    # the message names the lock that is actually holding.
+    lock = month_lock(db, record.work_date, record.work_date)
+    if lock:
+        raise ValueError(f"attendance_rest_day_month_locked:{lock}")
     if not _day_is_a_recorded_rest_day(db, record):
         raise ValueError("attendance_rest_day_not_a_rest_day")
 
