@@ -1564,3 +1564,58 @@ def test_the_security_department_is_matched_by_its_stored_id_not_its_name(db_ses
     db.delete(db.get(SystemSetting, SETTING_KEY))                     # nothing remembered: the name is still the fallback
     db.commit()
     assert resolve_security_department(db) is None
+
+
+def test_a_security_department_named_in_arabic_is_still_the_security_department(db_session):
+    """A database whose security department is named «الأمن» was told the department is not set up (11 Dec 2026).
+
+    Only the literal English name was matched, so the roster, the monthly coverage check and the two three-way
+    adapters all refused on a database that had a security department all along.
+    """
+    from app.models import SystemSetting
+    from app.security_department import SETTING_KEY, resolve_security_department
+
+    db = db_session
+    guards = Department(name="الأمن", active=True)
+    db.add(guards)
+    db.commit()
+
+    assert resolve_security_department(db).id == guards.id
+    assert db.get(SystemSetting, SETTING_KEY).value == str(guards.id)
+
+
+def test_the_english_name_still_resolves_and_case_or_stray_spaces_do_not_hide_it(db_session):
+    from app.security_department import resolve_security_department
+
+    db = db_session
+    guards = Department(name="  SECURITY ", active=True)
+    db.add(guards)
+    db.commit()
+
+    assert resolve_security_department(db).id == guards.id
+
+
+def test_an_inactive_or_differently_named_department_is_not_the_security_department(db_session):
+    from app.security_department import resolve_security_department
+
+    db = db_session
+    db.add_all([Department(name="الأمن", active=False), Department(name="Security Guards", active=True)])
+    db.commit()
+
+    assert resolve_security_department(db) is None
+
+
+def test_the_refusal_tells_the_user_the_exact_next_step():
+    """A refusal that only says "not set up" leaves the owner with nothing to do; this one names the screen."""
+    from app.attendance_reasons import attendance_reason
+    from app.refusal_messages import owner_message
+
+    code, arabic = owner_message(ValueError("security_department_not_configured"))
+    assert code == "department"
+    assert "Security" in arabic and "الأقسام" in arabic and "نشط" in arabic
+    english = attendance_reason(ValueError("security_department_not_configured"), "en")
+    chinese = attendance_reason(ValueError("security_department_not_configured"), "zh")
+    assert "Security" in english and "Departments" in english
+    assert "Security" in chinese and "部门" in chinese
+    # A Chinese page printing Arabic letters is the leak the i18n gate exists for.
+    assert not any("\u0600" <= char <= "\u06ff" for char in chinese + english)

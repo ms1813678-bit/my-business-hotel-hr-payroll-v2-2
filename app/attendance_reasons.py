@@ -219,7 +219,7 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "班次模板需要开始时间和结束时间。"),
     # ---- security roster ----
     "security_department_not_configured": (
-        "قسم الأمن غير مُعدّ في النظام.", "The security department is not set up.", "系统中未设置安保部门。"),
+        'مفيش قسم نشط اسمه «الأمن» أو Security، فمش ممكن نحدد موظفي الأمن. أنشئ قسمًا باسم Security من شاشة الموظفين ← الأقسام، أو غيّر اسم قسم الأمن إلى Security، وتأكد إنه نشط، وبعدين أعد المحاولة.', 'No active department is named Security, so the security staff cannot be identified. Create a department named Security on the employees screen under Departments, or rename the security department to Security and make it active, then try again.', '没有名为 Security 的在职部门，因此无法确定安保员工。请在员工页面的「部门」中新建名为 Security 的部门，或将安保部门改名为 Security 并设为启用，然后重试。'),
     "security_department_must_have_at_least_two_active_employees": (
         "قسم الأمن يحتاج موظفين اثنين نشطين على الأقل.", "The security department needs at least two active employees.",
         "安保部门至少需要两名在职员工。"),

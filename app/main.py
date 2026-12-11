@@ -831,7 +831,7 @@ templates.env.filters["answer_links"] = _answer_links
 templates.env.filters["answer_text_without_links"] = _answer_text_without_links
 templates.env.filters["field_label"] = _field_label
 
-from app.security_department import remember_security_department
+from app.security_department import is_security_name, remember_security_department
 from app.audit_display import detail_label as _audit_detail_label, reason_label as _audit_reason_label, system_reason as _system_reason_label, STATUS_LABELS_AR as _STATUS_AR
 
 
@@ -2733,7 +2733,7 @@ def create_department(
                                 name_zh=_chinese_box(name_zh, "اسم القسم"), active=True)
         db.add(department)
         db.flush()
-        if name.casefold() == "security":
+        if is_security_name(name):
             # The security paths match by id now, so a department created under this name is remembered at once
             # (Mo's decision, 9 Dec 2026, D-O1).
             remember_security_department(db, department)
@@ -2780,7 +2780,7 @@ def edit_department(
         if name != shown:  # the old Arabic / Chinese values stay stored (and in the audit line), only the English name changes
             department.name = name
             department.name_en = name_en.strip() or name
-            if name.casefold() == "security":
+            if is_security_name(name):
                 remember_security_department(db, department)
         if name_zh.strip():
             # A typed Chinese name replaces the stored one; an empty box leaves it alone rather than erasing it.

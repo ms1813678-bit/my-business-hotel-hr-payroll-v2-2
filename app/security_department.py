@@ -8,11 +8,19 @@ security_department_not_configured while the guards were still standing there.
 The id is remembered the first time the department resolves, so the stable match exists without anyone configuring it,
 and a database that never resolves it keeps working exactly as before on the name.
 """
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import Department, SystemSetting
 
 SETTING_KEY = "security_department_id"
+# The name the app writes, and the name a database in Arabic already holds. A department named "الأمن" was refused
+# as unconfigured, so the roster, the coverage check and the adapters all stopped (11 Dec 2026).
+SECURITY_NAMES = ("security", "الأمن")
+
+
+def is_security_name(name) -> bool:
+    """Whether a department name means Security, ignoring case and stray spaces."""
+    return " ".join(str(name or "").casefold().split()) in SECURITY_NAMES
 
 
 def configured_id(db) -> int | None:
@@ -51,7 +59,9 @@ def resolve_security_department(db, *, lock: bool = False):
         department = db.scalar(query.with_for_update() if lock else query)
         if department is not None:
             return department
-    query = select(Department).where(Department.name == "Security", Department.active.is_(True))
+    query = (select(Department)
+             .where(func.lower(func.trim(Department.name)).in_(SECURITY_NAMES), Department.active.is_(True))
+             .order_by(Department.id))
     department = db.scalar(query.with_for_update() if lock else query)
     if department is not None:
         remember_security_department(db, department)
