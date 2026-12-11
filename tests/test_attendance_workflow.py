@@ -1595,6 +1595,39 @@ def test_the_english_name_still_resolves_and_case_or_stray_spaces_do_not_hide_it
     assert resolve_security_department(db).id == guards.id
 
 
+@pytest.mark.parametrize("name", ["Security", "Security Dept", "Security Department", "security-department",
+                                  "  SECURITY   DEPT ", "أمن", "الأمن", "إدارة الأمن", "قسم الأمن"])
+def test_the_security_department_is_named_in_more_than_one_way(name):
+    """Main, 11 Dec 2026: a department named "Security Dept" was not the security department, so the roster guard, the
+    monthly coverage check and both three-way adapters treated the hotel as having none at all."""
+    from app.security_department import is_security_name
+
+    assert is_security_name(name) is True
+
+
+@pytest.mark.parametrize("name", ["Security Guards", "الأمن العام", "Guards", "Finance", "", None])
+def test_a_name_that_carries_another_word_is_not_the_security_department(name):
+    """Widening the match must not make every department whose name mentions security a security department: the
+    roster guard would then refuse a month on a department nobody confirmed is Security."""
+    from app.security_department import is_security_name
+
+    assert is_security_name(name) is False
+
+
+def test_a_department_named_security_dept_resolves_like_the_literal_name(db_session):
+    """The lookup and is_security_name are one rule: a name that matches in one path matches in the other."""
+    from app.models import SystemSetting
+    from app.security_department import SETTING_KEY, resolve_security_department
+
+    db = db_session
+    guards = Department(name="Security Dept", active=True)
+    db.add(guards)
+    db.commit()
+
+    assert resolve_security_department(db).id == guards.id
+    assert db.get(SystemSetting, SETTING_KEY).value == str(guards.id)
+
+
 def test_an_inactive_or_differently_named_department_is_not_the_security_department(db_session):
     from app.security_department import resolve_security_department
 

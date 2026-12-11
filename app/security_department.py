@@ -8,19 +8,44 @@ security_department_not_configured while the guards were still standing there.
 The id is remembered the first time the department resolves, so the stable match exists without anyone configuring it,
 and a database that never resolves it keeps working exactly as before on the name.
 """
-from sqlalchemy import func, select
+import re
+import unicodedata
+
+from sqlalchemy import select
 
 from app.models import Department, SystemSetting
 
 SETTING_KEY = "security_department_id"
-# The name the app writes, and the name a database in Arabic already holds. A department named "الأمن" was refused
-# as unconfigured, so the roster, the coverage check and the adapters all stopped (11 Dec 2026).
-SECURITY_NAMES = ("security", "الأمن")
+# The word itself, in the two languages the app is used in, after the normalisation below. A department named
+# "الأمن" was refused as unconfigured (11 Dec 2026), and so was one named "Security Dept" (same day): the roster,
+# the coverage check and the adapters all stopped on a database that had a security department all along.
+SECURITY_WORDS = ("security", "الامن", "امن")
+# The words a hotel adds to say "the department of": they carry no other meaning, so they are dropped before the
+# remaining word is compared. Anything else ("Security Guards") leaves the name unmatched on purpose.
+DEPARTMENT_QUALIFIERS = ("dept", "department", "section", "division", "اداره", "قسم", "وحده")
+_ARABIC_MARKS = re.compile("[\u0617-\u061a\u064b-\u0652\u0670\u06d6-\u06ed]")
+_ALEF_FORMS = (("\u0623", "\u0627"), ("\u0625", "\u0627"), ("\u0622", "\u0627"), ("\u0671", "\u0627"),
+               ("\u0629", "\u0647"), ("\u0649", "\u064a"))
+
+
+def _name_words(name) -> list[str]:
+    """The name as comparable words: no case, no diacritics, one alef, and punctuation turned into separators."""
+    text = unicodedata.normalize("NFKC", str(name or "")).casefold()
+    text = _ARABIC_MARKS.sub("", text)
+    for source, target in _ALEF_FORMS:
+        text = text.replace(source, target)
+    return [word for word in re.split(r"[^0-9a-z\u0600-\u06ff]+", text) if word]
 
 
 def is_security_name(name) -> bool:
-    """Whether a department name means Security, ignoring case and stray spaces."""
-    return " ".join(str(name or "").casefold().split()) in SECURITY_NAMES
+    """Whether a department name means Security, wherever the word sits inside it.
+
+    "Security", "Security Dept", "Security Department", "Security-Dept", «الأمن», «أمن», «إدارة الأمن» and
+    «قسم الأمن» are all the security department; a name that carries another word ("Security Guards") is not, so a
+    department nobody confirmed is Security cannot make the roster guard refuse a month.
+    """
+    words = [word for word in _name_words(name) if word not in DEPARTMENT_QUALIFIERS]
+    return len(words) == 1 and words[0] in SECURITY_WORDS
 
 
 def configured_id(db) -> int | None:
@@ -59,10 +84,11 @@ def resolve_security_department(db, *, lock: bool = False):
         department = db.scalar(query.with_for_update() if lock else query)
         if department is not None:
             return department
-    query = (select(Department)
-             .where(func.lower(func.trim(Department.name)).in_(SECURITY_NAMES), Department.active.is_(True))
-             .order_by(Department.id))
-    department = db.scalar(query.with_for_update() if lock else query)
+    # One rule for the name in both places: the lookup asks is_security_name rather than a second SQL comparison, so a
+    # name that resolves in one path resolves in the other ("Security Dept" did not, 11 Dec 2026).
+    query = select(Department).where(Department.active.is_(True)).order_by(Department.id)
+    department = next((row for row in db.scalars(query.with_for_update() if lock else query).all()
+                       if is_security_name(row.name)), None)
     if department is not None:
         remember_security_department(db, department)
     return department
