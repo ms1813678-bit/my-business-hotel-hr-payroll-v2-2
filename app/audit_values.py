@@ -23,3 +23,8 @@ def audit_change_text(changes, which: str) -> str:
         raise ValueError("audit_change_text takes old or new.")
     index = 1 if which == "old" else 2
     return "; ".join(f"{change[0]}={audit_field_value(change[0], change[index])}" for change in changes)
+
+
+def audit_value(field_name: str, value):
+    """The same rule for one value, for a row that records a single field rather than a change list."""
+    return audit_field_value(field_name, value)

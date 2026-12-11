@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -152,3 +152,66 @@ def test_viewed_acknowledgement_has_an_arabic_label():
     """Decision 22: 'viewed' used to show in English inside the Arabic screen."""
     from app.audit_display import STATUS_LABELS_AR
     assert STATUS_LABELS_AR["viewed"] == "تم الاطلاع"
+
+
+def test_a_national_id_never_reaches_the_audit_log_or_the_finance_audit_page(client):
+    """The whole path from the screen: an employee asks for a national-ID correction, HR approves it, and neither the
+    audit rows nor the finance audit page may hold the number.
+
+    Measured on the real routes, because the writers that leaked were on this path and a text search over the source
+    could not see them (review of 11 Dec 2026)."""
+    from datetime import date
+
+    from app.models import Department, Employee, EmployeeDataChangeRequest
+    from app.open_month import today_cairo
+    from app.security import hash_password as _hash
+
+    old_id, new_id = "29001011234567", "29001011234568"
+    login(client)
+    with client.test_session_factory.begin() as db:
+        department = Department(name="Synthetic audit department", active=True)
+        db.add(department)
+        db.flush()
+        employee = Employee(code="SYN-AUD-1", full_name="موظف سجل", department_id=department.id,
+                            position="Synthetic", hire_date=date(2020, 1, 1), status="active",
+                            basic_salary=5000, daily_hours=8, national_id=old_id, nationality="egyptian")
+        db.add(employee)
+        db.flush()
+        employee_id = employee.id
+
+    token = csrf(client.get("/employees"))
+    asked = client.post(f"/employees/{employee_id}/data-change-requests",
+                        data={"csrf_token": token, "field_name": "national_id",
+                              "requested_value": new_id, "request_reason": "تصحيح الرقم القومي"},
+                        follow_redirects=False)
+    assert asked.status_code == 303, asked.text
+    with client.test_session_factory() as db:
+        request_id = db.scalar(select(EmployeeDataChangeRequest.id).where(
+            EmployeeDataChangeRequest.employee_id == employee_id))
+
+    token = csrf(client.get("/employees"))
+    approved = client.post(f"/employee-data-change-requests/{request_id}/review",
+                           data={"csrf_token": token, "decision": "apply",
+                                 "decision_reason": "الرقم الصحيح", "effective_date": today_cairo().isoformat()},
+                           follow_redirects=False)
+    assert approved.status_code == 303, approved.text
+
+    with client.test_session_factory() as db:
+        assert db.get(Employee, employee_id).national_id == new_id, "the correction itself did not apply"
+        rows = db.scalars(select(AuditLog).where(AuditLog.entity_type.in_(
+            ("employee", "employee_data_change_request")))).all()
+        text = " | ".join(f"{row.old_value or ''} {row.new_value or ''}" for row in rows)
+    assert rows, "no audit row was written for the correction"
+    assert old_id not in text and new_id not in text, text
+    assert "national_id=changed" in text, text
+
+    # The finance role reads /settings/audit: the number must not be on that page either.
+    with client.test_session_factory.begin() as db:
+        db.add(AdminAccount(username="audit-finance", password_hash=_hash(PASSWORD), role="finance", active=True))
+    client.post("/logout", data={"csrf_token": csrf(client.get("/employees"))}, follow_redirects=False)
+    page = client.get("/login")
+    assert client.post("/login", data={"username": "audit-finance", "password": PASSWORD,
+                                       "csrf_token": csrf(page)}, follow_redirects=False).status_code == 303
+    audit = client.get("/settings/audit")
+    assert audit.status_code == 200
+    assert new_id not in audit.text and old_id not in audit.text

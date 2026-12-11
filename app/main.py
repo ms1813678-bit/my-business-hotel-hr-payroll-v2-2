@@ -1,7 +1,7 @@
 import os
 from app.pay_basis_routes import pay_basis_router
 from app.payroll_math import money
-from app.audit_values import audit_change_text
+from app.audit_values import audit_change_text, audit_value
 from app.attendance_reasons import REASONS, attendance_reason, is_reason_text, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
@@ -7362,7 +7362,9 @@ def create_employee_data_change_request(
         db.add(AuditLog(
             actor=admin.username, action="employee_data_change_requested",
             entity_type="employee", entity_id=str(employee_id),
-            new_value=f"{field_name}={requested_value}", reason=request_reason,
+            # The requested value may be a national ID, a passport number or a fingerprint ID: the log records that
+            # the field is requested to change, never the value itself.
+            new_value=f"{field_name}={audit_value(field_name, requested_value)}", reason=request_reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 
@@ -7461,8 +7463,9 @@ def review_employee_data_change_request(
         db.add(AuditLog(
             actor=admin.username, action=f"employee_data_change_{change_request.status}",
             entity_type="employee_data_change_request", entity_id=str(request_id),
-            old_value=str(old_value) if old_value is not None else None,
-            new_value=new_value, reason=decision_reason,
+            old_value=audit_change_text([(change_request.field_name, old_value, new_value)], "old"),
+            new_value=audit_change_text([(change_request.field_name, old_value, new_value)], "new"),
+            reason=decision_reason,
         ))
     return RedirectResponse("/employees", status_code=303)
 

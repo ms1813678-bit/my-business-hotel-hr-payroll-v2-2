@@ -3154,10 +3154,29 @@ def test_the_audit_log_holds_an_identifier_as_changed_not_by_value():
     assert set(SENSITIVE_AUDIT_FIELDS) == {"national_id", "passport_number", "fingerprint_id"}
 
 
-def test_both_employee_audit_writers_go_through_the_helper():
+def test_every_audit_write_that_carries_a_field_value_goes_through_the_helper():
+    """A write that carries a field's value names the field it is changing (`field_name`, `requested_value`), so every
+    one of those must route the value through app/audit_values: the log is immutable and finance reads it.
+
+    Enumerated structurally, not by one text shape. The first version of this test searched for `f"{name}={old}"` and
+    therefore could not see the two writers that spelled it differently (review of 11 Dec 2026)."""
+    import ast
     import pathlib
 
     source = (pathlib.Path(__file__).resolve().parents[1] / "app/main.py").read_text(encoding="utf-8")
-    # The edit form and the approved change request both wrote the values themselves before this.
-    assert 'f"{name}={old}"' not in source and 'f"{name}={new}"' not in source
-    assert source.count("audit_change_text(") >= 4
+    writes = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "AuditLog":
+            for keyword in node.keywords:
+                if keyword.arg in ("old_value", "new_value"):
+                    writes.append((node.lineno, keyword.arg, ast.unparse(keyword.value)))
+    assert writes, "the scan found no audit write at all, so it is not reading the file"
+    # A floor with its reason, not the guard: this file writes old_value/new_value in more than twenty places today, so
+    # a scan that stopped reading part of it collapses below this. The guard is the per-write assertion below.
+    assert len(writes) >= 20, len(writes)
+    carrying = [write for write in writes if "field_name" in write[2] or "requested_value" in write[2]]
+    # Three writes carry a field's value today: the change request, its approval, and the derived rows of that
+    # approval. The edit form carries them too, through the helper, and names its list `changes`.
+    assert len(carrying) >= 3, carrying
+    for line, keyword, text in carrying:
+        assert "audit_change_text(" in text or "audit_value(" in text, (line, keyword, text)
