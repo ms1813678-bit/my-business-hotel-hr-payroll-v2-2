@@ -283,6 +283,8 @@ else
     sed 's/^/  /' "$pg_log"
     status=1
   else
+    # The skip is part of the result: a file that did not run must say so, or a green gate reads as if it ran.
+    grep -a "^skipped" "$pg_log" | sed 's/^/  /'
     echo "postgresql acceptance: $(tail -1 "$pg_log")"
   fi
   rm -f "$pg_log"
