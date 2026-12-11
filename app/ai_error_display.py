@@ -118,6 +118,10 @@ _REASONS: dict[str, tuple] = {
         "Some shift-schedule weeks have not come back from the department yet. The month cannot be approved before the schedule returns, because its days would have no evidence behind them. Return the schedule weeks on the shift schedule screen, then try again.",
         "部分排班周尚未由部门交回。在排班表交回之前无法批准该月，因为这些日期没有依据。请在排班页面交回排班周后重试。"),
 
+    "قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات وبعدين أكّد الطلب.": (
+        "قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات وبعدين أكّد الطلب.",
+        "Before a leave in a new year can be confirmed, the previous year needs a reviewed close. Review the year close on the leave screen, then confirm the request.",
+        "在确认新一年的休假之前，上一年度需要先完成已复核的结账。请在休假页面复核年度结账，然后确认申请。"),
     "attendance_month_has_unapproved_daily_records": ("توجد سجلات حضور يومية غير معتمدة في هذا الشهر.", "This month has unapproved daily attendance records.", "该月份存在未批准的每日考勤记录。"),
     "employee_department_history_is_inconsistent": ("سجل أقسام الموظف غير متسق.", "The employee's department history is inconsistent.", "员工的部门历史记录不一致。"),
     "employee_department_history_is_incomplete": ("سجل أقسام الموظف غير مكتمل.", "The employee's department history is incomplete.", "员工的部门历史记录不完整。"),

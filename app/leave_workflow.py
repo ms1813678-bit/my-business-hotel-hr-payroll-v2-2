@@ -276,8 +276,19 @@ def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dic
         # Mo, 5 Dec 2026 00:51 (option 1): a leave confirmed in a new year cannot consume days the previous
         # year's close has not accounted for, so the checkpoint must exist before the usage is written. Same transaction.
         from app.leave_year_transition import require_transition_before_money
-        require_transition_before_money(db, employee_id=record.employee_id,
-                                        month_start=record.start_date.replace(day=1), identity=identity)
+        try:
+            require_transition_before_money(db, employee_id=record.employee_id,
+                                            month_start=record.start_date.replace(day=1), identity=identity)
+        except ValueError as refusal:
+            # The year-transition module's own sentence is written for the money paths that read a balance
+            # ("...before next-year earning"). Reaching confirm_leave it told an employee confirming a January leave
+            # about a checkpoint and next-year earnings, which is not the step in front of them (review, 11 Dec 2026).
+            # The condition is untouched; only the sentence the confirmer reads.
+            if str(refusal) != 'Reviewed year-transition checkpoint required before next-year earning.':
+                raise
+            raise ValueError(
+                'قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات '
+                'وبعدين أكّد الطلب.') from refusal
         # A new deduction above the days available is HR's decision, not a silent negative balance. The check lives here,
         # in the service, so every entry point obeys it; the screen only asks the question (9 Dec 2026).
         needed = Decimal(record.charged_days)

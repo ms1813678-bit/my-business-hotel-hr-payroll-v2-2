@@ -64,7 +64,9 @@ def main() -> int:
     # psycopg takes a plain libpq URL; the SQLAlchemy form (`postgresql+psycopg://`) is for DATABASE_URL only.
     admin_url = base.set(database="postgres").render_as_string(hide_password=False).replace(
         "postgresql+psycopg://", "postgresql://", 1)
-    database = "prepush_" + uuid.uuid4().hex[:10]
+    # The name carries "synthetic" on purpose: several *_pg tests skip themselves unless the database name says the
+    # run is synthetic, and a skipped test in a green gate is a false green (11 Dec 2026).
+    database = "synthetic_prepush_" + uuid.uuid4().hex[:10]
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(f'CREATE DATABASE "{database}" ENCODING UTF8 TEMPLATE template0')
     disposable = base.set(database=database).render_as_string(hide_password=False)
