@@ -70,7 +70,7 @@ _URL_VALUE = re.compile(r"\|\s*urlencode\b")
 _UNFORMATTED_BY_LINE = {
     ("ai.html", 138): "a label choice over field keys, prints words",
     ("ai.html", 141): "a label choice over field keys, prints words",
-    ("leave.html", 78): "a leave year number, prints four digits",
+    ("leave.html", 77): "a leave year number, prints four digits",
     ("leave_carry_grant.html", 4): "a source year number, prints four digits",
     ("leave_carry_grant.html", 7): "a source and target year number, prints four digits",
     ("leave_carry_grant.html", 8): "a target year number, prints four digits",
