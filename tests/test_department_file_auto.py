@@ -720,3 +720,29 @@ def test_a_full_month_of_open_days_is_imported_and_approved_with_no_refusal(db):
     approved = approve_attendance_month(db, month_id=month.id, actor="hr",
                                         reason="كل أيام الشهر اتراجعت وملف القسم مطابق", coverage_confirmed=True)
     assert approved.status == "approved"
+
+
+def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
+    """A day the schedule called rest that carries punches needs a decision that closes it (Main, 11 Dec 2026).
+
+    The item could sit in review forever, which blocked the month. Each of the three decisions is recorded in the audit
+    line and in the notes, the row closes, and nothing is written to the register: the substitute for work on a rest
+    day is a number for Mo, so the app must not invent one.
+    """
+    from app.department_file_auto import REST_DAY_DECISIONS
+
+    for index, (code, meaning) in enumerate(sorted(REST_DAY_DECISIONS.items())):
+        day = D + timedelta(days=index)
+        record = _record(db, day, first=(8, 0), last=(16, 0), notes="schedule_off_or_leave_but_punched")
+        record.schedule_source = "schedule_off_conflict"
+        db.flush()
+        resolve_review_day(db, record_id=record.id, code=code, actor="hr",
+                           reason=f"الموظف بصم يوم راحته والقرار: {meaning}")
+        assert record.status == "rejected"
+        assert f"work on a rest day, {code}" in record.review_notes
+        audit = db.scalar(select(AuditLog).where(AuditLog.entity_id == str(record.id),
+                                                 AuditLog.action == "department_file_review_resolved"))
+        assert audit is not None and audit.new_value == code and audit.actor == "hr"
+    # No register entry and no leave record: the decision closes the day, it does not price it.
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
+    assert db.scalar(select(func.count(LeaveRecord.id))) == 0

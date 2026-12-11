@@ -12,9 +12,9 @@ from app.threeway_types import ISSUE_CODES
 
 _SENTENCES: dict[str, tuple[str, str, str]] = {
     "schedule_off_or_leave_but_punched": (
-        "الجدول يحدد راحة أو إجازة لهذا اليوم لكن توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
-        "The schedule shows a day off or leave for this day, but there are fingerprint punches. Review the day before it counts toward salary.",
-        "排班表显示当天休息或请假，但有指纹打卡记录。请先核对，再计入工资。"),
+        "الجدول يحدد راحة أو إجازة لهذا اليوم لكن توجد بصمة: ده شغل في يوم راحة. اختر القرار — بدل، أو راحة بديلة، أو تجاهل. القرار بيتسجل ويقفل البند، والفلوس مش محسوبة: بدل يوم الراحة رقم يحدده محمد.",
+        "The schedule shows a day off or leave for this day, but there are fingerprint punches: this is work on a rest day. Choose the decision - compensation, substitute rest, or ignore. The decision is recorded and closes the item; no money is computed: the substitute for a rest day is Mo's number.",
+        "排班表显示当天休息或请假，但有指纹打卡记录：这属于休息日上班。请选择处理方式——补休、替代休息或忽略。决定会被记录并关闭该项，金额不计算：休息日补偿由 Mohamed 决定。"),
     "department_leave_but_punched": (
         "ملف القسم يسجل إجازة أو غيابًا لهذا اليوم لكن توجد بصمة.",
         "The department workbook records leave or absence for this day, but there are fingerprint punches.",

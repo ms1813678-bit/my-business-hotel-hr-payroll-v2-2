@@ -43,6 +43,9 @@ LEAVE_CODES = ('A', 'S', 'U', 'H', 'W')
 # It writes an explicit present register entry (code ''), never an absence: without it the only decisions open to HR
 # on such a day were a manual attendance entry on another screen or an absence that deducts a day (9 Dec 2026).
 PRESENT_CODE = 'PRESENT'
+# The three decisions on a day the employee punched while the schedule called it rest. They record HR's choice and
+# compute nothing: the substitute for work on a rest day is a number for Mo, not for us (11 Dec 2026).
+REST_DAY_DECISIONS = {'REST_COMP': 'compensation', 'REST_SUBSTITUTE': 'substitute rest', 'REST_IGNORE': 'ignore'}
 
 
 @dataclass
@@ -315,7 +318,7 @@ def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clo
     For a not-enough-balance A day, HR confirming A lands here: the register gets A (month earning spends it
     once; a negative balance is then HR's visible decision).
     """
-    if code not in LEAVE_CODES and code != PRESENT_CODE:
+    if code not in LEAVE_CODES and code != PRESENT_CODE and code not in REST_DAY_DECISIONS:
         raise ValueError('A register code is required.')
     if not reason or not reason.strip():
         raise ValueError('A reason is required.')
@@ -324,6 +327,16 @@ def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clo
         raise ValueError('The day is not open.')
     if _locked(db, record.work_date):
         raise ValueError('The month is closed or approved.')
+    if code in REST_DAY_DECISIONS:
+        # Work on a rest day. The decision is recorded so the item closes and the month can be approved, and nothing is
+        # computed from it: the substitute for work on a rest day is Mo's number, never ours (Main, 11 Dec 2026).
+        record.status = 'rejected'
+        note = f'; HR decision: work on a rest day, {code} ({reason.strip()})'
+        record.review_notes = (record.review_notes or '') + note
+        db.add(AuditLog(actor=actor, action='department_file_review_resolved', entity_type='attendance_daily_record',
+                        entity_id=str(record.id), new_value=code, reason=reason.strip()))
+        db.flush()
+        return record
     if code == PRESENT_CODE:
         if clock_in is None or clock_out is None:
             raise ValueError('A present day needs a clock in and a clock out.')
