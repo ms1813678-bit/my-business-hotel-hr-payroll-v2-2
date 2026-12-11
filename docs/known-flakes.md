@@ -15,6 +15,9 @@ Every entry says: the test, what it expected, what it got, which run it came fro
   the exported-month check, and renders `reason_for(exc, request)` - which the test does not print. **The log does not
   say which refusal it was**, so the next step is to make that assertion print the body (`preview.text`) and reproduce.
 - Not reproduced by: running the same derived slice (19 files in the same order) - 440 passed, 1 skipped.
+- Not reproduced by the clock either: with `today_cairo` frozen through a pytest plugin (`FREEZE_NOW`), the test
+  passes at the real clock, at 2026-12-31 and at 2027-01-01 - the midnight month change is not what it reads. The
+  route's month check lives in `app/security_month_workbook.py`, which reads no clock of its own.
 
 ## 2. `test_overnight_attendance_review_prefills_clock_out_on_next_date`
 
@@ -50,6 +53,9 @@ Every entry says: the test, what it expected, what it got, which run it came fro
 2. On the next failure: save the log to `docs/gate-failures/`, then run the derived slice that precedes the failing
    test plus that test, and compare the two runs' collection counts. A test count that changes between runs on the
    same tree (`555` then `554`) is itself evidence and belongs in the entry.
-3. Watch for state that another file leaves behind in the same pytest process: `app.dependency_overrides` entries,
+3. Do not read the collected count as evidence of a disappearing test: the gate prints what PASSED, so one failure
+   makes it one lower. `reason-table collected:` now prints the collection size beside it, and step 2b collects the
+   same list twice and fails if the two differ - a collection that depends on state is worse than a red run.
+4. Watch for state that another file leaves behind in the same pytest process: `app.dependency_overrides` entries,
    `app.main.SessionLocal` captured by value in a module, a module imported lazily inside another test's monkeypatch
    window, `sys.modules` or settings mutated by file order.

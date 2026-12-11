@@ -212,10 +212,45 @@ if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432
 fi
 reason_line=$(grep -E '[0-9]+ (passed|failed)' "$reason_log" | tail -1)
 echo "reason-table tests: ${reason_line:-no result line}"
+# The count above is what PASSED, not what was collected: one test failing makes it one lower while the collection is
+# unchanged. Print the collected number beside it so a failure is never read as a test that disappeared (12 Dec 2026).
+reason_collected=$(printf '%s\n' "$reason_line" | awk '{sum = 0;
+  for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+$/ && $(i + 1) ~ /^(passed|failed|skipped|error|errors),?$/) sum += $i;
+  print sum}')
+echo "reason-table collected: ${reason_collected:-unknown} (collected = passed + failed + skipped; this is what the list holds)"
 reason_passed=$(printf '%s' "$reason_line" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' || true)
 tests_run=$((tests_run + ${reason_passed:-0}))
 files_checked=$((files_checked + ${#reason_tests[@]}))
 rm -f "$reason_log"
+
+mark "step 2b: collection is stable"
+# Collecting the same list twice on the same tree must give the same tests. A `skipif` that reads a file, a port, a
+# database or an environment variable makes a test vanish on some runs, and a suite that quietly shrinks still shows
+# green - worse than a red run, because nothing tells you what stopped being tested (12 Dec 2026).
+collect_log=$(mktemp)
+collect_two=$(mktemp)
+if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+     SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+     PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest --collect-only -q "${reason_tests[@]}" >"$collect_log" 2>&1; then
+  echo "FAIL: the test list cannot even be collected. Its own output follows:"
+  sed 's/^/  /' "$collect_log"
+  status=1
+else
+  DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+    SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+    PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest --collect-only -q "${reason_tests[@]}" >"$collect_two" 2>&1 || true
+  if ! diff <(grep -a '::' "$collect_log" | sort) <(grep -a '::' "$collect_two" | sort) >"$collect_log.diff" 2>&1; then
+    echo "FAIL: the collected tests are not the same between two collections on the same tree:"
+    sed 's/^/  /' "$collect_log.diff" | head -40
+    echo "  (a collection that depends on state means some runs silently test less: find the skipif or the import"
+    echo "   condition that reads a file, a port, a database or an environment variable)"
+    status=1
+  else
+    echo "collection stable: $(grep -ac '::' "$collect_log") tests, twice"
+  fi
+  rm -f "$collect_log.diff"
+fi
+rm -f "$collect_log" "$collect_two"
 
 mark "step 3: i18n gates"
 # 4. The i18n gates. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
