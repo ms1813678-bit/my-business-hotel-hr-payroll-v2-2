@@ -15,6 +15,10 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "الجدول يحدد راحة أو إجازة لهذا اليوم لكن توجد بصمة: ده شغل في يوم راحة. اختر القرار — بدل، أو راحة بديلة، أو تجاهل. القرار بيتسجل ويقفل البند، والفلوس مش محسوبة: بدل يوم الراحة رقم يحدده محمد.",
         "The schedule shows a day off or leave for this day, but there are fingerprint punches: this is work on a rest day. Choose the decision - compensation, substitute rest, or ignore. The decision is recorded and closes the item; no money is computed: the substitute for a rest day is Mo's number.",
         "排班表显示当天休息或请假，但有指纹打卡记录：这属于休息日上班。请选择处理方式——补休、替代休息或忽略。决定会被记录并关闭该项，金额不计算：休息日补偿由 Mohamed 决定。"),
+    "official_holiday_but_punched": (
+        "اليوم عطلة رسمية مسجلة وفيه بصمة: ده شغل في عطلة رسمية. اختر القرار — بدل، أو راحة بديلة، أو تجاهل. القرار بيتسجل ويقفل البند، والفلوس مش محسوبة: بدل العطلة الرسمية رقم يحدده محمد.",
+        "This day is a recorded official holiday and it carries fingerprint punches: this is work on an official holiday. Choose the decision - compensation, substitute rest, or ignore. The decision is recorded and closes the item; no money is computed: the compensation for an official holiday is Mo's number.",
+        "当天是已登记的法定节假日且有指纹打卡记录：这属于法定节假日上班。请选择处理方式——补休、替代休息或忽略。决定会被记录并关闭该项，金额不计算：法定节假日补偿由 Mohamed 决定。"),
     "department_leave_but_punched": (
         "ملف القسم يسجل إجازة أو غيابًا لهذا اليوم لكن توجد بصمة.",
         "The department workbook records leave or absence for this day, but there are fingerprint punches.",

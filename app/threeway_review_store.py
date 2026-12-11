@@ -31,6 +31,7 @@ from app.models import (
     AttendanceMonth,
     AuditLog,
     Employee,
+    LeaveHoliday,
     LeaveMonthClose,
     PayrollRun,
     ShiftPattern,
@@ -160,6 +161,11 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
 
     records = _records(db, period_start, period_end)
     patterns = _patterns(db, records)
+    # The official holidays HR recorded for the month. A holiday is known by its date, so it is a rest day whatever
+    # the schedule says - and it is never the same thing as a month with no schedule, which is a setup problem
+    # (Main, 11 Dec 2026).
+    holidays = set(db.scalars(select(LeaveHoliday.holiday_date).where(
+        LeaveHoliday.holiday_date >= period_start, LeaveHoliday.holiday_date <= period_end)).all())
     keys = sorted({key for table in facts.values() for key in table})
     employees = _employees(db, {employee_id for employee_id, _day in keys})
     scheduled = _employees_with_schedule(db, facts.get("schedule", {}), set(employees))
@@ -172,7 +178,8 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
         record = records.get((employee_id, work_date))
         pattern = patterns.get(record.shift_pattern_id) if record is not None and record.shift_pattern_id else None
         bounds = _bounds_for(pattern, employees.get(employee_id), department_patterns)
-        context = _context(employee_id, work_date, employee_id in scheduled, bounds)
+        context = _context(employee_id, work_date, employee_id in scheduled, bounds,
+                           official_holiday=work_date in holidays)
         verdict = compare_day(context, facts["fingerprint"].get((employee_id, work_date)),
                               facts["schedule"].get((employee_id, work_date)),
                               facts["department"].get((employee_id, work_date)))
@@ -481,11 +488,12 @@ def _bounds_for(pattern, employee, department_patterns):
         return None, None
 
 
-def _context(employee_id, work_date, has_schedule, bounds):
+def _context(employee_id, work_date, has_schedule, bounds, *, official_holiday=False):
     from app.threeway_types import DayContext
     before, after = bounds
     return DayContext(employee_id=employee_id, work_date=work_date, has_schedule=has_schedule,
-                      match_before_minutes=before, match_after_minutes=after)
+                      match_before_minutes=before, match_after_minutes=after,
+                      official_holiday=official_holiday)
 
 
 def _employees_with_schedule(db, schedule_facts, employee_ids):

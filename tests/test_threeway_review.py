@@ -213,13 +213,13 @@ def _punched(employee_id, day):
                     clock_out=datetime(day.year, day.month, day.day, 16, 5), punch_count=2)
 
 
-def _run(db, verdicts, *, fingerprint=None, comparator=None, actor="hr"):
+def _run(db, verdicts, *, fingerprint=None, comparator=None, actor="hr", seen=None):
     if fingerprint is None:
         fingerprint = {key: _punched(*key) for key in verdicts}
     return store.run_month_review(
         db, period_start=START, period_end=END, actor=actor,
         adapters=_adapters(fingerprint=fingerprint),
-        comparator=comparator or _comparator(verdicts))
+        comparator=comparator or _comparator(verdicts, seen))
 
 
 def _audits(db, action):
@@ -682,3 +682,51 @@ def test_every_named_connector_class_has_a_rule_in_the_stylesheet():
         "the gate passes over a connector class that no stylesheet defines, so the "
         "element renders unstyled: " + ", ".join(missing)
     )
+
+
+# ---- a recorded official holiday is a rest day known by its date (Main, 11 Dec 2026) ----------------------
+
+def test_a_punch_on_a_recorded_official_holiday_is_listed_and_closes_with_the_rest_day_decision(db):
+    """The holiday was in leave_holidays and the comparison never read it, so the punch opened nothing at all.
+
+    Now it lists the day with its own reason, and the same three rest-day decisions close it: recorded, no money,
+    nothing written to the leave register.
+    """
+    from app.department_file_auto import resolve_review_day
+    from app.models import LeaveHoliday, LeaveRegisterEntry
+
+    db.add(LeaveHoliday(holiday_date=REVIEW_DAY, name="Official holiday", created_by="hr"))
+    db.flush()
+    record = _record(db, REVIEW_DAY, db.manager_id, pattern=False)  # management: fixed hours, no schedule
+    fingerprint = {(db.manager_id, REVIEW_DAY): _punched(db.manager_id, REVIEW_DAY)}
+    result = store.run_month_review(db, period_start=START, period_end=END, actor="hr",
+                                   adapters=_adapters(fingerprint=fingerprint))
+
+    assert result.listed == 1
+    items = store.list_review_days(db, period_start=START, period_end=END)
+    listed_codes = [issue["code"] for item in items for issue in item["issues"]]
+    assert listed_codes == ["official_holiday_but_punched"]
+
+    resolve_review_day(db, record_id=record.id, code="REST_COMP", actor="hr",
+                       reason="compensation agreed with the employee")
+    db.refresh(record)
+    assert record.status == "rejected"
+    assert "REST_COMP" in (record.review_notes or "")
+    assert db.scalars(select(LeaveRegisterEntry)).all() == []
+    assert store.open_item_count(db, START, END) == 0
+
+
+def test_the_holiday_flag_reaches_the_comparator_by_date_and_not_by_month(db):
+    """A holiday is the date HR recorded. A month with no schedule stays a setup problem, never a holiday."""
+    from app.models import LeaveHoliday
+
+    db.add(LeaveHoliday(holiday_date=REVIEW_DAY, name="Official holiday", created_by="hr"))
+    db.flush()
+    _record(db, AUTO_DAY)
+    _record(db, REVIEW_DAY)
+    seen = []
+    _run(db, {(db.cleaner_id, AUTO_DAY): _auto(db.cleaner_id, AUTO_DAY),
+              (db.cleaner_id, REVIEW_DAY): _review(db.cleaner_id, REVIEW_DAY)}, seen=seen)
+    flags = {(context.employee_id, context.work_date): context.official_holiday for context, *_ in seen}
+    assert flags[(db.cleaner_id, REVIEW_DAY)] is True
+    assert flags[(db.cleaner_id, AUTO_DAY)] is False

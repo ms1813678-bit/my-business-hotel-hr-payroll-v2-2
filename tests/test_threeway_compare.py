@@ -11,8 +11,9 @@ from app.threeway_types import ISSUE_CODES, SOURCES, DayContext, DayFacts
 D = date(2026, 12, 1)
 
 
-def ctx(has_schedule=True, before=30, after=30):
-    return DayContext(1, D, has_schedule, before if has_schedule else None, after if has_schedule else None)
+def ctx(has_schedule=True, before=30, after=30, holiday=False):
+    return DayContext(1, D, has_schedule, before if has_schedule else None, after if has_schedule else None,
+                      official_holiday=holiday)
 
 
 def fp(i="08:02", o="16:05", n=2, sec=0):
@@ -80,6 +81,7 @@ CASES = [
     ("schedule_department_leave_differs", ctx(), fp_none(), sch_off(), dept("U"), {"schedule": "OFF", "department": "U"}),
     ("fingerprint_incomplete_endpoints", ctx(False), fp("08:00", None, 1), None, dept("P"), {"fingerprint": "08:00-?"}),
     ("source_missing", ctx(), fp(), None, dept("P"), {}),
+    ("official_holiday_but_punched", ctx(False, holiday=True), fp(), None, None, {"fingerprint": "08:02-16:05"}),
 ]
 
 
@@ -265,3 +267,31 @@ def test_module_is_pure():
     src = open(m.__file__).read()
     for bad in ("sqlalchemy", "open(", "import os", "datetime.now", "date.today", "import time"):
         assert bad not in src
+
+
+# ---- a recorded official holiday is a rest day in its own right (Main, 11 Dec 2026)
+
+def test_a_punch_on_an_official_holiday_opens_one_review_item():
+    v = compare_day(ctx(False, holiday=True), fp(), None, None)
+    assert v.status == "review" and codes(v) == ["official_holiday_but_punched"]
+
+
+def test_an_official_holiday_the_schedule_calls_rest_is_one_item_not_two():
+    v = compare_day(ctx(holiday=True), fp(), sch_off(), None)
+    assert codes(v) == ["schedule_off_or_leave_but_punched"]
+
+
+def test_an_official_holiday_the_schedule_calls_work_still_needs_the_decision():
+    """The date is the rest day, not the schedule: a shift on a holiday does not make the punch an ordinary day."""
+    v = compare_day(ctx(holiday=True), fp(), sch_shift(), dept("P"))
+    assert codes(v) == ["official_holiday_but_punched"]
+
+
+def test_an_official_holiday_with_no_punch_raises_no_holiday_item():
+    """The holiday issue is about a punch. A holiday nobody punched is not a difference between the sources."""
+    assert compare_day(ctx(False, holiday=True), fp_none(), None, None).status == "auto"
+    assert "official_holiday_but_punched" not in codes(compare_day(ctx(holiday=True), fp_none(), sch_shift(), None))
+
+
+def test_an_ordinary_day_keeps_its_own_answer():
+    assert compare_day(ctx(), fp(), sch_shift(), dept("P")).status == "auto"

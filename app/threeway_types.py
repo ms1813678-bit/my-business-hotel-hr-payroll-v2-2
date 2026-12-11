@@ -19,6 +19,7 @@ SOURCES: tuple[str, ...] = ("fingerprint", "schedule", "department")
 # Issue codes the comparator may emit. U9 writes the AR/EN/ZH sentence for each; U10 shows them. Add a code only via U0.
 ISSUE_CODES: tuple[str, ...] = (
     "schedule_off_or_leave_but_punched",        # schedule says OFF or a leave, fingerprint has punches
+    "official_holiday_but_punched",             # a recorded official holiday carries fingerprint punches
     "department_leave_but_punched",             # department code is a leave/absence code, fingerprint has punches
     "department_present_no_punches",            # department says present (P), fingerprint has no punches
     "schedule_shift_no_punches",                # schedule has a shift, fingerprint has no punches
@@ -58,6 +59,7 @@ class DayContext:
     has_schedule: bool                       # False for management (fixed hours, no schedule)
     match_before_minutes: int | None = None  # ShiftPattern.match_before_minutes of the scheduled shift (existing number)
     match_after_minutes: int | None = None   # ShiftPattern.match_after_minutes
+    official_holiday: bool = False            # the date is in leave_holidays: a rest day known by its date
 
 
 @dataclass(frozen=True)

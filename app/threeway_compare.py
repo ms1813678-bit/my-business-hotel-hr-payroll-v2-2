@@ -98,6 +98,12 @@ def compare_day(context: DayContext, fingerprint: DayFacts | None, schedule: Day
             if before is None or after is None or not (-before <= delta <= after):
                 add("shift_start_outside_window", schedule=val, fingerprint=_hhmm(fp.clock_in))
 
+    # A recorded official holiday is a rest day in its own right: the date is known, so a punch on it opens the same
+    # review the schedule's OFF opens. When the schedule already calls the day off or a leave, that issue is the one
+    # item and this one is not added - one day, one item (Main, 11 Dec 2026).
+    if context.official_holiday and punched and not (sched_speaks and sched_claim[0] == _ABSENT):
+        add("official_holiday_but_punched", fingerprint=fp_val)
+
     # fingerprint vs department
     if dept_speaks and fp_speaks:
         kind, val = dept_claim
