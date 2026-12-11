@@ -1694,16 +1694,19 @@ def test_a_month_with_a_draft_schedule_week_is_refused_by_name(db_session):
     assert month.status == "under_review"
 
 
-def test_a_returned_schedule_week_also_refuses_the_month(db_session):
-    """A returned week is filled by the department and still waiting for HR, so it is not the approved schedule."""
+def test_a_returned_schedule_week_does_not_refuse_the_month(db_session):
+    """Mo's decision: returning the week is the whole weekly flow, and approval happens at month level (5 Dec 2026).
+
+    This test used to assert the opposite, on a reading that asked for an `approved` week - a state no route in the
+    application can write, so the month could never be approved at all (Claude/ChatGPT review, 11 Dec 2026).
+    """
     month, ScheduleWeek = _month_ready_for_the_schedule_guard(db_session)
     department = db_session.scalar(select(Department).where(Department.name == "Attendance Test"))
     db_session.add(ScheduleWeek(department_id=department.id, week_start=date(2026, 10, 31), status="returned"))
     db_session.flush()
-    with pytest.raises(ValueError, match="schedule_weeks_not_approved"):
-        approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
-                                 coverage_confirmed=True)
-    assert month.status == "under_review"
+    approved = approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
+                                        coverage_confirmed=True)
+    assert approved.status == "approved"
 
 
 def test_a_month_with_no_schedule_weeks_at_all_still_approves(db_session):
