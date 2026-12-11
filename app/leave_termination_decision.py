@@ -381,7 +381,7 @@ def existing_operation(db, employee_id, end, operation_id):
 
 def record_decision(db, *, selection_id, employee, end, mode, days_text, payroll_item_id, reason,
                     actor, operation_id, previous_operation_id, reviewed_evidence_sha256, reviewed_cap,
-                    identity, reviewed_basis_sha256):
+                    identity, reviewed_basis_sha256, alerts_acknowledged_at=None):
     """Validate against the through-date balance and append ONE audit row. Posts nothing.
 
     Replay: the same one-time operation id returns the first record and writes nothing.
@@ -429,7 +429,10 @@ def record_decision(db, *, selection_id, employee, end, mode, days_text, payroll
         deduction_amount=format(deduction.cash_egp, 'f') if deduction is not None else None,
         deduction_valuation=DEDUCTION_VALUATION,
         information_valuation=INFORMATION_VALUATION,
-        posted=False, feeds_clearance_dues=False)
+        posted=False, feeds_clearance_dues=False,
+        # HR read the alerts on the screen before the calculation: the audit row says who and when, because the
+        # screen's acknowledgment is the only record of it.
+        alerts_acknowledged={"by": actor, "at": alerts_acknowledged_at})
     db.add(AuditLog(actor=actor, action=ACTION, entity_type=ENTITY, entity_id=entity_key(employee.id, end),
         old_value=previous_operation_id, new_value=json.dumps(payload, sort_keys=True), reason=reason))
     db.flush()

@@ -101,9 +101,10 @@ def test_real_termination_decision_http_records_audit_only(prior_year, monkeypat
             fresh = client.get(url, params={'end_work_date': END})
             data = dict(csrf_token=field(fresh, 'csrf_token'), end_work_date=END,
                 operation_token=field(fresh, 'operation_token'), mode='none', days='',
-                payroll_item_id='', reason='قرار تجريبي', human_confirmed='yes', intent='save')
+                payroll_item_id='', reason='قرار تجريبي', human_confirmed='yes',
+                alerts_acknowledged='yes', intent='save')
             data.update(over)
-            ask = {k: v for k, v in data.items() if k != 'human_confirmed'}
+            ask = {k: v for k, v in data.items() if k not in ('human_confirmed', 'alerts_acknowledged')}
             ask.update(intent='preview', csrf_token=field(fresh, 'csrf_token'),
                 operation_token=field(fresh, 'operation_token'))
             shown = client.post(url, data=ask)
@@ -119,6 +120,8 @@ def test_real_termination_decision_http_records_audit_only(prior_year, monkeypat
         # Refusals, each with an otherwise complete valid form.
         assert client.post(url, data=form(mode='days', days=str(cap + 1))).status_code == 400
         assert client.post(url, data=form(human_confirmed='no')).status_code == 400
+        # The acknowledgment of the alerts gates the calculation: without it nothing is recorded.
+        assert client.post(url, data=form(alerts_acknowledged='no')).status_code == 400
         assert client.post(url, data=form(end_work_date='2025-12-30')).status_code == 400
         assert client.post(url, data=form(payroll_item_id=str(other_item))).status_code == 400
         assert client.post(url, data=form(mode='days', days='0')).status_code == 400
@@ -202,6 +205,10 @@ def test_real_termination_decision_http_records_audit_only(prior_year, monkeypat
         assert second_row['supersedes'] == first_row['operation_id'] and first_row['supersedes'] is None
         assert first_row['posted'] is False and first_row['feeds_clearance_dues'] is False
         assert first_row['basis']['run_status'] == 'approved' and first_row['basis']['employee_code']
+        # The acknowledgment of the alerts is in the audit row: who gave it and when. The screen's checkbox is the
+        # only place it exists, and the row is what a reviewer months later can check.
+        assert first_row['alerts_acknowledged']['by'] == username
+        assert first_row['alerts_acknowledged']['at'] and 'T' in first_row['alerts_acknowledged']['at']
         assert rows[0].entity_id == f'{employee_id}:{END}' and rows[0].reason == 'قرار تجريبي'
 
     # A real blocking issue (annual leave type inactive): zero cap, blockers shown, no positive save.

@@ -8602,3 +8602,8 @@ EN['استيراد ملفَي الشهر']='Import the month\'s two files'
 ZH['استيراد ملفَي الشهر']='导入该月的两个文件'
 EN['إتمام استيراد ملفَي الشهر']='Finish importing the month\'s two files'
 ZH['إتمام استيراد ملفَي الشهر']='完成该月两个文件的导入'
+
+EN['قبل حفظ المخالصة لازم تأكيد إنك راجعت التنبيهات الظاهرة فوق.']='Before saving the settlement, confirm that you reviewed the alerts shown above.'
+ZH['قبل حفظ المخالصة لازم تأكيد إنك راجعت التنبيهات الظاهرة فوق.']='保存结算前，请确认你已复核上方显示的提醒。'
+EN['أقرّ إني راجعت التنبيهات الظاهرة فوق قبل الحساب']='I confirm I reviewed the alerts shown above before the calculation'
+ZH['أقرّ إني راجعت التنبيهات الظاهرة فوق قبل الحساب']='我确认在计算前已复核上方显示的提醒'
