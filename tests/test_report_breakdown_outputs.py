@@ -5,6 +5,7 @@ rounds up, so the printed lines come to a pound more than the printed net, and t
 «فرق التقريب» line in all three outputs instead of printing the piastres on the screen and rounding them on paper
 (reviewer on 615f2ab8; the owner's rule is 6 Dec 2026: printed amounts carry no piastres).
 """
+import unicodedata
 from datetime import date
 from decimal import Decimal
 
@@ -19,7 +20,8 @@ from app.db import Base
 from app.dependencies import get_current_admin
 from app.main import app
 from app.models import AdminAccount, Department, Employee, PayrollItem, PayrollRun
-from app.report_builder import PAYROLL_BREAKDOWN_DEFS, ReportSelection, build_custom_pdf, build_custom_workbook, build_report
+from app.report_builder import (PAYROLL_BREAKDOWN_DEFS, ReportSelection, build_custom_pdf, build_custom_workbook,
+                                build_report, payroll_has_drafts)
 
 GAP = "فرق التقريب"
 NET = "صافي الراتب"
@@ -169,3 +171,82 @@ def test_the_screen_prints_the_gap_line_and_no_piastres(seeded, monkeypatch):
     assert "1,313" in response.text
     assert "1,312.50" not in response.text
     assert "100.50" not in response.text
+
+
+DRAFT_WARNING = {
+    "ar": "تنبيه: التقرير يشمل مسودات",
+    "en": "Warning: the report includes draft",
+    "zh": "提示：报告包含工资单草稿",
+}
+
+
+def _squash(text):
+    """Letters only: the PDF writes Arabic in presentation forms and in visual order, so marks and spaces are dropped."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", text) if ch.isalpha())
+
+
+def _pdf_has(text, sentence):
+    """Whether the printed page carries the sentence, whatever form its Arabic letters took on the way out."""
+    if sentence in text:
+        return True
+    needle = _squash(sentence)
+    return needle in _squash(text) or needle[::-1] in _squash(text)
+
+
+def _workbook_text(data):
+    sheet = load_workbook(__import__("io").BytesIO(data), data_only=True).worksheets[0]
+    return [cell.value for row in sheet.iter_rows() for cell in row if isinstance(cell.value, str)]
+
+
+def test_an_approved_period_with_no_attendance_prints_no_draft_warning(seeded, monkeypatch):
+    """The warning appears when the report includes drafts, not on every payroll report (Mo, 7 Dec 2026 11:30).
+
+    Measured 11 Dec 2026: an approved export with no attendance rows at all printed "the figures shown are calculated
+    on drafts" above the figures, in all three languages and in every output.
+    """
+    with seeded() as db:
+        assert payroll_has_drafts(db, _selection()) is False
+        for language in ("ar", "en", "zh"):
+            cells = _workbook_text(build_custom_workbook(db, _selection(), language=language))
+            assert not any(DRAFT_WARNING[language] in value for value in cells), (language, cells[:6])
+            assert not _pdf_has(_pdf_text(build_custom_pdf(db, _selection(), language=language)),
+                                DRAFT_WARNING[language]), language
+    monkeypatch.setattr("app.main.SessionLocal", seeded)
+    app.dependency_overrides[get_current_admin] = lambda: AdminAccount(username="draft-admin", active=True)
+    try:
+        with TestClient(app) as client:
+            for language in ("ar", "en", "zh"):
+                client.cookies.set("my_hr_language", language)
+                response = client.get("/reports/view", params={**PERIOD, "fields": ["emp_name"]})
+                assert response.status_code == 200, response.status_code
+                assert DRAFT_WARNING[language] not in response.text, language
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_a_period_that_holds_a_draft_run_still_prints_the_warning(seeded, monkeypatch):
+    """The other direction, on all three outputs: a draft in the period keeps the sentence in all three languages."""
+    december = ReportSelection(period_choice="custom", start_date=date(2026, 12, 1), end_date=date(2026, 12, 31))
+    params = {"report_type": "payroll", "period": "custom", "start_date": "2026-12-01", "end_date": "2026-12-31"}
+    with seeded() as db:
+        db.add(PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31), pay_date=date(2027, 1, 5),
+                          status="draft", created_by="admin"))
+        db.commit()
+        assert payroll_has_drafts(db, december) is True
+        assert payroll_has_drafts(db, _selection()) is False, "November stays approved"
+        for language in ("ar", "en", "zh"):
+            cells = _workbook_text(build_custom_workbook(db, december, language=language))
+            assert any(DRAFT_WARNING[language] in value for value in cells), (language, cells[:6])
+            assert _pdf_has(_pdf_text(build_custom_pdf(db, december, language=language)),
+                            DRAFT_WARNING[language]), language
+    monkeypatch.setattr("app.main.SessionLocal", seeded)
+    app.dependency_overrides[get_current_admin] = lambda: AdminAccount(username="draft-admin", active=True)
+    try:
+        with TestClient(app) as client:
+            for language in ("ar", "en", "zh"):
+                client.cookies.set("my_hr_language", language)
+                response = client.get("/reports/view", params={**params, "fields": ["emp_name"]})
+                assert response.status_code == 200, response.status_code
+                assert DRAFT_WARNING[language] in response.text, language
+    finally:
+        app.dependency_overrides.clear()

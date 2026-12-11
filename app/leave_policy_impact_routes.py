@@ -91,9 +91,9 @@ def policy_impact_router(templates):
     # handler). The confirm and the policy preview next door still require the write bundle: those write a draft.
     # Tier policy is set by HR only; finance cannot change it (Mo, voice, 4 Dec 2026 21:47). The preview is guarded
     # with the change because it is part of the change path: it prices a policy the hotel has not adopted, and Finance
-    # reads the policy itself through the read guard on the page above. The read guard sat here for part of 10 Dec 2026
-    # (ea0f7980) and put Finance on a route the pinned guard set gives to HR; that was our own inference, not that
-    # decision, and it does not come back without one.
+    # reads the policy itself through the read guard on the page above. The read guard that sat here for part of
+    # 10 Dec 2026 (ea0f7980) was our own inference from the preview writing nothing - it was never Mo's decision, and
+    # the write guard is what the pinned set and that decision both say.
     async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()

@@ -257,10 +257,11 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert '示例银行' in r.text and 'بنك تجريبي' in r.text
     # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
     assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
-    # The Chinese block carries the Latin spelling with the Arabic name in brackets (Mo delegated the choice on
-    # 10 Dec 2026 9:01 pm - «انت اختار» - and Instinct chose option 2): the Latin spelling is generated from the Arabic and
-    # the generator gets it wrong, so the Arabic on the same line lets whoever prints the certificate catch it. The
-    # English sheet is still not printed.
+    # The Chinese block carries the generated Latin spelling, and the stored name in brackets beside it when that name
+    # is Latin too (11 Dec 2026): this record stores "PG Employee" and HR typed "Synthetic Employee", so both print and
+    # whoever prints the certificate can compare them. A stored name that carries Arabic is dropped from the Chinese
+    # block - the Arabic block on the same sheet carries it, which the paragraph assertion below measures. The English
+    # sheet is still not printed.
     assert 'Synthetic Employee (PG Employee)' in r.text
     assert 'This is to certify' not in r.text
     # The interface language picks the toolbar word and the sheet, never the direction of an Arabic sheet
@@ -283,7 +284,8 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         assert 'M.Y. Business Hotel' in xml and 'name="HotelLogo"' in xml
         assert 'word/media/logo.png' in z.namelist()
         assert z.read('word/media/logo.png') == (Path(__file__).resolve().parents[1]/'app'/'static'/'hotel-logo-transparent.png').read_bytes()
-        # The Arabic certificate carries Arabic+Chinese, not the English block.
+        # The Arabic certificate carries Arabic+Chinese, not the English block, and the Chinese block holds the stored
+        # Latin name in brackets beside the generated one.
         assert 'Synthetic Employee (PG Employee)' in xml and 'This is to certify' not in xml
     with c.factory() as db:
         # Scoped to this employee: the file shares one database, and a certificate issued by an earlier test is not
@@ -570,3 +572,18 @@ def test_the_certificate_review_page_names_where_the_salary_came_from(pgapp):
     from app.main import _salary_source_label
     assert source['salary_source'] == 'salary_history'
     assert _salary_source_label(source['salary_source']) in page.text
+
+
+def test_a_stored_arabic_name_is_dropped_from_the_chinese_block_and_kept_in_the_arabic_one():
+    """The case the fixture above cannot reach: this record stores the name in Arabic (11 Dec 2026)."""
+    from app.salary_certificate_text import paragraphs
+    arabic, chinese, _english = paragraphs({
+        "employee_name": "موظف تجريبي", "latin_name": "Synthetic Employee", "national_id": "29001011234567",
+        "id_kind": "national", "bank_ar": "بنك تجريبي", "bank_zh": "示例银行", "salary": "6000.00",
+        "start_date": "2024-01-01", "date": "2026-12-09",
+    })
+    sentence = next(line for line in chinese if "兹证明" in line)
+    assert "Synthetic Employee" in sentence, sentence
+    assert "موظف تجريبي" not in sentence, sentence
+    assert not any("\u0600" <= c <= "\u06ff" for line in chinese for c in line), chinese
+    assert any("موظف تجريبي" in line for line in arabic), arabic

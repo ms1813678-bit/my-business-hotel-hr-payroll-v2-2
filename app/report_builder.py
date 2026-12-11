@@ -34,6 +34,7 @@ from app.xlsx_safety import neutralize_formula_cells
 from app.models import (
     AdvanceRequest,
     AttendanceDailyRecord,
+    AttendanceMonth,
     Department,
     Employee,
     LeaveRecord,
@@ -55,9 +56,42 @@ PAYROLL_DRAFT_WARNING = {
 }
 
 
-def payroll_draft_warning(language: str) -> str | None:
-    """The payroll report's own warning line, or None for every other report type."""
+def payroll_draft_warning(language: str) -> str:
+    """The payroll report's warning sentence in that language. Whether it is shown is payroll_has_drafts' answer."""
     return PAYROLL_DRAFT_WARNING.get(language, PAYROLL_DRAFT_WARNING["ar"])
+
+
+def payroll_has_drafts(db: Session, selection: ReportSelection) -> bool:
+    """Whether the report's period really holds a draft payslip list or attendance that was never approved.
+
+    The warning was printed on every payroll report, so a closed approved month told the reader its figures were
+    calculated on drafts (measured 11 Dec 2026: an approved October export with no attendance rows at all). The
+    decision it carries is Mo's, 7 Dec 2026 11:30: the warning appears **when the report includes** drafts or
+    unapproved attendance. The condition is read from the rows, not from a flag on the run.
+    """
+    start, end = selection.start_date, selection.end_date
+    draft_run = db.scalar(select(PayrollRun.id).where(
+        PayrollRun.status.in_(("draft", "reopened")),
+        PayrollRun.period_start <= end, PayrollRun.period_end >= start,
+    ).limit(1))
+    if draft_run is not None:
+        return True
+    unapproved = db.scalar(select(AttendanceMonth.id).where(
+        AttendanceMonth.status != "approved",
+        AttendanceMonth.period_start <= end, AttendanceMonth.period_end >= start,
+    ).limit(1))
+    if unapproved is not None:
+        return True
+    approved_month = db.scalar(select(AttendanceMonth.id).where(
+        AttendanceMonth.status == "approved",
+        AttendanceMonth.period_start <= start, AttendanceMonth.period_end >= end,
+    ).limit(1))
+    if approved_month is not None:
+        return False
+    # Daily attendance with no approved month behind it is attendance nobody approved.
+    return db.scalar(select(AttendanceDailyRecord.id).where(
+        AttendanceDailyRecord.work_date >= start, AttendanceDailyRecord.work_date <= end,
+    ).limit(1)) is not None
 REPORT_TYPE_ATTENDANCE = "attendance"
 REPORT_TYPE_ADVANCES = "advances"
 REPORT_TYPE_LEAVE = "leave"
@@ -1595,7 +1629,7 @@ def build_custom_workbook(db: Session, selection: ReportSelection, language: str
     sheet.row_dimensions[1].height = 24
     sheet.append([f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)}"])
     _full_width_row(sheet, 2)
-    if selection.report_type == REPORT_TYPE_PAYROLL:
+    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, selection):
         sheet.append([payroll_draft_warning(language)])
         _full_width_row(sheet, sheet.max_row)
     sheet.append(headers)
@@ -1945,7 +1979,7 @@ def build_custom_pdf(db: Session, selection: ReportSelection, language: str = "a
         Paragraph(cell_(f"{L(result.title)}{_TITLE_SEP}{L(result.period_label)}"), title_style),
         Paragraph(cell_(f"{L('الفترة:')} {result.start_date.strftime('%d/%m/%Y')} {L('إلى')} {result.end_date.strftime('%d/%m/%Y')} · {L(result.scope_label)} · {L(result.status_label)} · {_employee_count_label(result.employee_count, L, language)}"), meta_style),
     ]
-    if selection.report_type == REPORT_TYPE_PAYROLL:
+    if selection.report_type == REPORT_TYPE_PAYROLL and payroll_has_drafts(db, selection):
         story.append(Paragraph(cell_(payroll_draft_warning(language)), meta_style))
     story.append(Spacer(1, 2 * mm))
 
