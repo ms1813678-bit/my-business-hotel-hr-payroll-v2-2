@@ -877,20 +877,70 @@ def test_a_matching_month_prices_with_no_absence_and_no_lateness(db):
     assert charged.absence_days == Decimal(1) and charged.absence_deduction > 0
 
 
-def test_every_code_the_rest_day_writer_raises_is_listed():
-    """A writer code that is not in LISTABLE_SKIP_REASONS goes back to being counted and never listed.
+_REST_DAY_REFUSALS_NOT_LISTED: dict[str, str] = {
+    # Empty today. A code the writer can reach that is deliberately not a skip reason goes here with the reason in
+    # words, and the test fails if an entry stops being reachable, so the list cannot rot.
+}
 
-    The writer's own source is read, so a code added there tomorrow turns this red until it is listed and given a
-    sentence (11 Dec 2026).
+
+def _rest_day_writer_refusal_codes() -> set[str]:
+    """Every refusal the rest-day writer can reach, read from the module, not from one function's source.
+
+    The writer refuses from `approve_attendance_rest_day` and from the helpers it calls. Reading one function's source
+    saw seven codes while the writer raised ten, and deleting `attendance_rest_day_is_absence` from the list left this
+    guard green (11 Dec 2026). The walk follows calls inside the module, so a refusal moved into a new helper is found.
     """
+    import ast
     import inspect
-    import re as _re
 
-    from app.attendance_workflow import approve_attendance_rest_day
+    from app import attendance_workflow
 
-    raised = set(_re.findall(r'raise ValueError\("([a-z_]+)"\)', inspect.getsource(approve_attendance_rest_day)))
-    assert raised, "the writer raises nothing? the parse is wrong"
-    assert raised <= set(store.LISTABLE_SKIP_REASONS), sorted(raised - set(store.LISTABLE_SKIP_REASONS))
+    tree = ast.parse(inspect.getsource(attendance_workflow))
+    functions = {node.name: node for node in tree.body
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    seen, stack, codes = set(), ["approve_attendance_rest_day"], set()
+    while stack:
+        name = stack.pop()
+        node = functions.get(name)
+        if node is None or name in seen:
+            continue
+        seen.add(name)
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Raise):
+                exc = sub.exc
+                if isinstance(exc, ast.Call) and getattr(exc.func, "id", None) == "ValueError" and exc.args:
+                    argument = exc.args[0]
+                    if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+                        codes.add(argument.value.split(":", 1)[0])
+                    elif isinstance(argument, ast.JoinedStr):
+                        parts = [part for part in argument.values if isinstance(part, ast.Constant)]
+                        if parts and isinstance(parts[0].value, str):
+                            codes.add(parts[0].value.split(":", 1)[0])
+            elif isinstance(sub, ast.Call):
+                callee = getattr(sub.func, "id", None)
+                if callee in functions:
+                    stack.append(callee)
+    return codes
+
+
+def _unlisted_rest_day_codes(listable) -> set[str]:
+    return (_rest_day_writer_refusal_codes() - set(listable) - set(_REST_DAY_REFUSALS_NOT_LISTED))
+
+
+def test_every_code_the_rest_day_writer_raises_is_listed():
+    """A writer code missing from LISTABLE_SKIP_REASONS goes back to being counted and never listed."""
+    codes = _rest_day_writer_refusal_codes()
+    assert len(codes) >= 10, sorted(codes)
+    # Raised by a helper, never by the entry function: the case the old single-source guard could not see.
+    assert "attendance_rest_day_is_absence" in codes
+    unlisted = _unlisted_rest_day_codes(store.LISTABLE_SKIP_REASONS)
+    assert not unlisted, sorted(unlisted)
+    stale = set(_REST_DAY_REFUSALS_NOT_LISTED) - codes
+    assert not stale, sorted(stale)
+    # A guard nobody has seen refuse is a guard nobody has tested: take a helper's code out and it must notice.
+    mutated = set(store.LISTABLE_SKIP_REASONS) - {"attendance_rest_day_is_absence"}
+    assert _unlisted_rest_day_codes(mutated) == {"attendance_rest_day_is_absence"}
+
     from app.threeway_types import ISSUE_CODES
 
     # The month-lock code carries the lock after a colon, and its three sentences are keyed by the full code, so the
