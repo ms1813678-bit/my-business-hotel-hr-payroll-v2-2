@@ -54,8 +54,17 @@ fi
 
 # 3. The test files that read the reason table or the comparator's wording. The reason table changed and a file that
 #    reads it was pushed without being run (11 Dec 2026), so the list is derived from the imports, never remembered.
+#    It also picks up the tests that name a template or a route this branch changed: a screen whose sentence moved is
+#    exactly what a reason-table-only list missed on 11 Dec 2026.
+touched=$(git diff --name-only "$base"...HEAD 2>/dev/null | grep -E '^(app/templates/|app/.*_routes\.py)' | sed 's#^app/templates/##; s#^app/##')
 reason_tests=()
-while IFS= read -r file; do reason_tests+=("$file"); done < <(grep -lE "attendance_reasons|threeway_text" tests/test_*.py | sort)
+while IFS= read -r file; do reason_tests+=("$file"); done < <(
+  { grep -lE "attendance_reasons|threeway_text" tests/test_*.py
+    if [ -n "$touched" ]; then
+      # shellcheck disable=SC2086
+      grep -lF -e $touched tests/test_*.py 2>/dev/null
+    fi
+  } | sort -u)
 if [ "${#reason_tests[@]}" -gt 0 ]; then
   echo "reason-table tests: ${reason_tests[*]}"
   if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \

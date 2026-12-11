@@ -167,7 +167,7 @@ _OPENING = {
 _COMPARE = {
     'Exact export reference required.': ('reference', 'مرجع التصدير مش معروف للنظام. افتح الشاشة من جديد.'),
     'Bounded original files required.': (
-        'files', 'لازم ترفع ملف القسم وملف البصمة، وحجم كل واحد لحد عشرة ميجا.'),
+        'files', 'لازم ترفع ملف القسم وملف البصمة، وكل ملف لازم يكون في حدود الحجم المكتوب جنب الخانة.'),
     'Fingerprint identity collision requires review.': (
         'identity', 'ملف البصمة فيه تعارض هوية محتاج مراجعة. راجع الموظفين المتعارضين قبل المقارنة.'),
     'Comparison exceeds bounded stored review size.': (

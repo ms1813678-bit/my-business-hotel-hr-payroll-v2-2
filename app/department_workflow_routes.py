@@ -22,10 +22,15 @@ from app.department_workbook_tiers import UnresolvedTierEvidence
 from app.leave_opening_source import read_confirmed_opening_source
 from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection, DepartmentWorkbookPreparation, DepartmentWorkbookExport, DepartmentFingerprintPreparation
 from app.restore_lock import takes_exclusive_credential_gate
+from app.upload_limits import upload_limit_parts
 
 
 logger = logging.getLogger(__name__)
 _log = logger
+
+# The most bytes one original file may carry in the department/fingerprint comparison. Named, because a
+# sentence the owner reads stated "ten megabytes" while this compared against 10000000 bytes, which is 9.5 MB.
+MAX_COMPARE_BYTES = 10_000_000
 
 MISSING_LABELS = {'age_years': 'ينقصه تاريخ الميلاد (العمر).',
                   'insured_years': 'ينقصه سنوات التأمينات.',
@@ -187,6 +192,7 @@ def department_workflow_router(templates):
             export_more=max(0,int(request.query_params.get('more') or 0))
         return templates.TemplateResponse(request=request,name='leave_departments.html',context=dict(
             admin=admin.display_name or admin.username,csrf_token=get_csrf_token(request),departments=departments,
+            upload_limit=upload_limit_parts(MAX_COMPARE_BYTES),
             department_id=department_id,month=month,months=months,choices=choices,receipt=receipt,
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
             export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,export_basis=export_basis,
@@ -288,9 +294,9 @@ def department_workflow_router(templates):
         try:
             if re.fullmatch('[0-9a-f]{64}',export_id) is None:
                 raise ValueError('Exact export reference required.')
-            department_bytes=await department_workbook.read(10000001)
-            fingerprint_bytes=await fingerprint_workbook.read(10000001)
-            if not 1<=len(department_bytes)<=10000000 or not 1<=len(fingerprint_bytes)<=10000000:
+            department_bytes=await department_workbook.read(MAX_COMPARE_BYTES + 1)
+            fingerprint_bytes=await fingerprint_workbook.read(MAX_COMPARE_BYTES + 1)
+            if not 1<=len(department_bytes)<=MAX_COMPARE_BYTES or not 1<=len(fingerprint_bytes)<=MAX_COMPARE_BYTES:
                 raise ValueError('Bounded original files required.')
             from app.department_fingerprint_workflow import compare_department_fingerprint
             with SessionLocal() as db,db.begin():
