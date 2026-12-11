@@ -1025,7 +1025,7 @@ def approve_attendance_day(
 REST_DAY_PUNCH_FIELDS = ("program_clock_in", "program_clock_out", "first_clock_in", "last_clock_out",
                           "manual_clock_in", "manual_clock_out",
                           # Approved times are a punch record too: approving over them as a rest day would erase a
-                          # real approval (Main, 11 Dec 2026).
+                          # real approval (11 Dec 2026).
                           "approved_clock_in", "approved_clock_out")
 
 
@@ -1035,7 +1035,7 @@ def _day_is_a_recorded_rest_day(db, record) -> bool:
     The schedule cell OFF or W, the department code W, and a recorded official holiday all say rest. A shift in the
     schedule, a department code P, or any leave code (A, S, H, U) says the day is not a rest day: a leave day belongs to
     the leave consumption path, and closing it as rest would steal the employee's leave balance and make the month look
-    cleaner than it is (Main, 11 Dec 2026). The day is refused, never guessed.
+    cleaner than it is (11 Dec 2026). The day is refused, never guessed.
     """
     from app.department_mismatch_review import LEAVE, REST, WORK, notes_payload, rest_day_state
     from app.schedule_return import facts_from_cell, week_cells
@@ -1066,7 +1066,7 @@ def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):
     """Approve a matching rest day: no times, no worked minutes, nothing invented.
 
     A matching rest day has no punch and no times, and approve_attendance_day needs two real datetimes, so it was
-    skipped and stayed open - 36 open days in a month where all three sources agreed (Main, 11 Dec 2026). This writer
+    skipped and stayed open - 36 open days in a month where all three sources agreed (11 Dec 2026). This writer
     closes that day as a rest day: worked_minutes stays zero, no time is written, and the row must be a rest day by a
     readable source and carry no punch at all, or it is refused by name.
     """

@@ -2430,7 +2430,7 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
 
     def totals(items) -> dict:
         # Every figure is the sum of what each row prints, never the exact sum rounded once: two rows of 6,000.60 print
-        # 6,001 each, so the page says 12,002 while an exact sum rounded once would say 12,001 (item 4, Main 11 Dec 2026).
+        # 6,001 each, so the page says 12,002 while an exact sum rounded once would say 12,001 (item 4, 11 Dec 2026).
         base = printed_total([i.base_salary for i in items])
         earnings = printed_total([_item_earnings(i) for i in items])
         allowances = earnings - base

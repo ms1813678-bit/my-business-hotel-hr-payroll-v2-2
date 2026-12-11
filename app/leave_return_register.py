@@ -95,7 +95,7 @@ def _derive(db,comparison_id,employee_id,identity):
             approved=auto_approved_record(db,employee_id=employee_id,work_date=d,period_start=first,period_end=last)
             if approved is not None:
                 # The month review already approved this day by matching the three sources: the register attaches that
-                # approval and needs no receipt, and its line says where the approval came from (Main, 11 Dec 2026).
+                # approval and needs no receipt, and its line says where the approval came from (11 Dec 2026).
                 # A day with no verdict, or a verdict of review or manual, falls through to the receipt requirement
                 # exactly as it was.
                 attendance.append((d.isoformat(),None,approved.id,_record_digest(approved)))

@@ -528,13 +528,17 @@ def _credit_name_for_path(path: str) -> str:
 
 def _credit_name(request):
     # The page decides, not the record: hashing the concrete URL gave one payslip the name "Abu Dalida" and the next
-    # payslip "Abu Younes", because the ids are part of the path (Main, 11 Dec 2026). The route template is the page's
+    # payslip "Abu Younes", because the ids are part of the path (11 Dec 2026). The route template is the page's
     # shape, so every payslip keeps one name and two different pages still differ. A request that matched no route
     # (an error page, a static file, a 404) has no template, so it falls back to its own path.
     name = getattr(request.state, "credit_name", None)
     if name is None:
-        route = getattr(request.scope.get("route"), "path", None)
-        name = _credit_name_for_path(route or getattr(getattr(request, "url", None), "path", "/"))
+        # A real Starlette request always carries `scope`, but tests and the odd error path build a request-like object
+        # without one, and reading it unguarded raised AttributeError on twelve policy-refusal tests (CI on 41c131b0,
+        # 11 Dec 2026). The template is still what the name comes from: only the lookup is defensive.
+        scope = getattr(request, "scope", None)
+        route = getattr(getattr(scope, "get", lambda *_: None)("route", None), "path", None)
+        name = _credit_name_for_path(route or getattr(getattr(request, "url", None), "path", None) or "/")
         request.state.credit_name = name
     return name
 
@@ -2324,11 +2328,11 @@ def attendance_review_page(
                 "worked_minutes": record.worked_minutes,
                 "status": record.status, "review_notes": record.review_notes,
                 "review_notes_display": _attendance_notes_display(record.review_notes, request.state.language),
-                # The three rest-day decisions are offered on a rest day only, never on a leave day (Main, 11 Dec 2026).
+                # The three rest-day decisions are offered on a rest day only, never on a leave day (11 Dec 2026).
                 "rest_day": rest_day_decisions_apply(
                     payload=notes_payload(record.review_notes), official_holiday=record.work_date in _holiday_dates),
                 # A day whose notes are not this app's payload cannot be called a rest day: the screen says so and
-                # links to the two sources that would settle it (Main, 11 Dec 2026).
+                # links to the two sources that would settle it (11 Dec 2026).
                 "rest_day_unknown": rest_day_state(
                     payload=notes_payload(record.review_notes),
                     official_holiday=record.work_date in _holiday_dates) == 'unknown',

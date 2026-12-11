@@ -470,7 +470,7 @@ def session_totals(output):
     """The counts pytest printed for one session: passed, skipped, failed, errors.
 
     The log printed the session name and its file count and nothing else, and pytest's own output was kept only when
-    the session failed, so a green suite could not be quoted as a number at all (Main, 11 Dec 2026). This reads the
+    the session failed, so a green suite could not be quoted as a number at all (11 Dec 2026). This reads the
     summary pytest already printed; it decides nothing and changes no session's outcome.
     """
     import re

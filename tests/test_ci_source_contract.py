@@ -807,7 +807,7 @@ def test_every_green_session_prints_its_own_totals():
     """A green session used to print its file count and nothing else, so no readable number existed on success.
 
     The line is read from pytest's own summary and decides nothing: the session has already passed by the time it
-    prints. This pins the parser and the shape of the line (Main, 11 Dec 2026).
+    prints. This pins the parser and the shape of the line (11 Dec 2026).
     """
     from scripts.run_ci_suite import session_totals, session_totals_line
 

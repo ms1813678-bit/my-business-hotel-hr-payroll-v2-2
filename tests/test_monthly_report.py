@@ -630,7 +630,7 @@ def test_month_summary_totals_are_the_sum_of_the_printed_rows(db_session):
     """The summary is the sum of what each row prints, not the exact sum rounded once.
 
     Two rows of 6,000.60 print as 6,001 each, so the page must say 12,002; an exact sum rounded once would say 12,001
-    and the header would disagree with the rows beside it (item 4, Main 11 Dec 2026).
+    and the header would disagree with the rows beside it (item 4, 11 Dec 2026).
     """
     from app.print_amounts import printed_pounds
     from app.report_builder import _payroll_month_summary

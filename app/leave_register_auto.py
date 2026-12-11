@@ -5,7 +5,7 @@ review itself reads). This module reads that verdict and hands the register one 
 row to attach, plus the sentence that says on the register line why the day passed without a receipt.
 
 Nothing here decides anything. A day with no verdict, a review verdict or a manual verdict gets None back, and the
-receipt requirement stays exactly as it is today - no silent leniency for a day whose verdict is missing (Main, 11 Dec
+receipt requirement stays exactly as it is today - no silent leniency for a day whose verdict is missing (11 Dec
 2026). A rest day never comes through here: it registers as W with no attendance row and no receipt.
 """
 from __future__ import annotations

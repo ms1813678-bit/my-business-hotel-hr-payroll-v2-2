@@ -162,7 +162,7 @@ def test_a_refused_department_return_keeps_its_reason(payroll_client, monkeypatc
     assert RECEIPT_SENTENCES["reference"] in c.get(response.headers["location"]).text
 
 
-# ---- the rest-day decisions are reachable from the screen, and only on a rest day (Main, 11 Dec 2026) --------
+# ---- the rest-day decisions are reachable from the screen, and only on a rest day (11 Dec 2026) --------
 
 def _listed_day(client, day, *, schedule_value, status="needs_review"):
     """A day listed for review with the comparator's own payload, so the screen reads the same notes it writes."""
@@ -249,7 +249,7 @@ def test_an_official_holiday_offers_the_rest_day_decisions(payroll_client,  # no
 def test_a_day_the_notes_cannot_describe_says_so_and_points_at_the_sources(payroll_client,  # noqa: F811
              monkeypatch):
     """The guard used to answer "rest day" for notes it could not read, so a row with no readable source could take a
-    rest-day decision and close with the leave unspent and the day unpaid (Main, 11 Dec 2026).
+    rest-day decision and close with the leave unspent and the day unpaid (11 Dec 2026).
 
     It now answers "I cannot tell", refuses the decision, and the screen says which source would settle the day instead
     of staying silent.

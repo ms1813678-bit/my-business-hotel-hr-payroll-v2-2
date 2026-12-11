@@ -981,7 +981,7 @@ def _mark_register_approved(client, run_id):
 
 def test_the_register_block_dates_the_approval_and_not_a_payment(guard_client):
     """The block said "تم اعتماد الكشف وصرف الرواتب بتاريخ" while its own figures showed 0 paid and the whole net
-    still due, and every line said «غير مدفوع» (Main, 11 Dec 2026). Approval is not payment."""
+    still due, and every line said «غير مدفوع» (11 Dec 2026). Approval is not payment."""
     client = guard_client
     login(client)
     run_id, item_id = create_run(client)
@@ -1036,7 +1036,7 @@ def test_the_approval_line_cannot_grow_the_words_of_a_payment_again():
 
 def test_two_payslips_of_one_template_carry_one_footer_name(guard_client):
     """The footer name came from a hash of the concrete URL, so GRD-0001's payslip said "Abu Dalida" and GRD-0002's
-    said "Abu Younes" on the same template (Main, 11 Dec 2026). The page's shape decides now, not the record."""
+    said "Abu Younes" on the same template (11 Dec 2026). The page's shape decides now, not the record."""
     import re
 
     client = guard_client
@@ -1085,9 +1085,23 @@ def test_the_credit_name_reads_the_route_template_before_the_path():
 
     assert main._CREDIT_NAMES == ("Abu Younes", "Abu Dalida")
     source = inspect.getsource(main._credit_name)
-    assert 'request.scope.get("route")' in source
-    assert source.index('scope.get("route")') < source.index('getattr(getattr(request, "url", None)')
+    assert '("route", None)' in source                       # the page's shape is what the name comes from
+    assert source.index('("route", None)') < source.index('getattr(getattr(request, "url", None)')
+    assert 'getattr(request, "scope", None)' in source       # a request without scope must not raise
     # Different page shapes still differ: Mo's decision that pages carry different names stays in force.
     names = {main._credit_name_for_path(path) for path in
              ("/payroll/runs/{run_id}", "/attendance", "/settings", "/reports")}
     assert names == {"Abu Younes", "Abu Dalida"}
+
+
+def test_the_credit_name_survives_a_request_without_a_scope():
+    """Twelve policy-refusal tests build a request from SimpleNamespace with no `scope`; reading it unguarded raised
+    AttributeError in CI on 41c131b0 (11 Dec 2026). The name still comes from the page, the lookup just cannot break."""
+    from types import SimpleNamespace
+
+    from app.main import _credit_name
+
+    request = SimpleNamespace(state=SimpleNamespace(), url=SimpleNamespace(path="/payroll/runs/7/items/3/payslip"))
+    name = _credit_name(request)
+    assert name in {"Abu Younes", "Abu Dalida"}
+    assert _credit_name(request) == name                     # cached on request.state, so a refresh keeps it

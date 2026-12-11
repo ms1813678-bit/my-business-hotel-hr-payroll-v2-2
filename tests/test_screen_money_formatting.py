@@ -39,7 +39,10 @@ NON_DISPLAY_ATTRIBUTES = {
     "pattern", "autocomplete", "rel", "target", "scope", "charset", "content",
 }
 # Any of these filters formats the figure for a page.
-MONEY_FILTERS = ("fmt_money", "fmt_pounds", "money_text", "pay_preview_amount", "fmtnum", "daily_ot_display")
+# `printed_pounds` (app/print_amounts.py) is a real money filter: it prints the whole pound Mo asked for, so the guard
+# reads it as money instead of the pages being changed back to `fmt_money` and the piastres returning (11 Dec 2026).
+MONEY_FILTERS = ("fmt_money", "fmt_pounds", "money_text", "pay_preview_amount", "fmtnum", "daily_ot_display",
+                 "printed_pounds")
 # A filter that renders something money cannot be: a count of records (`fmtcount` prints a grouped integer, no
 # decimals) or a month. A money word inside one of these is a figure of another kind - `metrics.advance_pending` is
 # `count(AdvanceRequest.id)` under «سلف قيد الإجراء» - so the guard reads the filter, not only the name
@@ -180,3 +183,22 @@ def test_a_figure_that_is_a_count_or_a_day_is_not_money():
                        # (10 Dec 2026). The name is read whole, so these stay out without an allowlist entry.
                        "x.total_days", "run.total_count", "att_total_days"):
         assert not _is_money(expression), expression
+
+
+def test_printed_pounds_prints_a_whole_pound_instead_of_the_raw_figure():
+    """The filter the guard now trusts must actually format: a whole-pound value, halves up, never the raw piastres
+    (Mo, 6 Dec 2026: printed amounts carry no piastres)."""
+    from decimal import Decimal
+
+    from app.print_amounts import printed_pounds
+
+    printed = printed_pounds(Decimal("6000.60"))
+    assert printed == Decimal("6001")
+    assert str(printed) == "6001"                      # no ".60" left for a printed cell to show
+    assert printed_pounds(Decimal("12.50")) == Decimal("13")   # halves go up
+    assert printed_pounds("1001.00") == Decimal("1001")
+    assert printed_pounds(Decimal("0.40")) == Decimal("0")
+    import pytest
+
+    with pytest.raises(ValueError):
+        printed_pounds(Decimal("NaN"))

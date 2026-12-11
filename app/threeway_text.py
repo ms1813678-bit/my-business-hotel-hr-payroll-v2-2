@@ -90,7 +90,7 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
 }
 # The same issue code covers a rest day (the schedule says OFF or W) and a leave day (A, S, H, a leave name). The three
 # rest-day decisions belong to the rest day only, so a leave day keeps the plain "review it before it counts" wording
-# instead of telling HR to choose a compensation nobody has decided (Main, 11 Dec 2026).
+# instead of telling HR to choose a compensation nobody has decided (11 Dec 2026).
 _LEAVE_DAY_OFF_OR_LEAVE_BUT_PUNCHED = (
     "الجدول يحدد إجازة لهذا اليوم لكن توجد بصمة. راجع اليوم قبل احتسابه في الراتب.",
     "The schedule shows a leave for this day, but there are fingerprint punches. Review the day before it counts toward salary.",

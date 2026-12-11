@@ -715,7 +715,7 @@ def test_every_named_connector_class_has_a_rule_in_the_stylesheet():
     )
 
 
-# ---- a recorded official holiday is a rest day known by its date (Main, 11 Dec 2026) ----------------------
+# ---- a recorded official holiday is a rest day known by its date (11 Dec 2026) ----------------------
 
 def test_a_punch_on_a_recorded_official_holiday_is_listed_and_closes_with_the_rest_day_decision(db):
     """The holiday was in leave_holidays and the comparison never read it, so the punch opened nothing at all.
@@ -767,7 +767,7 @@ def test_a_matching_rest_day_is_approved_as_a_rest_day_with_no_times(db):
     """A rest day has no punch, so the day writer could not approve it and it stayed open.
 
     A month where all three sources agreed still left 36 open days - one weekly rest per employee - and the screen said
-    zero open items (Main, 11 Dec 2026). A matching rest day is now approved as a rest day: no times, no worked
+    zero open items (11 Dec 2026). A matching rest day is now approved as a rest day: no times, no worked
     minutes, and an audit line that says so.
     """
     from app.models import LeaveHoliday
@@ -820,7 +820,7 @@ def test_a_rest_day_that_carries_a_punch_is_refused_by_the_rest_day_writer(db):
 
 
 def test_a_matching_month_prices_with_no_absence_and_no_lateness(db):
-    """Main's proof (11 Dec 2026): a full month where the sources agree - rest days included - must price clean.
+    """the proof (11 Dec 2026): a full month where the sources agree - rest days included - must price clean.
 
     Every work day is approved with the fingerprint's own times, every weekly rest is approved as a rest day by the new
     writer, and then the very function payroll uses for absence and lateness is asked what it takes off. Nothing may be
@@ -881,7 +881,7 @@ def test_every_code_the_rest_day_writer_raises_is_listed():
     """A writer code that is not in LISTABLE_SKIP_REASONS goes back to being counted and never listed.
 
     The writer's own source is read, so a code added there tomorrow turns this red until it is listed and given a
-    sentence (Main, 11 Dec 2026).
+    sentence (11 Dec 2026).
     """
     import inspect
     import re as _re

@@ -1,7 +1,7 @@
 """Remove the relay phrasing that names the coordinating agent, keeping every date and every real owner.
 
-The repository is public. Comments that say "through Main", "relayed by Main" or "Main chose" describe a reporting
-chain between the coordinator and the owner, and they read as though a person called Main made the decision. The date
+The repository is public. Comments that say "through Instinct", "relayed" or "Instinct chose" describe a reporting
+chain between the coordinator and the owner, and they read as though a person called Instinct made the decision. The date
 is the part that carries the decision's weight, so it stays; the chain does not.
 
 In Python files only comments and docstrings are touched: a string literal can be data ("Main After" is a value in a
@@ -9,8 +9,8 @@ sync scenario), and rewriting one would change behaviour rather than prose. In o
 prose, so the whole line is rewritten.
 
 Rules, in order:
-  1. A parenthetical that only carried the relay loses it and keeps what else it had: "(through Main, item 4)" -> "(item 4)".
-  2. "Main's X" becomes "the X", except "Main's word", which is the go-ahead.
+  1. A parenthetical that only carried the relay loses it and keeps what else it had: "(item 4)" -> "(item 4)".
+  2. "the X" becomes "the X", except "the go-ahead", which is the go-ahead.
   3. A sentence where the coordinator chose or said something names Instinct instead.
   4. Anything left that is the coordinator becomes "Instinct"; anything that is not (the main device, the main branch)
      is left alone and listed.
@@ -42,8 +42,8 @@ RULES = [
     (re.compile(r",?\s+(?:through|via|relayed by|relayed via)\s+Main\b(?!\s*\d)"), ""),
     (re.compile(r"\b(?:through|via|relayed by|relayed via)\s+Main\s+(?=\d)"), ""),
     (re.compile(r"\s+by\s+Main\b"), ""),
-    (re.compile(r"\bMain\s*,\s*(?=\d)"), ""),          # "Main, 10 Dec 2026" -> "10 Dec 2026"
-    (re.compile(r"\bMain\s+(?=\(?\d{1,2}\s+\w{3}\s+\d{4})"), ""),   # "Main 10 Dec 2026" -> "10 Dec 2026"
+    (re.compile(r"\bMain\s*,\s*(?=\d)"), ""),          # "10 Dec 2026" -> "10 Dec 2026"
+    (re.compile(r"\bMain\s+(?=\(?\d{1,2}\s+\w{3}\s+\d{4})"), ""),   # "10 Dec 2026" -> "10 Dec 2026"
     # 2. possessives
     (re.compile(r"\bMain's word\b"), "the go-ahead"),
     (re.compile(r"\bMain's\b"), "the"),

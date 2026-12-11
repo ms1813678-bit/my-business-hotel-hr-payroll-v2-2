@@ -1598,7 +1598,7 @@ def test_the_english_name_still_resolves_and_case_or_stray_spaces_do_not_hide_it
 @pytest.mark.parametrize("name", ["Security", "Security Dept", "Security Department", "security-department",
                                   "  SECURITY   DEPT ", "أمن", "الأمن", "إدارة الأمن", "قسم الأمن"])
 def test_the_security_department_is_named_in_more_than_one_way(name):
-    """Main, 11 Dec 2026: a department named "Security Dept" was not the security department, so the roster guard, the
+    """11 Dec 2026: a department named "Security Dept" was not the security department, so the roster guard, the
     monthly coverage check and both three-way adapters treated the hotel as having none at all."""
     from app.security_department import is_security_name
 

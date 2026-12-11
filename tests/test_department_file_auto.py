@@ -723,7 +723,7 @@ def test_a_full_month_of_open_days_is_imported_and_approved_with_no_refusal(db):
 
 
 def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
-    """A day the schedule called rest that carries punches needs a decision that closes it (Main, 11 Dec 2026).
+    """A day the schedule called rest that carries punches needs a decision that closes it (11 Dec 2026).
 
     The item could sit in review forever, which blocked the month. Each of the three decisions is recorded in the audit
     line and in the notes, the row closes, and nothing is written to the register: the substitute for work on a rest
@@ -734,7 +734,7 @@ def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
     for index, (code, meaning) in enumerate(sorted(REST_DAY_DECISIONS.items())):
         day = D + timedelta(days=index)
         # The row carries the payload this app writes: the schedule called the day a rest day and the fingerprint has
-        # punches. Notes it cannot read are no longer accepted as a rest day (Main, 11 Dec 2026).
+        # punches. Notes it cannot read are no longer accepted as a rest day (11 Dec 2026).
         record = _record(db, day, first=(8, 0), last=(16, 0), notes=json.dumps({
             'source': 'department_mismatch_review', 'code': 'W',
             'issues': [{'code': 'schedule_off_or_leave_but_punched',
@@ -753,7 +753,7 @@ def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
     assert db.scalar(select(func.count(LeaveRecord.id))) == 0
 
 
-# The rest-day decisions belong to a rest day and never to a leave day (Main, 11 Dec 2026). The rule reads the two
+# The rest-day decisions belong to a rest day and never to a leave day (11 Dec 2026). The rule reads the two
 # sources separately: the schedule says rest, the department file says which leave. Reading them as one list of values
 # offered the three decisions on a day with a W on the schedule and an A in the department file.
 REST_DAY_CASES = [

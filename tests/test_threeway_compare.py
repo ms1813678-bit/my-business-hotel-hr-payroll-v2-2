@@ -286,7 +286,7 @@ def test_module_is_pure():
         assert bad not in src
 
 
-# ---- a recorded official holiday is a rest day in its own right (Main, 11 Dec 2026)
+# ---- a recorded official holiday is a rest day in its own right (11 Dec 2026)
 
 def test_a_punch_on_an_official_holiday_opens_one_review_item():
     v = compare_day(ctx(False, holiday=True), fp(), None, None)

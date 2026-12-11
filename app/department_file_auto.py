@@ -330,7 +330,7 @@ def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clo
         raise ValueError('The month is closed or approved.')
     if code in REST_DAY_DECISIONS:
         # Work on a rest day. The decision is recorded so the item closes and the month can be approved, and nothing is
-        # computed from it: the substitute for work on a rest day is Mo's number, never ours (Main, 11 Dec 2026).
+        # computed from it: the substitute for work on a rest day is Mo's number, never ours (11 Dec 2026).
         # Only a rest day takes it: a leave day with a punch is a question for Mo, not a decision this app invents.
         holiday = db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None
         if not rest_day_decisions_apply(payload=notes_payload(record.review_notes), official_holiday=holiday):

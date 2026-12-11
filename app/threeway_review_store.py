@@ -42,7 +42,7 @@ from app.threeway_types import SOURCES, Verdict
 LISTABLE_SKIP_REASONS = frozenset({
     # Every code approve_attendance_rest_day raises, plus the review's own "no row to approve". A new writer code that
     # is not here would go back to being counted and never listed, so tests/test_threeway_review.py parses the writer
-    # and fails when a code is missing (Main, 11 Dec 2026).
+    # and fails when a code is missing (11 Dec 2026).
     "attendance_approving_admin_required",
     "attendance_approval_reason_required",
     "attendance_daily_record_not_found",
@@ -173,7 +173,7 @@ def _month_scan(db, period_start, period_end, adapters, comparator):
     patterns = _patterns(db, records)
     # The official holidays HR recorded for the month. A holiday is known by its date, so it is a rest day whatever
     # the schedule says - and it is never the same thing as a month with no schedule, which is a setup problem
-    # (Main, 11 Dec 2026).
+    # (11 Dec 2026).
     holidays = set(db.scalars(select(LeaveHoliday.holiday_date).where(
         LeaveHoliday.holiday_date >= period_start, LeaveHoliday.holiday_date <= period_end)).all())
     keys = sorted({key for table in facts.values() for key in table})
@@ -237,7 +237,7 @@ def run_month_review(db, *, period_start, period_end, actor, adapters=None, comp
                 if outcome in LISTABLE_SKIP_REASONS:
                     # The day was not approved and it still needs HR. It is listed with the writer's own refusal as its
                     # issue, so the open count, the review list and the screen carry the same day and the same reason
-                    # instead of a skip that only a run summary mentions (Main, 11 Dec 2026).
+                    # instead of a skip that only a run summary mentions (11 Dec 2026).
                     pending_listing.append((record, verdict, outcome))
             continue
         result.review += 1
@@ -280,7 +280,7 @@ def _approve_auto(db, *, record, fingerprint, actor):
     if clock_in is None or clock_out is None or clock_out <= clock_in:
         # A matching rest day has no punch and no times: it is approved as a rest day, with nothing invented. The
         # writer refuses a day that is not a recorded rest day or that carries any punch, and its refusal becomes the
-        # skip reason the month screen shows instead of a silent "no_fingerprint_times" (Main, 11 Dec 2026).
+        # skip reason the month screen shows instead of a silent "no_fingerprint_times" (11 Dec 2026).
         from app.attendance_workflow import approve_attendance_rest_day
 
         try:

@@ -92,7 +92,7 @@ def listed_for_review(db, record_id):
 # A rest day is a day the schedule calls OFF or W, the department file writes W, or a date HR recorded as an official
 # holiday. The three rest-day decisions belong to those days only: a leave day (A, S, H, a leave name) is not a rest
 # day, and offering the decisions there would let a leave day close with no leave spent and no work recorded
-# (Main, 11 Dec 2026).
+# (11 Dec 2026).
 REST_DAY_VALUES = frozenset({'OFF', 'W'})
 # The department file's leave codes. A day one of them names is a leave, not a rest day, whatever the schedule says:
 # the department file is the source that decides the leave type (Mo, 4 Dec 2026 19:26). W is not one of them - the
@@ -118,7 +118,7 @@ def rest_day_state(*, payload, official_holiday=False):
     'unknown' is the case the guard used to answer "rest" for: notes this app did not write. Answering "rest" there let
     a row with no readable source accept a rest-day decision, and REST_IGNORE then closed a day with no leave spent and
     no work recorded. Saying "unknown" keeps the row open and lets the screen ask for the missing source
-    (Main, 11 Dec 2026).
+    (11 Dec 2026).
     """
     payload = payload or {}
     if not payload:

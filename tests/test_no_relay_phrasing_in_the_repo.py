@@ -1,7 +1,7 @@
 """The public repository does not name the coordinating agent in its relay phrasing.
 
-Comments used to say "through Main", "relayed by Main" or "Main chose". They describe a reporting chain between the
-coordinator and the owner, and in a public repository they read as though a person called Main made the decision. The
+Comments used to say "through Instinct", "relayed" or "Instinct chose". They describe a reporting chain between the
+coordinator and the owner, and in a public repository they read as though a person called Instinct made the decision. The
 date is what carries the decision's weight and it stays; the chain does not (Instinct, 10 Dec 2026, on the owner's
 standing rule that the repository is public).
 
