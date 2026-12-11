@@ -62,15 +62,28 @@ def test_payments_by_wallet_and_wechat_close_the_debt(advance_client):
     assert "مسددة" in t and "المخالصة النهائية للموظفين المذكورين مفتوحة" not in t and "تسجيل سداد" not in t
 
 
-@pytest.mark.parametrize("kw", [dict(amount="0"), dict(amount="-5"), dict(amount="300.01"), dict(method="cheque"), dict(method=""), dict(debt_id=999)],
-                         ids=["zero", "negative", "over", "bad-method", "no-method", "no-debt"])
-def test_invalid_payment_is_refused_and_nothing_stored(advance_client, kw):
+@pytest.mark.parametrize("kw, code", [
+    (dict(amount="0"), "debt_amount"),
+    (dict(amount="-5"), "debt_amount"),
+    (dict(amount="300.01"), "debt_over"),
+    (dict(method="cheque"), "debt_method"),
+    (dict(method=""), None),
+    (dict(debt_id=999), "debt_absent"),
+], ids=["zero", "negative", "over", "bad-method", "no-method", "no-debt"])
+def test_invalid_payment_is_refused_with_its_own_code_and_nothing_stored(advance_client, kw, code):
+    """One code for every refusal printed the sentence for recording a payment, so an amount of zero, an amount over
+    the remaining debt, a bad method and a debt that is not there all read the same (reviewer, 11 Dec 2026)."""
+    from app.refusal_messages import SENTENCES
+
     c = advance_client; login(c); d = _seed(c); tok = csrf(c.get("/employee-debts"))
     r = _pay(c, tok, d, **kw)
-    assert r.status_code == 422 if kw.get("method") == "" else r.headers["location"] == "/employee-debts?error=payment"
+    if code is None:
+        assert r.status_code == 422
+        return
+    assert r.headers["location"] == f"/employee-debts?error={code}", r.headers["location"]
     with c.test_session_factory() as db:
         assert db.scalars(select(EmployeeDebtPayment)).all() == [] and db.get(EmployeeDebt, d).status == "open"
-    assert "تعذر تسجيل السداد" in c.get("/employee-debts?error=payment").text
+    assert SENTENCES[code] in c.get(f"/employee-debts?error={code}").text
 
 
 def test_payment_needs_csrf(advance_client):
@@ -124,7 +137,7 @@ def test_whole_debt_page_is_pure_in_english_and_chinese(advance_client, lang, ne
     c = advance_client; login(c); d = _seed(c); tok = csrf(c.get("/employee-debts"))
     _pay(c, tok, d, amount="10", method="wallet", reference="R1")
     c.cookies.set("my_hr_language", lang)
-    for url in ("/employee-debts", "/employee-debts?error=payment", "/employee-debts?done=1"):
+    for url in ("/employee-debts", "/employee-debts?error=debt_amount", "/employee-debts?done=1"):
         html = c.get(url).text
         main = html[html.index("<h1>"):]
         main = main[:main.index("</main>")] if "</main>" in main else main

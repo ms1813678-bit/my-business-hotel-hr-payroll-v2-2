@@ -1394,3 +1394,35 @@ def test_the_run_page_prints_the_item_sentence_for_its_own_item_code():
         sim_params={}, allowance_label='', simulation=None, simulation_error='', error='item', error_text='',
         blocker_message='', missing_departments=[], admin='a', csrf_token='t')
     assert 'تعذر تعديل بند الراتب' in html
+
+
+def test_recording_a_payment_on_a_debt_that_is_not_there_names_the_debt(guard_client):
+    """One code for every refusal on the debts screen printed the sentence for recording a payment, so a debt that was
+    already paid, a bad method and a missing debt all read as "check the amount" (reviewer, 11 Dec 2026)."""
+    client = guard_client
+    login(client)
+    token = csrf(client.get('/employee-debts'))
+
+    response = client.post('/employee-debts/payments',
+                           data={'csrf_token': token, 'debt_id': '999999', 'amount': '100', 'method': 'cash'},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers['location'] == '/employee-debts?error=debt_absent', response.headers['location']
+
+    expected = {'ar': 'المديونية المطلوبة مش موجودة', 'en': 'The debt you asked for is not there',
+                'zh': '该债务不存在'}
+    for language, phrase in expected.items():
+        client.cookies.set('my_hr_language', language)
+        page = client.get('/employee-debts?error=debt_absent')
+        assert page.status_code == 200, language
+        assert phrase in page.text, (language, 'the debt sentence is missing')
+
+
+def test_the_debts_screen_fallback_is_neutral_for_a_code_nobody_wrote_a_sentence_for(guard_client):
+    client = guard_client
+    login(client)
+    client.cookies.set('my_hr_language', 'ar')
+    page = client.get('/employee-debts?error=zzz_unknown')
+    assert page.status_code == 200
+    assert 'حدث خطأ غير متوقع' in page.text
+    assert 'تعذر تسجيل السداد' not in page.text

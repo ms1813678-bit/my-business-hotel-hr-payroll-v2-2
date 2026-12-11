@@ -3890,8 +3890,20 @@ def employee_debt_payment_route(
     try:
         with SessionLocal.begin() as db:
             record_debt_payment(db, debt_id, amount, method, admin.username, reference.strip()[:200] or None)
-    except (ValueError, SQLAlchemyError, ArithmeticError):
-        return RedirectResponse("/employee-debts?error=payment", status_code=303)
+    except (ValueError, SQLAlchemyError, ArithmeticError) as exc:
+        # One code for every refusal printed the sentence for recording a payment, so a debt that was already paid
+        # read as a wrong amount (reviewer, 11 Dec 2026). The engine's own text carries the code; the over-remaining
+        # refusal prints the remaining figure inside the text, so it is matched by prefix.
+        from app.refusal_messages import owner_message
+        text = str(exc)
+        if text.startswith("The payment is more than the remaining debt"):
+            code = 'debt_over'
+        elif isinstance(exc, (SQLAlchemyError, ArithmeticError)):
+            code = 'failed'
+        else:
+            code = owner_message(exc)[0]
+        logging.getLogger(__name__).warning("debt payment refused for debt %s: %s", debt_id, exc)
+        return RedirectResponse(f"/employee-debts?error={code}", status_code=303)
     return RedirectResponse("/employee-debts?done=1", status_code=303)
 
 

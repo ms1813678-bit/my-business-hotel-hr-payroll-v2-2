@@ -8511,3 +8511,38 @@ ZH.update({
 "تعذر تصحيح الدفعة: بند الراتب اللي الدفعة بتاعته مش موجود. أعد تحميل صفحة المسير واختار الموظف من جديد.":
     "无法更正该付款：其对应的工资项目不存在。请重新加载批次页面并重新选择员工。",
 })
+
+# The debts screen refusals, one sentence per code (reviewer, 11 Dec 2026).
+EN.update({
+"المديونية دي مسددة بالفعل، فمينفعش يتسجل عليها سداد جديد.":
+    "This debt is already paid, so a new payment cannot be recorded against it.",
+"طريقة السداد مش من الطرق المتاحة. اختار نقدي أو تحويل بنكي أو محفظة أو WeChat.":
+    "That is not one of the payment methods. Choose cash, bank transfer, wallet or WeChat.",
+"المبلغ لازم يكون أكبر من صفر. اكتب المبلغ اللي اتسدد فعلاً.":
+    "The amount must be greater than zero. Enter what was actually paid.",
+"المبلغ أكبر من المتبقي على المديونية. راجع المتبقي واكتب مبلغًا لا يتجاوز المتبقي.":
+    "The amount is more than what is left on this debt. Check the remaining figure and enter an amount up to it.",
+})
+
+ZH.update({
+"المديونية دي مسددة بالفعل، فمينفعش يتسجل عليها سداد جديد.":
+    "该债务已结清，无法再登记新的付款。",
+"طريقة السداد مش من الطرق المتاحة. اختار نقدي أو تحويل بنكي أو محفظة أو WeChat.":
+    "该付款方式不可用。请选择现金、银行转账、钱包或微信。",
+"المبلغ لازم يكون أكبر من صفر. اكتب المبلغ اللي اتسدد فعلاً.":
+    "金额必须大于零。请填写实际支付的金额。",
+"المبلغ أكبر من المتبقي على المديونية. راجع المتبقي واكتب مبلغًا لا يتجاوز المتبقي.":
+    "金额超过该债务的未付余额。请核对余额并填写不超过该数的金额。",
+})
+
+# "Debt not found." is raised both when recording a payment and when reversing one, so its sentence names the
+# debt rather than the payment (reviewer, 11 Dec 2026).
+EN.update({
+"المديونية المطلوبة مش موجودة. أعد تحميل الصفحة واختار المديونية من القائمة.":
+    "The debt you asked for is not there. Reload the page and pick it from the list.",
+})
+
+ZH.update({
+"المديونية المطلوبة مش موجودة. أعد تحميل الصفحة واختار المديونية من القائمة.":
+    "该债务不存在。请重新加载页面并从列表中选择。",
+})

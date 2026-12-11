@@ -317,10 +317,23 @@ _PAYROLL_ROUTE = {
     'This debt payment is already reversed.': (
         'reverse_already', 'الدفعة دي ملغاة بالفعل، فمينفعش تتلغي تاني.'),
     'Debt not found.': (
-        'debt_missing', 'المديونية المرتبطة بالدفعة دي مش موجودة. أعد تحميل الصفحة.'),
+        'debt_absent', 'المديونية المطلوبة مش موجودة. أعد تحميل الصفحة واختار المديونية من القائمة.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE, **_PAYROLL_ROUTE,
+# The debts screen refusals. The route sent one code for all of them and the screen printed the sentence for
+# recording a payment, so a debt that was already paid read as a wrong amount (reviewer, 11 Dec 2026).
+_DEBTS = {
+    'This debt is already paid.': (
+        'debt_paid', 'المديونية دي مسددة بالفعل، فمينفعش يتسجل عليها سداد جديد.'),
+    'Payment method must be one of: cash, bank transfer, wallet, WeChat.': (
+        'debt_method', 'طريقة السداد مش من الطرق المتاحة. اختار نقدي أو تحويل بنكي أو محفظة أو WeChat.'),
+    'The payment amount must be positive.': (
+        'debt_amount', 'المبلغ لازم يكون أكبر من صفر. اكتب المبلغ اللي اتسدد فعلاً.'),
+    'The payment is more than the remaining debt.': (
+        'debt_over', 'المبلغ أكبر من المتبقي على المديونية. راجع المتبقي واكتب مبلغًا لا يتجاوز المتبقي.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE, **_PAYROLL_ROUTE, **_DEBTS,
                   **_RAW_CODES}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.
