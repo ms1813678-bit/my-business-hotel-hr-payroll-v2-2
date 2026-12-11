@@ -16,9 +16,27 @@
 #    A pin that nothing reads until CI reads it is a promise, so this reads it here.
 #
 # Usage: scripts/pre_push_check.sh [base-ref]        base-ref defaults to origin/ui-overhaul
+#        scripts/pre_push_check.sh --base <ref>     the same base, named explicitly. This is how the gate is run
+#                                                   over a whole branch on the bytes a fresh clone checked out:
+#                                                   --base $(git merge-base HEAD origin/main)
 #        RUFF=/path/to/ruff to pick a specific ruff binary (default: ruff on PATH)
 set -u
 cd "$(dirname "$0")/.." || exit 1
+
+# What this run actually covered. A gate that passes while covering nothing is the failure this script keeps meeting:
+# a grep that used one pattern, a 2>/dev/null on the diff that feeds it, a step that prints a note when its server is
+# missing. Zero coverage is therefore a failure here, not a quiet pass, and the last lines print the counts.
+files_checked=0
+tests_run=0
+gates_run=0
+
+# An early refusal ends the run the same way the last line does: a verdict and the exit code in the file. Without that,
+# a detached run that refused at the diff left no exit file and read as still running (11 Dec 2026).
+fail_now() {
+  echo "GATE RESULT: FAIL (${files_checked} files, ${tests_run} tests, ${gates_run} gates)"
+  printf '%s\n' 1 > "${PREPUSH_RESULT_FILE:-/tmp/prepush_gate.exit}"
+  exit 1
+}
 
 coverage_summary() {
   echo "coverage: ${files_checked} file(s) inspected, ${tests_run} test(s) run, ${gates_run} gate(s) run"
@@ -30,35 +48,62 @@ coverage_summary() {
 
 # `--coverage-selftest` proves the zero-coverage failure fires without needing a database or a suite, so CI can run it
 # on every push. It is the one thing this script cannot demonstrate about itself: that passing means it looked.
-if [ "${1:-}" = "--coverage-selftest" ]; then
-  files_checked=0
-  tests_run=0
-  gates_run=0
+coverage_selftest=0
+base=""
+explicit_base=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --coverage-selftest) coverage_selftest=1; shift ;;
+    --base)
+      # An explicit base is how the gate runs over a whole branch, on the bytes a clone checked out, instead of over one
+      # push's delta. It is never guessed from a branch name: the caller names the commit.
+      if [ -z "${2:-}" ]; then
+        echo "FAIL: --base needs a commit, e.g. --base \$(git merge-base HEAD origin/main)"
+        fail_now
+      fi
+      base="$2"; explicit_base=1; shift 2 ;;
+    --base=*)
+      base="${1#--base=}"; explicit_base=1; shift ;;
+    --*)
+      echo "FAIL: unknown option '$1'"
+      fail_now ;;
+    *)
+      if [ -n "$base" ]; then
+        echo "FAIL: two bases named ('$base' and '$1'); name one"
+        fail_now
+      fi
+      base="$1"; shift ;;
+  esac
+done
+
+if [ "$coverage_selftest" -eq 1 ]; then
   coverage_summary
   echo "FAIL: the zero-coverage guard did not fire"
   exit 1
 fi
 
-base="${1:-origin/ui-overhaul}"
+base="${base:-origin/ui-overhaul}"
 # A base that does not resolve makes every git diff below return nothing, and an empty diff is read as "nothing
 # changed": the derived test list and the ruff delta then pass without looking at anything. Fail loudly instead.
 if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
   echo "FAIL: base '$base' is not a commit in this repository, so nothing below can be derived from it"
-  exit 1
+  fail_now
 fi
 status=0
-# What this run actually covered. A gate that passes while covering nothing is the failure this script keeps meeting:
-# a grep that used one pattern, a 2>/dev/null on the diff that feeds it, a step that prints a note when its server is
-# missing. Zero coverage is therefore a failure here, not a quiet pass, and the last lines print the counts.
-files_checked=0
-tests_run=0
-gates_run=0
 # Every step says when it started and what it took, so a gate that got slower names the step that got slower.
 t0=$(date +%s)
 mark() { echo "  [$(( $(date +%s) - t0 ))s] $*"; }
 if [ -z "$(git diff --name-only "$base"...HEAD)" ]; then
-  echo "FAIL: nothing differs between '$base' and HEAD, so there is nothing for this gate to check"
-  exit 1
+  if [ "$explicit_base" -eq 1 ]; then
+    # An explicit base is used to run the whole branch on the pushed bytes. An empty diff there does not mean there is
+    # nothing to check: it means the base is wrong (the wrong commit, or a shallow clone that cannot reach it), and a
+    # gate that passed here would have proved nothing about the bytes it was asked to check.
+    echo "FAIL: --base '$base' was named explicitly and nothing differs from it, so this run would check nothing."
+    echo "      Name the branch point instead, e.g. --base \$(git merge-base HEAD origin/main)."
+  else
+    echo "FAIL: nothing differs between '$base' and HEAD, so there is nothing for this gate to check"
+  fi
+  fail_now
 fi
 
 mark "step 0: module check"
@@ -129,7 +174,7 @@ while IFS= read -r file; do reason_tests+=("$file"); done < <(
   } | sort -u)
 if [ "${#reason_tests[@]}" -eq 0 ]; then
   echo "FAIL: the derived test list is empty - the rule or its patterns are wrong, and an empty list runs nothing"
-  exit 1
+  fail_now
 fi
 echo "derived test files: ${#reason_tests[@]}"
 reason_log=$(mktemp)
