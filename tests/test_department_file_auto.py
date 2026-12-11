@@ -746,3 +746,37 @@ def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
     # No register entry and no leave record: the decision closes the day, it does not price it.
     assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
     assert db.scalar(select(func.count(LeaveRecord.id))) == 0
+
+
+# The rest-day decisions belong to a rest day and never to a leave day (Main, 11 Dec 2026). The rule reads the two
+# sources separately: the schedule says rest, the department file says which leave. Reading them as one list of values
+# offered the three decisions on a day with a W on the schedule and an A in the department file.
+REST_DAY_CASES = [
+    # (payload, official_holiday, expected, why)
+    ({'code': 'A', 'issues': [{'code': 'schedule_off_or_leave_but_punched',
+                               'difference': {'schedule': 'W', 'fingerprint': '08:02-16:05'}}]}, False, False,
+     'the schedule calls the day a rest day but the department file says A: a leave day, not a rest day'),
+    ({'code': 'S', 'issues': [{'code': 'schedule_off_or_leave_but_punched',
+                               'difference': {'schedule': 'OFF', 'fingerprint': '08:02-16:05'}}]}, False, False,
+     'schedule OFF against department S is still a leave day'),
+    ({'code': 'A'}, True, False, 'a recorded official holiday does not turn a department-file leave into a rest day'),
+    ({'code': 'H', 'issues': []}, False, False, 'the department file alone names a leave'),
+    ({'code': 'W'}, False, True, 'the department file W is the weekly rest itself'),
+    ({'code': 'W', 'issues': [{'code': 'schedule_off_or_leave_but_punched',
+                               'difference': {'schedule': 'W'}}]}, False, True, 'both sources call it a rest day'),
+    ({'code': 'P', 'issues': [{'code': 'shift_start_outside_window',
+                               'difference': {'schedule': '09:00', 'fingerprint': '11:59'}}]}, False, False,
+     'the schedule has a shift and the department file says present: a work day'),
+    ({'code': None, 'issues': [{'code': 'official_holiday_but_punched',
+                                'difference': {'fingerprint': '08:02-16:05'}}]}, False, True,
+     'a punch on a recorded official holiday is a rest-day item'),
+    ({}, False, True, 'notes this app did not write say nothing about a leave, so the guard refuses only what it reads'),
+    ({'code': 'A'}, True, False, 'the holiday flag and the leave code together are still a leave day'),
+]
+
+
+@pytest.mark.parametrize("payload,official_holiday,expected,why", REST_DAY_CASES)
+def test_the_rest_day_decisions_never_apply_to_a_leave_day(payload, official_holiday, expected, why):
+    from app.department_mismatch_review import rest_day_decisions_apply
+
+    assert rest_day_decisions_apply(payload=payload, official_holiday=official_holiday) is expected, why

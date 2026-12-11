@@ -94,6 +94,10 @@ def listed_for_review(db, record_id):
 # day, and offering the decisions there would let a leave day close with no leave spent and no work recorded
 # (Main, 11 Dec 2026).
 REST_DAY_VALUES = frozenset({'OFF', 'W'})
+# The department file's leave codes. A day one of them names is a leave, not a rest day, whatever the schedule says:
+# the department file is the source that decides the leave type (Mo, 4 Dec 2026 19:26). W is not one of them - the
+# department file's W is the weekly rest itself, the same day the schedule calls a rest day.
+LEAVE_CODES = frozenset({'A', 'S', 'H'})
 
 
 def notes_payload(raw):
@@ -108,23 +112,32 @@ def notes_payload(raw):
 def rest_day_decisions_apply(*, payload, official_holiday=False):
     """Whether the three rest-day decisions belong to this day.
 
+    A rest day is a day the schedule calls OFF or W, a day the department file writes W, or a date HR recorded as an
+    official holiday - and it is never a day the department file names a leave for. The two halves were read as one
+    list of values, so a day with a W on the schedule and an A in the department file offered the decisions on a leave
+    day, and REST_IGNORE then closed that row with no leave spent and no work recorded (reviewer, 11 Dec 2026).
+
     A day whose notes are not the payload this app writes says nothing about a leave, so the decisions stay available
     there: the guard refuses only what it can read, and a leave day always carries its own payload.
     """
-    if official_holiday:
-        return True
     payload = payload or {}
     if not payload:
         return True
+    department_code = str(payload.get('code') or '').strip().upper()
+    schedule_rest = False
     for issue in payload.get('issues') or []:
         if not isinstance(issue, dict):
             continue
         if issue.get('code') == 'official_holiday_but_punched':
-            return True
-        for value in (issue.get('difference') or {}).values():
-            if str(value).strip().upper() in REST_DAY_VALUES:
-                return True
-    return str(payload.get('code') or '').strip().upper() == 'W'
+            official_holiday = True
+        difference = issue.get('difference') or {}
+        if str(difference.get('schedule') or '').strip().upper() in REST_DAY_VALUES:
+            schedule_rest = True
+        if not department_code:
+            department_code = str(difference.get('department') or '').strip().upper()
+    if department_code in LEAVE_CODES:
+        return False
+    return bool(official_holiday or schedule_rest or department_code == 'W')
 
 
 def listed_review_days(db, *, comparison_sha, limit=200):
