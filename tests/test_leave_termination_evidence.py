@@ -112,3 +112,19 @@ def test_rehire_reset_computes_the_current_period_like_a_new_employee(history_co
     again=read_termination_evidence(db,**args)
     assert 'multiple_service_periods_rehire_scope_unresolved' in again.issues
     assert 'original_hire_and_first_service_start_disagree' in again.issues
+
+
+def test_the_alerts_heading_does_not_promise_a_block_it_does_not_apply():
+    """The section said «تنبيهات تمنع الاعتماد التلقائي» - alerts that block automatic approval - while
+    `register_evidence_after_final_service_end_requires_review` is not in BLOCKING_ISSUES, so it blocked nothing.
+
+    The decision of 11 Dec 2026: the heading says what actually happens - these need a review before approval -
+    and the alert stays visible under it."""
+    import pathlib
+
+    source = (pathlib.Path(__file__).resolve().parents[1]
+              / "app/templates/leave_termination.html").read_text(encoding="utf-8")
+    assert "تنبيهات تحتاج مراجعة قبل الاعتماد" in source
+    assert "تنبيهات تمنع الاعتماد التلقائي" not in source
+    # The alert itself still reaches the page: the heading changed, the list did not.
+    assert "{% for a in alerts %}" in source
