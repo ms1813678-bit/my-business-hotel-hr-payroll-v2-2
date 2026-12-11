@@ -53,11 +53,15 @@ status=0
 files_checked=0
 tests_run=0
 gates_run=0
+# Every step says when it started and what it took, so a gate that got slower names the step that got slower.
+t0=$(date +%s)
+mark() { echo "  [$(( $(date +%s) - t0 ))s] $*"; }
 if [ -z "$(git diff --name-only "$base"...HEAD)" ]; then
   echo "FAIL: nothing differs between '$base' and HEAD, so there is nothing for this gate to check"
   exit 1
 fi
 
+mark "step 0: module check"
 # 0. Every app module an import names exists, unless the import is guarded. A missing file broke the pushed branch on
 #    11 Dec 2026 while the working tree stayed green, so this runs before anything that can pass for the wrong reason.
 if ! python3 scripts/check_missing_modules.py; then
@@ -65,6 +69,7 @@ if ! python3 scripts/check_missing_modules.py; then
   status=1
 fi
 
+mark "step 1: weights"
 missing=$(python3 - "$base" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
@@ -88,6 +93,7 @@ if [ -n "$missing" ]; then
   echo "  measure each one and add its seconds to scripts/ci_linux_seconds.json"
 fi
 
+mark "step 2: derived test list"
 # 3. The test files that read the reason table or the comparator's wording. The reason table changed and a file that
 #    reads it was pushed without being run (11 Dec 2026), so the list is derived from the imports, never remembered.
 #    It also picks up the tests that name a template or a route this branch changed: a screen whose sentence moved is
@@ -141,6 +147,7 @@ tests_run=$((tests_run + ${reason_passed:-0}))
 files_checked=$((files_checked + ${#reason_tests[@]}))
 rm -f "$reason_log"
 
+mark "step 3: i18n gates"
 # 4. The i18n gates. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
 #    the third time today. If the gate cannot run at all - wrong interpreter, missing settings - that is a failure, not
 #    a pass: a check that stays silent about what it could not read is worse than no check.
@@ -161,6 +168,7 @@ for gate in "scripts/i18n_audit.py --check" "scripts/i18n_backend_audit.py --che
   rm -f "$gate_log"
 done
 
+mark "step 4: ruff delta"
 changed=$(git diff --name-only "$base"...HEAD -- '*.py')
 changed_count=$(printf '%s\n' $changed | grep -c . || true)
 echo "ruff delta: ${changed_count:-0} Python file(s) in this diff"
@@ -173,6 +181,7 @@ if [ -n "$changed" ]; then
   fi
 fi
 
+mark "step 5: source pins"
 # 4. The source pins: every file this batch changes that a manifest under verification/ or a workflow pins with a
 #    literal hash has to match its pin. Refreshed with `scripts/check_pins.py --write`; the pins are generated, not
 #    typed, and this is the check that says so.
@@ -191,6 +200,7 @@ rm -f "$pins_log"
 #    a test dependency with nothing local noticing (11 Dec 2026). The list is scripts/prepush_pg_tests.txt; every run
 #    creates its own database from HOTEL_PREPUSH_PG_URL and drops it again. The variable is required: a run without a
 #    server fails instead of printing a note, because a check that quietly does nothing is worse than no check.
+mark "step 6: postgres acceptance"
 if [ -z "${HOTEL_PREPUSH_PG_URL:-}" ]; then
   # No opt-out: a step that prints a note and passes when its server is missing is the kind that let the clearance 500
   # and the fingerprint decode sentence reach a pushed head. Every run prints "postgresql acceptance: N passed" or fails.
@@ -211,5 +221,13 @@ else
 fi
 
 coverage_summary
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, four i18n gates and initialize_database green, no ruff error added, source pins match, PostgreSQL acceptance list green)"
+mark "done"
+# One verdict line, and the exit code in a file: a run started with setsid outlives the shell that started it, so the
+# caller reads the verdict from here instead of guessing from a process that may still be running.
+if [ "$status" -eq 0 ]; then
+  echo "GATE RESULT: PASS (${files_checked} files, ${tests_run} tests, ${gates_run} gates)"
+else
+  echo "GATE RESULT: FAIL (${files_checked} files, ${tests_run} tests, ${gates_run} gates)"
+fi
+printf '%s\n' "$status" > "${PREPUSH_RESULT_FILE:-/tmp/prepush_gate.exit}"
 exit "$status"
