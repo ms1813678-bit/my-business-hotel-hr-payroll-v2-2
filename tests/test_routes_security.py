@@ -3239,3 +3239,20 @@ def test_a_refused_roster_preview_writes_its_reason_to_the_log(client, caplog):
     assert refused.status_code == 400, refused.text[-800:]
     assert any("security roster preview refused" in record.message for record in caplog.records), (
         [record.message for record in caplog.records])
+
+
+def test_a_browser_form_post_after_the_session_expired_gets_the_login_page_not_json(client):
+    """A POST from a page (Accept: text/html) with no session was answered with a JSON body.
+
+    The method does not decide who is asking; the Accept header does. An API client keeps its 401 (12 Dec 2026)."""
+    anonymous_token = csrf_from(client.get("/login"))
+    page = client.post("/employees", data={"csrf_token": anonymous_token},
+                       headers={"accept": "text/html"}, follow_redirects=False)
+    assert page.status_code == 303, page.text[:400]
+    # The middleware names the expiry and remembers where the person was going.
+    assert page.headers["location"].startswith("/login?expired=1"), page.headers["location"]
+    assert "next=%2Femployees" in page.headers["location"], page.headers["location"]
+    api = client.post("/employees", data={"csrf_token": csrf_from(client.get("/login"))},
+                      headers={"accept": "application/json"})
+    assert api.status_code == 401
+    assert api.json()["detail"]
