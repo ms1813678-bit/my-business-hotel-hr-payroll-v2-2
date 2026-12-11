@@ -19,6 +19,26 @@
 #        RUFF=/path/to/ruff to pick a specific ruff binary (default: ruff on PATH)
 set -u
 cd "$(dirname "$0")/.." || exit 1
+
+coverage_summary() {
+  echo "coverage: ${files_checked} file(s) inspected, ${tests_run} test(s) run, ${gates_run} gate(s) run"
+  if [ "$tests_run" -eq 0 ] || [ "$gates_run" -eq 0 ]; then
+    echo "FAIL: this run covered nothing (${tests_run} tests, ${gates_run} gates), so passing means nothing"
+    exit 1
+  fi
+}
+
+# `--coverage-selftest` proves the zero-coverage failure fires without needing a database or a suite, so CI can run it
+# on every push. It is the one thing this script cannot demonstrate about itself: that passing means it looked.
+if [ "${1:-}" = "--coverage-selftest" ]; then
+  files_checked=0
+  tests_run=0
+  gates_run=0
+  coverage_summary
+  echo "FAIL: the zero-coverage guard did not fire"
+  exit 1
+fi
+
 base="${1:-origin/ui-overhaul}"
 # A base that does not resolve makes every git diff below return nothing, and an empty diff is read as "nothing
 # changed": the derived test list and the ruff delta then pass without looking at anything. Fail loudly instead.
@@ -190,10 +210,6 @@ else
   rm -f "$pg_log"
 fi
 
-echo "coverage: ${files_checked} file(s) inspected, ${tests_run} test(s) run, ${gates_run} gate(s) run"
-if [ "$tests_run" -eq 0 ] || [ "$gates_run" -eq 0 ]; then
-  echo "FAIL: this run covered nothing (${tests_run} tests, ${gates_run} gates), so passing means nothing"
-  exit 1
-fi
+coverage_summary
 [ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, four i18n gates and initialize_database green, no ruff error added, source pins match, PostgreSQL acceptance list green)"
 exit "$status"

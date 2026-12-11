@@ -1,0 +1,31 @@
+name: Pre-push gate checks itself
+# The gate protects every push and nothing protected the gate: it was only ever run on one machine, and three times it
+# passed while covering nothing (a grep that used one pattern, a 2>/dev/null on the diff that feeds the derivation, a
+# step that printed a note when its input was missing). This job runs the paths where the gate must refuse. It does not
+# run the full gate, which needs a database and a suite; it checks that the gate cannot pass without looking.
+on:
+  push:
+    branches: [ui-overhaul]
+    paths:
+      - 'scripts/pre_push_check.sh'
+      - 'scripts/pre_push_check_selftest.sh'
+      - '.github/workflows/pre-push-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The gate refuses a base it cannot resolve, an empty diff, and a run that covered nothing
+        run: bash scripts/pre_push_check_selftest.sh
+      - name: The gate prints the coverage it measured
+        run: |
+          output=$(bash scripts/pre_push_check.sh --coverage-selftest || true)
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -q '^coverage: 0 file(s) inspected, 0 test(s) run, 0 gate(s) run$'
