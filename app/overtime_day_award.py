@@ -301,22 +301,17 @@ def _write_monthly_overtime_audit(db, *, actor, action, run, item, hours, surplu
 def month_attendance_surplus_hours(db, run, employee_id):
     """Recorded attendance surplus for one employee inside the run period, in hours.
 
-    Summed day by day with the same function the day review screen reads, so the monthly comparison and the
-    day screen cannot disagree. A day whose evidence is incomplete contributes nothing: an unknown surplus must
-    never be counted as zero, and it must never be counted as surplus either.
+    Summed day by day with the same listing the day review screen shows, so the monthly comparison, the overtime
+    page and the day screen cannot disagree. A day whose evidence is incomplete contributes nothing: an unknown
+    surplus must never be counted as zero, and it must never be counted as surplus either.
     """
-    from app.models import AttendanceDailyRecord
-    from app.overtime_day_source import attendance_duration_diagnostic
-    rows = db.scalars(select(AttendanceDailyRecord).where(
-        AttendanceDailyRecord.employee_id == employee_id,
-        AttendanceDailyRecord.work_date >= run.period_start,
-        AttendanceDailyRecord.work_date <= run.period_end).order_by(AttendanceDailyRecord.work_date)).all()
+    from app.overtime_day_source import month_surplus_days
     total = Decimal(0)
-    for row in rows:
-        _scheduled, surplus, issues = attendance_duration_diagnostic(row, row.work_date)
-        if issues or surplus is None:
+    for day in month_surplus_days(db, employee_id=employee_id,
+                                  period_start=run.period_start, period_end=run.period_end):
+        if day.evidence_issues or day.surplus_hours is None:
             continue
-        total += surplus
+        total += day.surplus_hours
     return total
 
 

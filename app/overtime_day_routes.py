@@ -19,6 +19,32 @@ from app.refusal_messages import OVERTIME_SENTENCES, owner_message, sentence_for
 from app.restore_lock import takes_exclusive_credential_gate
 
 
+def month_surplus_summary(db, item, run, awards, day):
+    """The days of the month that carry a duration surplus, so the page that reviews overtime can show them.
+
+    Read-only, and nothing here grants or prices anything: the surplus is evidence from the saved punch and the
+    saved schedule, not an entitlement. Before this, the page was a blank form that never listed these days, so a
+    720-minute day against a 480-minute schedule read as overtime zero with no indication (defect 6, 11 Dec 2026).
+    """
+    from decimal import localcontext
+
+    from app.overtime_day_source import month_surplus_days
+    days=month_surplus_days(db,employee_id=item.employee_id,period_start=run.period_start,period_end=run.period_end)
+    awarded={a.work_date:a.manual_hours for a in awards}
+    surplus=[d for d in days if d.surplus_hours is not None and d.surplus_hours>0]
+    with localcontext() as ctx:
+        ctx.prec=250
+        total=sum((d.surplus_hours for d in surplus),Decimal(0))
+    prefill=''
+    if day and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',day) is not None:
+        parsed=date.fromisoformat(day)
+        if run.period_start<=parsed<=run.period_end:prefill=day
+    return {'days':surplus,'unknown':[d for d in days if d.evidence_issues],
+        'zero_count':sum(1 for d in days if d.surplus_hours is not None and d.surplus_hours==0),
+        'total_hours':total,'awarded':awarded,'uncovered':[d for d in surplus if d.work_date not in awarded],
+        'prefill':prefill}
+
+
 def overtime_day_router(templates):
     router=APIRouter()
     from decimal import localcontext
@@ -37,8 +63,8 @@ def overtime_day_router(templates):
     templates.env.globals['daily_ot_rate']=hourly_rate
     def identity(request,admin):
         return dict(actor_id=admin.id,session_id=request.session.get('admin_session_id'),session_version=request.session.get('admin_session_version'),expected_epoch=request.state.restore_epoch)
-    def render(request,admin,item,run,awards,review=None,error=None,monthly=None,divisor=None,error_text=''):
-        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,error_text=error_text,monthly=monthly,divisor=divisor))
+    def render(request,admin,item,run,awards,review=None,error=None,monthly=None,divisor=None,error_text='',surplus=None):
+        response=templates.TemplateResponse(request=request,name='overtime_day_review.html',context=dict(admin=admin.username,csrf_token=get_csrf_token(request),item=item,run=run,awards=awards,review=review,error=error,error_text=error_text,monthly=monthly,divisor=divisor,surplus=surplus))
         response.headers['Cache-Control']='no-store';return response
     def scope(db,item_id):
         item=db.get(PayrollItem,item_id,populate_existing=True)
@@ -69,7 +95,8 @@ def overtime_day_router(templates):
                     monthly=dict(hours=hours,amount=money(amount),digest=digest)
                 except ValueError:pass
                 code=request.query_params.get('error')
-                return render(request,admin,item,run,current_awards(db,item_id),error=bool(code),error_text=sentence_for_code(code, OVERTIME_SENTENCES),monthly=monthly,divisor=rate_divisor_for_item(db,item))
+                awards=current_awards(db,item_id)
+                return render(request,admin,item,run,awards,error=bool(code),error_text=sentence_for_code(code, OVERTIME_SENTENCES),monthly=monthly,divisor=rate_divisor_for_item(db,item),surplus=month_surplus_summary(db,item,run,awards,request.query_params.get('day')))
         except (ValueError,SQLAlchemyError) as exc:raise HTTPException(status_code=404,detail='تعذر عرض مراجعة الوقت الإضافي.',headers={'Cache-Control':'no-store'}) from exc
     @router.post('/payroll/items/{item_id}/overtime-days/review',dependencies=[Depends(csrf_protect)])
     @takes_exclusive_credential_gate

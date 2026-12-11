@@ -64,6 +64,37 @@ def attendance_duration_diagnostic(row,work_date):
     return scheduled,diagnostic,()
 
 
+@dataclass(frozen=True)
+class MonthSurplusDay:
+    """One attendance day of a payroll month, read the way the day review reads it."""
+    work_date: date
+    scheduled_minutes: int | None
+    worked_minutes: int | None
+    surplus_hours: Decimal | None
+    evidence_issues: tuple
+
+
+def month_surplus_days(db, *, employee_id, period_start, period_end):
+    """Every attendance day of the period with its duration surplus, read by the one diagnostic.
+
+    Read-only. The day review, the overtime page and the monthly comparison all call
+    attendance_duration_diagnostic, so the screen can never disagree with the approval. The overtime page used to be
+    a blank form that never listed these days: 720 punched minutes against a 480-minute schedule showed as overtime
+    zero with no indication at all (reviewer's defect 6, 11 Dec 2026). A day whose evidence is incomplete comes back
+    with surplus None and its issues, never as zero.
+    """
+    from app.models import AttendanceDailyRecord
+    rows = db.scalars(select(AttendanceDailyRecord).where(
+        AttendanceDailyRecord.employee_id == employee_id,
+        AttendanceDailyRecord.work_date >= period_start,
+        AttendanceDailyRecord.work_date <= period_end).order_by(AttendanceDailyRecord.work_date)).all()
+    days = []
+    for row in rows:
+        scheduled, surplus, issues = attendance_duration_diagnostic(row, row.work_date)
+        days.append(MonthSurplusDay(row.work_date, scheduled, row.worked_minutes, surplus, issues))
+    return days
+
+
 @bounded_workbook_operation
 def preview_stored_overtime_day(db,*,item_id,work_date,manual_hours,rate_divisor_hours,override_reason=None,**identity):
     if type(work_date) is not date:raise ValueError('Explicit same-day work date required.')

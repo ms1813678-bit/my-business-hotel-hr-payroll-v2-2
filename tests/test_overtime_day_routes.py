@@ -268,3 +268,45 @@ def test_product_get_shared_read_vs_login_post_restore(committed_day,monkeypatch
 def test_daily_get_must_keep_middleware_gate():
     from app.restore_lock import route_declares_exclusive_gate
     assert not route_declares_exclusive_gate('GET','/payroll/items/1/overtime-days')
+
+
+def test_the_page_lists_the_days_that_carry_a_surplus(daily_client):
+    """720 punched minutes against a 480-minute schedule showed as overtime zero with no indication (defect 6).
+
+    The page was a blank form: the only way to find the day was to know its date already. It now lists every day of
+    the month whose saved punch exceeds the saved schedule, counts the days with a zero surplus and the days whose
+    evidence is incomplete (unknown, never zero), and offers the day as a prefill without entering any hours.
+    """
+    from datetime import date, datetime, timedelta
+
+    from app.models import AttendanceDailyRecord, PayrollItem
+    client,Session,_auth,item_id=daily_client;url=f'/payroll/items/{item_id}/overtime-days'
+    with Session.begin() as db:
+        employee_id=db.get(PayrollItem,item_id).employee_id
+        for day,worked in ((date(2026,2,3),720),(date(2026,2,4),480)):
+            db.add(AttendanceDailyRecord(schedule_source='schedule',employee_id=employee_id,work_date=day,
+                status='approved',scheduled_start_at=datetime(2026,2,day.day,9),scheduled_end_at=datetime(2026,2,day.day,17),
+                approved_clock_in=datetime(2026,2,day.day,9),approved_clock_out=datetime(2026,2,day.day,9)+timedelta(minutes=worked),
+                worked_minutes=worked))
+        # A punched day with no schedule at all: the surplus is unknown, and it must never read as zero.
+        db.add(AttendanceDailyRecord(schedule_source=None,employee_id=employee_id,work_date=date(2026,2,5),
+            status='approved',approved_clock_in=datetime(2026,2,5,9),approved_clock_out=datetime(2026,2,5,17),
+            worked_minutes=480))
+    page=client.get(url);assert page.status_code==200
+    assert 'data-surplus-day-count="2"' in page.text
+    assert 'data-surplus-total="6"' in page.text
+    assert 'data-zero-surplus-days="1"' in page.text
+    assert 'data-unknown-day-count="1"' in page.text
+    row=re.search(r'<tr data-surplus-day="2026-02-03">(.*?)</tr>',page.text,re.DOTALL);assert row
+    assert '>720<' in row.group(1) and '>480<' in row.group(1) and '>4<' in row.group(1)
+    assert 'data-surplus-day="2026-02-02"' in page.text
+    assert 'data-unknown-day="2026-02-05"' in page.text and 'shift_not_scheduled' in page.text
+    assert 'data-surplus-awarded' not in page.text
+    # The link prefills the day only: no hours, no reason, no decision.
+    prefilled=client.get(url+'?day=2026-02-03');assert prefilled.status_code==200
+    assert 'name="work_date" value="2026-02-03"' in prefilled.text
+    assert 'name="manual_hours" inputmode="decimal" maxlength="13" required dir="ltr">' in prefilled.text
+    reviewed=client.post(url+'/review',data=form());receipt=re.search(r'name="receipt_id" value="([a-f0-9]{64})"',reviewed.text).group(1)
+    client.post(url+'/confirm',data={'csrf_token':'synthetic-csrf-only','receipt_id':receipt,'human_confirmed':'yes'})
+    decided=client.get(url)
+    assert 'data-surplus-awarded="2026-02-02"' in decided.text
