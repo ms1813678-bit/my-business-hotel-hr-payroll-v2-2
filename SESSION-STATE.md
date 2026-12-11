@@ -4,7 +4,7 @@
 lives only in a machine's notes or in an agent's memory. The chronological working log stays on the build machine; this
 file carries what the next person needs and nothing that must not be public.
 
-Last updated: 11 Dec 2026, head `fc2c7995`.
+Last updated: 11 Dec 2026, head `71d7be59` (frozen; this note is committed after it and is not pushed yet).
 
 ## Standing constraints
 
@@ -92,6 +92,14 @@ option, the explicit-base wording, and the exit code on an early refusal. 9/9.
 ## What is open now
 
 Ordered by risk, from the reviewer's pass on `fc2c7995`:
+
+0. **Next round, after the CI verification of the frozen head `71d7be59`: a guard for an `except` body that says
+   nothing.** Any `except` in `app/` whose body has no log call, no `return` and no `raise` fails the gate. Two design
+   points, from Main on 11 Dec 2026: an exception that re-raises needs no log, because the raise carries the message up,
+   so the guard must tell a re-raise from a swallow; and a branch that returns a code the screen prints is not a swallow
+   either. Not built on 11 Dec 2026 on purpose - a push would cancel the CI running on the freeze head, and the number
+   the owner is told has to come from one head that is not moving. The two routes the reviewer named are already covered
+   by tests that assert their log record: `tests/test_payroll_guards.py:254` and `:259`.
 
 1. **`/payroll` says "the requested run does not exist" while the run exists.** `?error=item` (from `main.py:4814`,
    `:4857`, `:4903`, `:4934`) and `?error=payment` (`:4970`) both print the run sentence, because `payroll.html` has no
