@@ -15,9 +15,23 @@ from app.main import app
 from app.models import AdminAccount, Department, Employee, EmployeeCodeCounter
 from app.security import hash_password
 
-from app.open_month import first_of_month as _first_of_month, today_cairo as _today_cairo
+def _today_cairo():
+    """The Cairo date, read when a test uses it rather than when this module was imported.
 
-EDIT_DATE = _first_of_month(_today_cairo())
+    A module-level `from app.open_month import today_cairo` binds whatever function existed at import time, and this
+    module is imported lazily by other test files - one of them inside a function. A file that imported it during a
+    frozen clock kept that clock for the rest of the process, so what a test saw depended on which file ran first.
+    Order is not a contract (Main, 11 Dec 2026)."""
+    from app.open_month import today_cairo
+
+    return today_cairo()
+
+
+def edit_date():
+    """The first of the month the edit lands in, read when the test uses it (same reason as `_today_cairo`)."""
+    from app.open_month import first_of_month
+
+    return first_of_month(_today_cairo())
 
 
 class _ArabicUiTextProbe(HTMLParser):
@@ -657,7 +671,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
         "daily_hours": "7.5",
         "fingerprint_id": "TEST-FP-1001",
         # A basic-salary change cannot be dated in a closed month (Mo, 28 Nov 2026), so use the first of this month.
-        "effective_date": EDIT_DATE.isoformat(),
+        "effective_date": edit_date().isoformat(),
         "reason": "Approved employee data correction",
     }
     edited = client.post(
@@ -688,7 +702,7 @@ def test_employee_profile_edit_records_effective_dated_history_and_audit(client)
             "full_name", "full_name_latin", "phone", "address", "position", "position_en", "position_zh",
             "basic_salary", "daily_hours"
         }
-        assert all(change.effective_date == EDIT_DATE for change in changes)
+        assert all(change.effective_date == edit_date() for change in changes)
         assert all(change.reason == "Approved employee data correction" for change in changes)
         # A changed Arabic job title clears the English and Chinese titles it inherited (the rule above), so
         # position_zh is recorded as cleared: new_value None is that record, not a missing audit value.
@@ -3180,3 +3194,29 @@ def test_every_audit_write_that_carries_a_field_value_goes_through_the_helper():
     assert len(carrying) >= 3, carrying
     for line, keyword, text in carrying:
         assert "audit_change_text(" in text or "audit_value(" in text, (line, keyword, text)
+
+
+def test_the_date_this_module_uses_is_read_at_use_not_at_import(monkeypatch):
+    """Importing this module inside a frozen clock must not decide the date its tests see.
+
+    It used to: `EDIT_DATE = _first_of_month(_today_cairo())` at module level froze the value at import, and this
+    module is imported lazily by other files, so the date a test saw depended on which file ran first. Measured by
+    importing it with `app.open_month.today_cairo` already replaced, then reading the date with the clock moved on
+    (Main, 11 Dec 2026)."""
+    import importlib
+    from datetime import date
+
+    from app import open_month
+
+    monkeypatch.setattr(open_month, "today_cairo", lambda: date(2026, 11, 17))
+    module = importlib.reload(importlib.import_module("tests.test_routes_security"))
+    try:
+        # Imported under a frozen clock, and still the clock it reads now that the freeze has moved.
+        monkeypatch.setattr(open_month, "today_cairo", lambda: date(2027, 3, 9))
+        assert module.edit_date() == date(2027, 3, 1), "the date was frozen at import"
+        assert module._today_cairo() == date(2027, 3, 9)
+        # And there is no module-level constant left to freeze.
+        assert not hasattr(module, "EDIT_DATE")
+    finally:
+        monkeypatch.undo()
+        importlib.reload(module)
