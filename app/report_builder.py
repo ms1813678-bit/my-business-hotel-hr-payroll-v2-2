@@ -1160,10 +1160,11 @@ def _build_payroll_result(db: Session, selection: ReportSelection, start: date, 
         leavers = previous_ids - current_ids
         continuing_items_current = [item for item in items if item.employee_id in continuing]
         continuing_items_previous = [item for item in prev_items if item.employee_id in continuing]
-        cont_cur_net = sum((item.net_pay for item in continuing_items_current), Decimal(0))
-        cont_prev_net = sum((item.net_pay for item in continuing_items_previous), Decimal(0))
-        joiner_net = sum((item.net_pay for item in items if item.employee_id in joiners), Decimal(0))
-        leaver_prev_net = sum((item.net_pay for item in prev_items if item.employee_id in leavers), Decimal(0))
+        # The same printed pounds the summary shows, so the comparison block cannot disagree with it.
+        cont_cur_net = printed_total([item.net_pay for item in continuing_items_current])
+        cont_prev_net = printed_total([item.net_pay for item in continuing_items_previous])
+        joiner_net = printed_total([item.net_pay for item in items if item.employee_id in joiners])
+        leaver_prev_net = printed_total([item.net_pay for item in prev_items if item.employee_id in leavers])
         # A "leaver" who is still active may simply lack a payroll run yet.
         still_active_leavers = sum(1 for emp_id in leavers if history_map[emp_id].status == "active")
         # The current column is the same printed figures the summary shows, so the two blocks on one page
@@ -2428,11 +2429,14 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         )
 
     def totals(items) -> dict:
-        base = sum((i.base_salary for i in items), Decimal(0))
-        allowances = sum((_item_earnings(i) - i.base_salary for i in items), Decimal(0))
-        deductions = sum((_item_deductions(i, include_advances=False) for i in items), Decimal(0))
-        advances = sum((i.advance_deduction for i in items), Decimal(0))
-        net = sum((i.net_pay for i in items), Decimal(0))
+        # Every figure is the sum of what each row prints, never the exact sum rounded once: two rows of 6,000.60 print
+        # 6,001 each, so the page says 12,002 while an exact sum rounded once would say 12,001 (item 4, Main 11 Dec 2026).
+        base = printed_total([i.base_salary for i in items])
+        earnings = printed_total([_item_earnings(i) for i in items])
+        allowances = earnings - base
+        deductions = printed_total([_item_deductions(i, include_advances=False) for i in items])
+        advances = printed_total([i.advance_deduction for i in items])
+        net = printed_total([i.net_pay for i in items])
         return {
             "base": base,
             "allowances": allowances,
@@ -2454,7 +2458,8 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
                 item.department_name_snapshot,
                 {"department": item_department(item, _LANG.get()), "net": Decimal(0), "employees": set()},
             )
-            bucket["net"] += item.net_pay
+            # The distribution line prints whole pounds beside the department's rows, so it adds printed pounds too.
+            bucket["net"] += printed_pounds(item.net_pay)
             bucket["employees"].add(item.employee_id)
         return [
             {"department": b["department"], "net": b["net"], "employees": len(b["employees"])}

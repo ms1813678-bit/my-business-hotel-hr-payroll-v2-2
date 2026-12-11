@@ -624,3 +624,29 @@ def test_the_payroll_chart_sheet_prints_whole_pounds(db_session):
     assert all(cell.number_format == "#,##0" for cell in money_cells), [c.number_format for c in money_cells]
     # The series rounds each month's net the way the PDF prints it, so the stored piastre figure never reaches a cell.
     assert 12999 not in [int(cell.value) for cell in money_cells]
+
+
+def test_month_summary_totals_are_the_sum_of_the_printed_rows(db_session):
+    """The summary is the sum of what each row prints, not the exact sum rounded once.
+
+    Two rows of 6,000.60 print as 6,001 each, so the page must say 12,002; an exact sum rounded once would say 12,001
+    and the header would disagree with the rows beside it (item 4, Main 11 Dec 2026).
+    """
+    from app.print_amounts import printed_pounds
+    from app.report_builder import _payroll_month_summary
+
+    run = db_session.scalars(select(PayrollRun).where(PayrollRun.period_start == date(2026, 10, 1))).one()
+    items = db_session.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run.id)).all()
+    for item in items:
+        item.base_salary = Decimal("6000.60")
+        item.net_pay = Decimal("6000.60")
+    db_session.commit()
+
+    summary = _payroll_month_summary(db_session, date(2026, 10, 1), date(2026, 10, 31))
+    assert summary["current"]["net"] == sum(printed_pounds(i.net_pay) for i in items) == Decimal(12002)
+    assert summary["current"]["base"] == Decimal(12002)
+    assert summary["current"]["allowances"] == Decimal(0)
+    # Each department prints its own whole pounds: one employee each, so 6,001 a row, and the rows add to the summary.
+    by_department = summary["by_department"]
+    assert [row["net"] for row in by_department] == [Decimal(6001), Decimal(6001)]
+    assert sum((row["net"] for row in by_department), Decimal(0)) == summary["current"]["net"]

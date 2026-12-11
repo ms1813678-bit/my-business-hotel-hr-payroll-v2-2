@@ -161,7 +161,7 @@
       </details>
       {% endif %}
       {% if item.carried_out_amount %}<p class="payroll-card-extra muted">{% if item.id in debt_item_ids %}<span>مديونية مسجلة على الموظف</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi> <a href="/employee-debts">تفاصيل المديونية</a>{% else %}<span>مرحَّل إلى الشهر التالي</span> <bdi>{{ item.carried_out_amount|fmt_money }}</bdi>{% endif %}</p>{% endif %}
-      <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|fmt_money) }} · {{ kv_pair('بعد التناسب', item.base_salary|fmt_money) }} · {{ kv_pair('المدفوع', p[0]|fmt_money) }} · {{ kv_pair('المتبقي', p[1]|fmt_money) }}</p>
+      <p class="payroll-card-extra muted">{{ kv_pair('الأساسي', item.salary_basis|printed_pounds) }} · {{ kv_pair('بعد التناسب', item.base_salary|printed_pounds) }} · {{ kv_pair('المدفوع', p[0]|printed_pounds) }} · {{ kv_pair('المتبقي', p[1]|printed_pounds) }}</p>
     <details><summary>تفاصيل البدلات</summary><ul>{% for row in item.allowances %}<li><span data-no-translate>{{ allowance_label(row.kind, request.state.language) }}</span>: <bdi>{{ row.amount|fmt_money }}</bdi> {% if row.note %}<span data-no-translate>{{ row.note }}</span>{% endif %}</li>{% endfor %}</ul>
     {% if request.state.admin_role in ('system_admin', 'finance') %}<a href="/payroll/items/{{ item.id }}/allowances">جدول البدلات</a>{% endif %}</details>
     {% set cards = deduction_cards.get(item.id) or [] %}
@@ -366,10 +366,10 @@
     {% endfor %}
     <tr>
       <td><strong>الإجمالي</strong></td><td colspan="2"></td>
-      <td><strong>{{ simulation.total_net_before|fmt_money }}</strong></td>
+      <td><strong>{{ simulation.total_net_before|printed_pounds }}</strong></td>
       {% if simulation.totals_complete %}
-      <td><strong>{{ simulation.total_net_after|fmt_money }}</strong></td>
-      <td><strong>{{ simulation.total_net_delta|fmt_money }}</strong></td>
+      <td><strong>{{ simulation.total_net_after|printed_pounds }}</strong></td>
+      <td><strong>{{ simulation.total_net_delta|printed_pounds }}</strong></td>
       <td></td>
       {% else %}
       <td colspan="3"><strong>غير مكتمل: توجد بنود غير ممكنة</strong></td>

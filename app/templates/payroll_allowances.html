@@ -21,7 +21,7 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 <div class="form-grid">{% for code, display_label in catalog %}<label><span data-no-translate>{{ display_label }}</span><input type="number" name="{{ code }}" value="{{ amounts.get(code,'0.00') }}" min="0" max="9999999999.99" step="0.01" required{% if run.status not in ['draft','reopened'] %} disabled{% endif %}></label>{% endfor %}</div>
 <label>اسم وسبب البدل الآخر<input name="other_note" maxlength="200" value="{{ other_note }}"{% if run.status not in ['draft','reopened'] %} disabled{% endif %}></label>
-<p><span>إجمالي البدلات</span>: <strong id="allowance-total">{{ allowance_total|fmt_money }}</strong></p>
+<p><span>إجمالي البدلات</span>: <strong id="allowance-total">{{ allowance_total|printed_pounds }}</strong></p>
 <p>اكتب اسم وسبب البدل الآخر إذا سجلت له مبلغا.</p>
 {% if run.status in ['draft','reopened'] %}<button type="submit">حفظ البدلات</button>{% endif %}
 <a class="button-link" href="/payroll/runs/{{ run.id }}">رجوع لمسير الرواتب</a>

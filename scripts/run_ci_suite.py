@@ -466,6 +466,29 @@ COLLISION_MARKERS=('duplicate key value violates unique constraint','already exi
     'Resolved employee/department selection no longer matches')
 
 
+def session_totals(output):
+    """The counts pytest printed for one session: passed, skipped, failed, errors.
+
+    The log printed the session name and its file count and nothing else, and pytest's own output was kept only when
+    the session failed, so a green suite could not be quoted as a number at all (Main, 11 Dec 2026). This reads the
+    summary pytest already printed; it decides nothing and changes no session's outcome.
+    """
+    import re
+    counts={'passed':0,'skipped':0,'failed':0,'errors':0}
+    for match in re.finditer(r'(\d+) (passed|skipped|failed|error|errors)\b',output or ''):
+        key=match.group(2)
+        counts['errors' if key.startswith('error') else key]=int(match.group(1))
+    return counts
+
+
+def session_totals_line(name,number,total,files,output):
+    """One readable line per session: the name, how many files it ran, and what pytest counted."""
+    counts=session_totals(output)
+    return (f'  session {number}/{total} totals: {files} file(s), '
+            f'{counts["passed"]} passed, {counts["skipped"]} skipped, {counts["failed"]} failed, '
+            f'{counts["errors"]} error(s)')
+
+
 def failed_files(output):
     """The test files pytest named as failed, in order, without duplicates."""
     import re
@@ -545,8 +568,8 @@ def main():
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             try:
-                subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
-                               capture_output=True,text=True,check=True,timeout=SESSION_TIMEOUT)
+                completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
+                                         capture_output=True,text=True,check=True,timeout=SESSION_TIMEOUT)
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                 # A failing session must not silently leave later chunks unrun.
                 output=getattr(exc,'stdout','') or ''
@@ -567,6 +590,8 @@ def main():
                     exc=RuntimeError(f'files still failing alone: {", ".join(still_failing)}')
                 suite_failures.append((name,number,exc))
                 print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
+            else:
+                print(session_totals_line(name,number,total,len(group),getattr(completed,'stdout','') or ''),flush=True)
         print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
               f'{len(isolated_on_retry)} isolated on retry',flush=True)
         if suite_failures:

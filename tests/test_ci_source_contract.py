@@ -801,3 +801,19 @@ def test_the_windows_compatibility_job_runs_when_what_it_reads_changes():
     text = WINDOWS_COMPATIBILITY.read_text(encoding='utf-8')
     assert "'verification/windows_runtime_compatibility/**'" in text
     assert '.github/workflows/windows-runtime-compatibility.yml' in text
+
+
+def test_every_green_session_prints_its_own_totals():
+    """A green session used to print its file count and nothing else, so no readable number existed on success.
+
+    The line is read from pytest's own summary and decides nothing: the session has already passed by the time it
+    prints. This pins the parser and the shape of the line (Main, 11 Dec 2026).
+    """
+    from scripts.run_ci_suite import session_totals, session_totals_line
+
+    counts = session_totals("===== 12 passed, 2 skipped, 1 warning in 3.42s =====")
+    assert counts == {"passed": 12, "skipped": 2, "failed": 0, "errors": 0}
+    line = session_totals_line("payroll", 3, 7, 4, "===== 40 passed, 1 skipped in 9.10s =====")
+    assert line == "  session 3/7 totals: 4 file(s), 40 passed, 1 skipped, 0 failed, 0 error(s)"
+    assert session_totals("===== 2 failed, 10 passed in 4.00s =====")["failed"] == 2
+    assert session_totals("===== no tests ran in 0.01s =====")["passed"] == 0
