@@ -287,3 +287,21 @@ not exist.
 
 Reverting the two templates was the right temporary move (do not break green), not the fix. Five pinned orphans is an
 acceptable transitional state, not a final one: the target is zero, and those five are the remaining work.
+
+### The shared neutral-error partial, and the test that keeps new screens from forgetting it
+
+Ordered 11 Dec 2026. One shared partial holds the neutral line; every template that can print an error code includes
+it at the end of its branches, and code `1` (the `owner_message` fallback) goes to that partial like any unknown code,
+not to a screen's "record not found" sentence. The routes send an explicit `failed` for `SQLAlchemyError`.
+
+The structural test is written against the rule, not the shape of a branch chain: a template may end in `{% else %}` or
+run independent `{% if %}`s (`accounts.html` does), and both owe the include. Three conditions on it:
+
+1. The set of templates under test is not "the templates that contain `error ==`". Take the union of that set with the
+   templates the external-source matcher proves reachable (routes that render a template and carry a code). If the two
+   sets differ, the test prints both counts and fails when either set has a template the other lacks. The failure that
+   hurts is a template nobody remembered receives a code.
+2. The test prints its coverage numbers at the end: templates inspected, how many carry the include, how many were
+   rejected. Zero fails. With a mutation: remove the include from one template and the test must go red.
+3. The rule the test enforces is "can print an error code ⇒ includes the neutral partial", so a screen with no
+   `{% else %}` at all is still covered.
