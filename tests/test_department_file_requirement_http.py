@@ -277,3 +277,52 @@ def test_a_day_the_notes_cannot_describe_says_so_and_points_at_the_sources(payro
     with c.test_session_factory() as db:
         assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
         assert db.scalars(select(LeaveRegisterEntry)).all() == []
+
+
+@pytest.mark.usefixtures("payroll_client")
+def test_a_month_refused_for_unapproved_days_links_to_the_review_screen(request):
+    """The refusal that says "there are days that are not approved" must offer the screen where they are approved.
+
+    HR read the sentence on a bare error page with no way to reach the days except by remembering the screen
+    (Main, 11 Dec 2026)."""
+    c = request.getfixturevalue("payroll_client")
+    login(c)
+    with c.test_session_factory.begin() as db:
+        month = db.scalar(select(AttendanceMonth))
+        month.status = "under_review"
+        month_id = month.id
+        db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=1, work_date=date(2026, 10, 1),
+            program_import_batch_id=month.program_import_batch_id,
+            fingerprint_import_batch_id=month.fingerprint_import_batch_id, status="needs_review"))
+        for batch in db.scalars(select(AttendanceImportBatch)):
+            batch.status = "parsed"
+    tok = csrf(c.get("/attendance/months"))
+    data = {"csrf_token": tok, "reason": "approved", "coverage_confirmed": "true"}
+
+    # The browser sends Accept: text/html, and that is what makes the refusal a page rather than JSON.
+    html = {"accept": "text/html"}
+    # The case that must not carry the link first: a refusal about the reason typed, not about the days.
+    short = c.post(f"/attendance/months/{month_id}/approve",
+                   data={**data, "reason": "ab"}, headers=html, follow_redirects=False)
+    assert short.status_code == 400
+    assert 'href="/attendance/review"' not in short.text
+
+    refused = c.post(f"/attendance/months/{month_id}/approve", data=data, headers=html, follow_redirects=False)
+    assert refused.status_code == 400
+    assert 'href="/attendance/review"' in refused.text
+    assert "مراجعة الأيام غير المعتمدة" in refused.text
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceMonth, month_id).status == "under_review"
+
+
+def test_the_month_refusal_link_is_in_the_page_language():
+    from app.month_approval_refusal import month_approval_action
+
+    path, label = month_approval_action(ValueError("attendance_month_has_unapproved_daily_records"))
+    assert path == "/attendance/review"
+    from app.i18n import translate_text
+    for language, expected in (("en", "Review the days that are not approved"),
+                               ("zh", "复核未批准的日期")):
+        assert translate_text(label, language) == expected
+    # A refusal with no screen behind it carries no link rather than a guessed one.
+    assert month_approval_action(ValueError("attendance_month_already_approved")) is None

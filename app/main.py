@@ -1041,7 +1041,8 @@ def _allowance_gap_names(db, run, items):
 
 
 def _friendly_error_page(request: Request, status_code: int, heading: str, body: str,
-                         details: str = "") -> HTMLResponse:
+                         details: str = "", action_path: str | None = None,
+                         action_label: str | None = None) -> HTMLResponse:
     """Standalone trilingual error page. Strings are Arabic source, translated here."""
     import html as _html
     from app.i18n import translate_text
@@ -1092,6 +1093,9 @@ def _friendly_error_page(request: Request, status_code: int, heading: str, body:
         f"<h1>{heading}</h1><p>{body}</p>"
         # Names and codes are not interface text: they print as data, in the page's own direction.
         + (f"<p class=\"detail\" dir=\"auto\">{_html.escape(details)}</p>" if details else "")
+        # The screen that fixes this refusal, when the refusal names one.
+        + ("<a href=\"" + _html.escape(action_path, quote=True) + "\">"
+           + _html.escape(translate_text(action_label, language)) + "</a> " if action_path and action_label else "")
         + back_link
         + "<a href=\"/\">" + home + "</a></div></body></html>"
     )
@@ -1130,6 +1134,8 @@ async def authentication_exception_handler(request: Request, exc: HTTPException)
             fallback = "الرابط غير صحيح أو الصفحة انتقلت. ارجع إلى الرئيسية وأكمل من هناك."
         return _friendly_error_page(
             request, exc.status_code, heading, detail if has_arabic_reason else fallback,
+            action_path=getattr(exc, "action_path", None),
+            action_label=getattr(exc, "action_label", None),
         )
     from fastapi.responses import JSONResponse
     detail = exc.detail
@@ -2624,7 +2630,13 @@ def attendance_month_approve(
                 reason=reason, coverage_confirmed=coverage_confirmed,
             )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=reason_for(exc, request)) from exc
+        from app.month_approval_refusal import month_approval_action
+
+        error = HTTPException(status_code=400, detail=reason_for(exc, request))
+        action = month_approval_action(exc)
+        if action:
+            error.action_path, error.action_label = action
+        raise error from exc
     return RedirectResponse("/attendance/months", status_code=303)
 
 

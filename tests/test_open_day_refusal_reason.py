@@ -46,3 +46,28 @@ def test_every_sentence_is_answered_in_english_and_chinese():
         sentence = match.group(1).strip()
         assert EN.get(sentence), f'{code} has no English sentence'
         assert ZH.get(sentence), f'{code} has no Chinese sentence'
+
+
+def test_every_open_day_refusal_sentence_reaches_the_english_and_chinese_pages():
+    """The six refusals are the place a person most needs to understand. A branch whose sentence has no translation
+    leaves an Arabic paragraph on an English or Chinese page (Mo has three languages on every screen; Main, 11 Dec
+    2026).
+
+    The sentences are read from the template itself, so a seventh branch cannot be added without its translation.
+    """
+    import pathlib
+    import re
+
+    from app.i18n import translate_text
+
+    template = (pathlib.Path(__file__).resolve().parents[1]
+                / "app/templates/leave_departments.html").read_text(encoding="utf-8")
+    branches = re.findall(r'error == "(resolve_[a-z]+)" %\}(.*?)\{% elif', template, re.DOTALL)
+    sentences = {code: text.strip() for code, text in branches}
+    assert set(CODES) == set(sentences), (set(CODES) ^ set(sentences))
+    arabic = re.compile(r"[\u0600-\u06ff]")
+    for code, sentence in sorted(sentences.items()):
+        for language in ("en", "zh"):
+            shown = translate_text(sentence, language)
+            assert shown != sentence, (code, language, "has no translation")
+            assert not arabic.search(shown), (code, language, "still carries Arabic letters: " + shown)
