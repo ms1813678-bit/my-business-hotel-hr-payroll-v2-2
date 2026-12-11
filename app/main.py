@@ -240,8 +240,10 @@ def _save_report_copy(content: bytes, extension: str, start_date: date, end_date
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         try:
             REPORTS_DIR.chmod(0o700)
-        except OSError:
-            pass
+        except OSError as exc:
+            # The report files are payroll copies. A directory other users can read is a real exposure, so it is said
+            # out loud instead of passing (11 Dec 2026).
+            logging.getLogger(__name__).warning("reports directory could not be restricted to its owner: %s", exc)
         employee_part = f"employee-{employee_id}" if employee_id is not None else "all-employees"
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         filename = f"MY_HR_Report_{start_date.isoformat()}_{end_date.isoformat()}_{employee_part}_{stamp}_{kind}_{uuid4().hex[:8]}.{extension}"
@@ -250,15 +252,15 @@ def _save_report_copy(content: bytes, extension: str, start_date: date, end_date
             report_file.write(content)
         try:
             destination.chmod(0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            logging.getLogger(__name__).warning("report file could not be restricted to its owner: %s", exc)
         return destination
     except OSError as exc:
         if destination is not None:
             try:
                 destination.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as exc:
+                logging.getLogger(__name__).warning("a partial report was left behind: %s", exc)
         raise HTTPException(status_code=503, detail="تعذر حفظ نسخة التقرير محليًا. تحقق من صلاحيات ومساحة مجلد التقارير.") from exc
 
 
@@ -275,8 +277,10 @@ def _cleanup_expired_security_roster_files(now: float | None = None) -> int:
                 removed += 1
         except FileNotFoundError:
             continue
-        except OSError:
-            # A transient filesystem problem must not stop the cleanup loop.
+        except OSError as exc:
+            # A transient filesystem problem must not stop the cleanup loop, and one line per file would be noise on a
+            # bad filesystem: debug, with the name, so the trail exists when someone looks (11 Dec 2026).
+            logging.getLogger(__name__).debug("staged roster file could not be removed: %s (%s)", candidate, exc)
             continue
     return removed
 
@@ -605,7 +609,11 @@ def _printed_payslip_lines(items):
     for item in items:
         try:
             lines[item.id] = printed_payslip_lines(item)
-        except PayslipDoesNotAddUpError:
+        except PayslipDoesNotAddUpError as exc:
+            # The card falls back to the stored figures when no printed line exists, so without this line the screen
+            # showed a payslip that does not add up as if it did (11 Dec 2026). The visible marker on the card is its
+            # own item; this is the trail the reviewer follows.
+            logging.getLogger(__name__).warning("printed payslip does not add up, item %s: %s", item.id, exc)
             continue
     return lines
 
@@ -1902,8 +1910,8 @@ def _stage_security_roster(raw: bytes, request: Request) -> str:
     SECURITY_ROSTER_STAGING_DIR.mkdir(parents=True, exist_ok=True)
     try:
         SECURITY_ROSTER_STAGING_DIR.chmod(0o700)
-    except OSError:
-        pass
+    except OSError as exc:
+        logging.getLogger(__name__).warning("the roster staging directory could not be restricted: %s", exc)
     now = time_module.time()
     _cleanup_expired_security_roster_files(now)
     token = secrets.token_urlsafe(32)
@@ -1911,8 +1919,8 @@ def _stage_security_roster(raw: bytes, request: Request) -> str:
     path.write_bytes(raw)
     try:
         path.chmod(0o600)
-    except OSError:
-        pass
+    except OSError as exc:
+        logging.getLogger(__name__).warning("a staged roster file could not be restricted to its owner: %s", exc)
     request.session["security_roster_stage"] = token
     return token
 
@@ -5073,14 +5081,18 @@ def _list_latest_report_files(limit: int = 10) -> list[dict]:
                 _REPORT_FILE_NAME_RE.match(entry.name) or _REPORT_FILE_NAME_LEGACY_RE.match(entry.name)
             )
         ]
-    except OSError:
+    except OSError as exc:
+        # An unreadable reports folder looked exactly like an empty one on the screen (11 Dec 2026).
+        logging.getLogger(__name__).warning("the reports directory could not be listed: %s", exc)
         return []
     entries.sort(key=lambda entry: entry.stat().st_mtime, reverse=True)
     files = []
     for entry in entries[:limit]:
         try:
             stat = entry.stat()
-        except OSError:
+        except OSError as exc:
+            logging.getLogger(__name__).debug("a report file disappeared while the list was built: %s (%s)",
+                                              entry, exc)
             continue
         # The name pattern is anchored: MY_HR_Report_<start>_<end>_…, so the
         # date offsets are safe for a friendly display label.
