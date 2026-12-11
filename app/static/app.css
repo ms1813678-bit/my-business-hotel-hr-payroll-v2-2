@@ -689,8 +689,11 @@ html[dir="ltr"] textarea {
 .dept-row td { background: var(--primary-soft); font-weight: 800; border-top: 2px solid #e5d9b8; }
 /* A header is read as words, not as a string to squeeze in: the renamed allowances column («البدلات والحوافز وبدل
    الإجازات») broke «الحوافز» across two lines in a narrow cell, and a broken Arabic word reads as two words
-   (11 Dec 2026). keep-all stops a break inside a word; the cell still wraps between its words. */
-.report-table thead th { word-break: keep-all; white-space: normal; }
+   (11 Dec 2026). `normal` everywhere is what does it: Arabic breaks only between words, and Chinese - which breaks
+   anywhere - wraps instead of running over the next column. `keep-all` was the first attempt and it blocked the
+   Chinese from wrapping at all, so «津贴、奖金与假期津贴» printed on top of its neighbour (measured, 11 Dec 2026). The
+   break that started this was `overflow-wrap: break-word`, not the normal mode. */
+.report-table thead th { word-break: normal; overflow-wrap: normal; white-space: normal; }
 .report-table tbody tr:nth-child(even) td { background: #fbfaf6; }
 .report-table tbody tr.dept-row td, .report-table tbody tr.totals-row td { background: inherit; }
 .totals-row td { font-weight: 800; background: #fdf6e4 !important; border-top: 2px solid #c9a227; }

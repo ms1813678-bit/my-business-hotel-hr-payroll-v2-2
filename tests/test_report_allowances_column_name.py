@@ -41,5 +41,11 @@ def test_a_report_header_wraps_between_its_words_and_never_inside_one():
     rule = re.search(r"\.report-table thead th \{([^}]*)\}", css)
     assert rule, "the report header rule is gone"
     body = rule.group(1)
-    assert "word-break: keep-all" in body, "a report header can break a word in half again"
+    # Both languages at once: Arabic must not break inside a word, and Chinese must wrap rather than run over the
+    # column beside it. `normal` gives both; `keep-all` fixed the Arabic and blocked the Chinese (measured on the
+    # rendered pages at 1280, 11 Dec 2026).
+    assert "word-break: normal" in body, "a report header can break a word in half again"
+    assert "overflow-wrap: normal" in body, "the header may break a word in half again"
     assert "white-space: normal" in body, "the header stopped wrapping between its words"
+    assert "keep-all" not in body, (
+        "keep-all stops Chinese from wrapping, so its header runs over the column beside it")
