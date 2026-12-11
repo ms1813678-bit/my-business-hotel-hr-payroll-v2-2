@@ -432,9 +432,11 @@ def test_certificate_english_words_describe_the_printed_figure():
     english = en[2]
     assert '5,001' in english
     assert 'Piastre' not in english
-    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One" - and the words inside
-    # the parenthesis no longer repeat the currency the sentence already names (CERT-F).
-    assert '5,001 Egyptian Pounds (Five Thousand and One)' in english
+    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One". 11 Dec 2026: the words
+    # name the currency and the sentence around them does not, so it reads once - «5,001 (Five Thousand and One
+    # Egyptian Pounds)» - and never twice in the same line.
+    assert '5,001 (Five Thousand and One Egyptian Pounds)' in english
+    assert english.count('Egyptian Pounds') == 1, english
     # The Arabic words already followed the printed figure and still do. 9 Dec 2026: on the certificate the
     # parenthesis names no currency at all (CERT-F). 10 Dec 2026: 5,001 is one number, so it reads «خمسة آلاف وواحد»
     # instead of the head plus a one-pound tail.

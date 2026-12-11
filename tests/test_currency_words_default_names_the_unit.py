@@ -1,7 +1,7 @@
 """An amount in words always names the currency, and there is no way to ask it not to (11 Dec 2026).
 
 This file used to guard a default: `currency_words(amount, unit=True)`, with the certificate passing `unit=False` by
-name because its sentence named the currency. Main's decision on the reviewer's finding removed the choice: 5,002 read
+name because its sentence named the currency. The decision on the reviewer's finding removed the choice: 5,002 read
 «خمسة آلاف وجنيهان» on the receipt and «خمسة آلاف واثنان» on the certificate, and the certificate without the currency
 name is the ambiguous one. So the parameter is gone, and this file holds that: a flag that comes back fails here before
 it can print words a bank cannot read.

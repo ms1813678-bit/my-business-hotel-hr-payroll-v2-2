@@ -4,7 +4,7 @@ The reviewer found two shapes for the same control: `_header_language_picker.htm
 page's language, and `_language_picker.html`, which names them natively. The second one was included by no template -
 it was dead code that still looked like a live alternative.
 
-Main's decision: one file, and the names stay in the page's language, because Mo's rule «كل صفحة بلغتها من غير خلط»
+The decision of 11 Dec 2026: one file, and the names stay in the page's language, because Mo's rule «كل صفحة بلغتها من غير خلط»
 is written and its only stated exceptions are the hotel name and the logo. A native-name picker would put the Arabic
 word «العربية» on an English page, and the language-purity guard forbids exactly that.
 """

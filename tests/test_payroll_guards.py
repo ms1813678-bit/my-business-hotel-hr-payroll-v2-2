@@ -1509,6 +1509,11 @@ def test_the_run_page_has_a_branch_for_every_code_a_route_sends_to_it():
         source = path.read_text(encoding='utf-8')
         sent |= set(re.findall(r'/payroll/runs/\{run_id\}\?error=([a-z_]+)', source))
         sent |= set(re.findall(r'f"/payroll/runs/\{run_id\}\?error=([a-z_]+)', source))
+        # A refusal that names its code at the raise is sent as `{code}`, so the literal scan above cannot see it.
+        # Only codes that land on THIS page count here: PayrollCreateError is raised on the create route, whose codes
+        # belong to payroll.html, and counting them here would demand a branch on the wrong page.
+        if 'payroll/runs/' in source:
+            sent |= set(re.findall(r'PayrollCreateError\(["\']([a-z_]+)["\']', source))
     assert sent, 'the scan found no literal code sent to the run page; the scan is broken, not the page'
 
     unhandled = sorted(sent - handled)

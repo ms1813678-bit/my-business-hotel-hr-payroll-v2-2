@@ -119,6 +119,9 @@ def codes_in_tree(tree: ast.AST) -> set[str]:
 # it. An entry that finds nothing is a failure, not a quiet zero: the list is part of the guard, not a back door.
 EXTERNAL_SOURCES = (
     ('AdvanceError("code", ...)', 'app/advance_workflow.py', 'AdvanceError'),
+    # The month refusals name their code at the raise, so the payroll route sends `{code}` and no URL literal carries
+    # it. Without this entry the four create codes read as dead branches on payroll.html (11 Dec 2026).
+    ('PayrollCreateError("code", ...)', 'app/payroll_workflow.py', 'PayrollCreateError'),
     ('AllowanceError("code", ...)', 'app/payroll_allowances.py', 'AllowanceError'),
     ('LeaveDraftError("code", ...)', 'app/leave_workflow.py', 'LeaveDraftError'),
     ('STAFF_ACTION_CREATE_FIELDS values', 'app/main.py', 'STAFF_ACTION_CREATE_FIELDS'),

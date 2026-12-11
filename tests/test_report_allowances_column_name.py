@@ -2,7 +2,7 @@
 
 The column sums the leave-balance allowance, which the breakdown prints on its own line below it, so a row with 450 of
 leave allowance and 550 of incentives read a column of 1,000 over a breakdown of 550 and 450. No money was duplicated:
-the name was the only thing missing. Main's decision: rename the column, move nothing.
+the name was the only thing missing. The decision of 11 Dec 2026: rename the column, move nothing.
 """
 from app.i18n import translate_text
 from app.report_builder import PAYROLL_FIELD_DEFS

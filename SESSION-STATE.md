@@ -346,6 +346,6 @@ cleanup campaign.
 ## Dead refusals left dead, on purpose (11 Dec 2026)
 
 `app/clearance_dues.py:77-91` and `:165-171`, and `app/clearance_net_dues.py:102-104`, define refusals that no
-production code raises: the only references are tests. Main's order is to leave them until after the freeze - the
+production code raises: the only references are tests. The order of 11 Dec 2026 is to leave them until after the freeze - the
 freeze is closer than the cleanup, and deleting a refusal is a change to a money screen's vocabulary, not a tidy-up.
 Recorded here so the next reader knows they are known, not missed.

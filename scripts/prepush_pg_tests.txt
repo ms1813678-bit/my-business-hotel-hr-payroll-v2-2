@@ -8,3 +8,4 @@
 tests/test_clearance_gate_pg.py
 tests/test_leave_carry_gate_pg.py
 tests/test_manual_opening_fullpath.py
+tests/test_payroll_allowances_pg.py

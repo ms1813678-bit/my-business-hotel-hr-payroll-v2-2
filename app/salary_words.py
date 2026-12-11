@@ -127,7 +127,7 @@ def currency_words(amount):
     There is no flag to leave it out. A caller that could ask for a bare number produced words without «جنيه» on a
     paper an employee hands to a bank, and the sentence around them cannot be relied on to name it: the salary
     certificate said «جنيه مصري فقط» beside words that named nothing, so the same figure read two ways on two papers
-    (Main's decision, 11 Dec 2026). Every caller now prints the named form and takes the currency name out of its own
+    (decision of 11 Dec 2026). Every caller now prints the named form and takes the currency name out of its own
     sentence instead.
     """
     amount = Decimal(amount)

@@ -4,7 +4,7 @@ History, because this file pinned the opposite rule twice:
 - 15:12 10 Dec  Instinct: default `unit=False`, every caller leaves the currency out.
 - 16:09 10 Dec  Instinct: the default is `unit=True`, and the certificate is the exception by name, because its own
   sentence already says «جنيه مصري فقط» / «埃及镑» / "Egyptian Pounds".
-- 11 Dec  Main's decision on the reviewer's finding: one style everywhere, the named one. 5,002 read «خمسة آلاف وجنيهان»
+- 11 Dec  the decision on the reviewer's finding: one style everywhere, the named one. 5,002 read «خمسة آلاف وجنيهان»
   on the receipt and the advance form and «خمسة آلاف واثنان» on the certificate, which goes to a bank. The certificate
   without the currency name is the ambiguous one, so the certificate says «جنيهان» too.
 
