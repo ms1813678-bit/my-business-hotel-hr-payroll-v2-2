@@ -90,6 +90,8 @@ def build_pre_payroll_review(
             "coverage_unproven": [],
             "unusual_deductions": [],
             "insufficient_baseline": [],
+            # Days payroll never charges lateness for, because no schedule stands behind their window (11 Dec 2026).
+            "uncharged_lateness": [],
             "heuristics": {
                 "ratio_threshold": str(ratio_threshold),
                 "abs_floor": str(abs_floor),
@@ -107,6 +109,15 @@ def build_pre_payroll_review(
         ).all()
         report["has_items"] = len(items) > 0
         start, end = _month_bounds(month)
+        from app.payroll_lateness_visibility import uncharged_lateness
+        for row in uncharged_lateness(db, start.date(), end.date()):
+            employee = row["employee"]
+            report["uncharged_lateness"].append({
+                "employee_code": getattr(employee, "code", None),
+                "employee_name": getattr(employee, "full_name", None),
+                "days": len(row["dates"]),
+                "dates": [day.isoformat() for day in row["dates"]],
+            })
         for item in items:
             unsettled = db.scalars(
                 select(AttendanceDailyRecord)
@@ -287,6 +298,18 @@ def format_pre_payroll_review(report: dict[str, Any], language: str = "ar") -> s
             "Source: the local payroll run, its items, and daily attendance records. The final decision belongs to the HR administrator.",
             "来源：本地工资批次、工资条目和每日考勤记录。最终决定权在人力资源管理员。"))
         return "\n".join(lines)
+
+    uncharged = report.get("uncharged_lateness") or []
+    if uncharged:
+        lines.append(_msg(language,
+            f"التأخير مش محتسب لعدم وجود جدول شفتات معتمد ({len(uncharged)} موظف). خصم التأخير المعروض لا يشمل هذه الأيام:",
+            f"Lateness is not charged for want of an approved shift schedule ({len(uncharged)} employee(s)). The lateness deduction shown does not include these days:",
+            f"因缺少已批准的排班表，迟到未计扣（{len(uncharged)} 名员工）。显示的迟到扣款不包含这些日期："))
+        for entry in uncharged:
+            lines.append(_msg(language,
+                f"{entry['employee_code']} — {entry['employee_name']} · {entry['days']} يوم · " + "، ".join(entry["dates"]),
+                f"{entry['employee_code']} — {entry['employee_name']} · {entry['days']} day(s) · " + ", ".join(entry["dates"]),
+                f"{entry['employee_code']} — {entry['employee_name']} · {entry['days']} 天 · " + "、".join(entry["dates"])))
 
     unsettled = report["unsettled_attendance"]
     if unsettled:

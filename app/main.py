@@ -181,6 +181,7 @@ from app.backup_alert import days_since_success, is_stale, notify_if_stale
 from app.department_file_requirement import MissingDepartmentFilesError, missing_department_files
 from app.payroll_blockers import PayrollBlocked, refusal_message
 from app.overtime_day_award import MonthlyOvertimeReasonRequired
+from app.payroll_lateness_visibility import visibility as lateness_visibility
 from app.payroll_workflow import PayrollReviewRecordMissingError
 from app.payroll_register import PayrollRegisterNotReadable
 from app.payroll_carry_in import release_carry_in
@@ -4122,6 +4123,11 @@ def payroll_run_page(
                 # like a month of zeroes. The screen names those employees before HR approves.
                 "allowance_gap_names": _allowance_gap_names(db, run, items),
                 "missing_employees": missing_employees,
+                # A day whose window has no schedule behind it is never charged lateness; the screen says so before
+                # HR reads the net, and it counts days, never minutes (11 Dec 2026).
+                "lateness_uncharged": lateness_visibility(
+                    db, run.period_start, run.period_end, getattr(request.state, "language", "ar"),
+                    lambda employee: _name_label(employee, getattr(request.state, "language", "ar"))),
                 "totals": totals,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),

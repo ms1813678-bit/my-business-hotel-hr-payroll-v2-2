@@ -56,6 +56,12 @@
     <p><span>تنبيه: موظفون لهم فترة خدمة نشطة في هذا الشهر غير مشمولين في هذا المسير:</span> {{ missing_employees|join('، ' if request.state.language == 'ar' else ('、' if request.state.language == 'zh' else ', ')) }}. <span>راجع إدراجهم قبل الاعتماد حتى لا تفوت مستحقاتهم.</span></p>
   </section>
   {% endif %}
+  {% if lateness_uncharged %}
+  <section class="notice">
+    <p>{{ lateness_uncharged.sentence }}</p>
+    <ul>{% for line in lateness_uncharged.lines %}<li>{{ line }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
   <form method="post" action="/payroll/runs/{{ run.id }}/approve" class="inline-form">
       {% if monthly_overtime_reason_needed %}<label>سبب تجاوز زيادة الحضور<span class="field-hint">مثال: اشتغل يوم 12 فبراير 8 ساعات زيادة بموافقة المدير، والساعات مسجلة شهريًا.</span><textarea name="reason" maxlength="2000" required></textarea></label>{% endif %}
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">اعتماد المسير</button>

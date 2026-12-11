@@ -368,3 +368,45 @@ def test_the_review_answer_prints_money_the_way_the_screens_do():
     assert "1,400.00 EGP vs previous average 300.00" in text
     assert "1,250.00" in text
     assert report["unusual_deductions"][0]["current_deductions"] == "1400.00"   # the stored figure is untouched
+
+
+def test_lateness_the_rule_never_charges_is_named_with_days_not_minutes(monkeypatch):
+    """The notice calls the payroll rule instead of restating it, and counts days (11 Dec 2026).
+
+    A day whose window came from the schedule is charged lateness and must not be named here; a window the punch
+    inferred, or a row from before the source existed, is never charged and must be. The last assertion reads the
+    rule the payroll engine itself uses, so a second copy of the condition in the notice fails this test.
+    """
+    from app.payroll_workflow import lateness_is_chargeable
+
+    engine, factory = _session()
+    try:
+        with factory() as db:
+            emp = _employee(db)
+            run = _run(db, date(2026, 11, 1))
+            _item(db, run, emp)
+
+            def at(day, hour):
+                return datetime(2026, 11, day, hour)
+
+            for day, source in ((2, "schedule"), (3, "inferred"), (4, None)):
+                db.add(AttendanceDailyRecord(
+                    schedule_source=source, employee_id=emp.id, work_date=date(2026, 11, day),
+                    status="approved", scheduled_start_at=at(day, 8), scheduled_end_at=at(day, 16),
+                    first_clock_in=at(day, 9), last_clock_out=at(day, 16)))
+            db.commit()
+        _patched(factory, monkeypatch)
+        report = review.build_pre_payroll_review(date(2026, 11, 1))
+        rows = report["uncharged_lateness"]
+        assert len(rows) == 1
+        assert rows[0]["dates"] == ["2026-11-03", "2026-11-04"]
+        assert rows[0]["days"] == 2
+        text = review.format_pre_payroll_review(report, "ar")
+        assert "التأخير مش محتسب" in text
+        assert "2026-11-03" in text and "2026-11-02" not in text
+        with factory() as db:
+            for record in db.query(AttendanceDailyRecord).all():
+                named = record.work_date.isoformat() in rows[0]["dates"]
+                assert named is (not lateness_is_chargeable(record))
+    finally:
+        engine.dispose()

@@ -796,3 +796,26 @@ def test_the_month_warning_and_the_dashboard_chart_read_the_cairo_calendar_not_t
     assert 'title="2027-01:' in dashboard.text, "the chart counted its six months from the host clock, not Cairo"
     assert 'title="2026-08:' in dashboard.text, "the chart's oldest month is not six months back from Cairo's"
     assert 'title="2026-07:' not in dashboard.text
+
+
+def test_the_run_page_says_which_days_payroll_never_charges_lateness(payroll_client):
+    """The zero is visible before the net, and it counts days (11 Dec 2026).
+
+    A day whose window the punch inferred is never charged lateness. Left unsaid, the run page showed a lateness
+    deduction that silently left those days out. The notice names them, above the payroll details table.
+    """
+    client = payroll_client
+    login(client)
+    run_id = create_test_payroll_run(client)
+    with client.test_session_factory.begin() as db:
+        db.add(AttendanceDailyRecord(
+            schedule_source="inferred", employee_id=client.test_employee_id, work_date=date(2026, 10, 6),
+            status="approved", scheduled_start_at=datetime(2026, 10, 6, 8, 0),
+            scheduled_end_at=datetime(2026, 10, 6, 16, 0),
+            first_clock_in=datetime(2026, 10, 6, 9, 0), last_clock_out=datetime(2026, 10, 6, 16, 0)))
+    page = client.get("/payroll/runs/%d" % run_id)
+    assert page.status_code == 200
+    html = page.text
+    assert "التأخير مش محتسب لعدم وجود جدول شفتات معتمد" in html
+    assert "2026-10-06" in html
+    assert html.index("التأخير مش محتسب") < html.index("تفاصيل الرواتب")
