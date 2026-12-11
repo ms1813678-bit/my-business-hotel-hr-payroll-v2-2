@@ -2287,7 +2287,11 @@ def attendance_review_page(
             ).all()
         )
         records = []
-        from app.department_mismatch_review import notes_payload, rest_day_decisions_apply, rest_day_state
+        from app.department_mismatch_review import (
+            notes_payload,
+            rest_day_decisions_apply,
+            rest_day_state,
+        )
 
         _day_dates = {record.work_date for record, _ in rows}
         _holiday_dates = set(db.scalars(select(LeaveHoliday.holiday_date).where(

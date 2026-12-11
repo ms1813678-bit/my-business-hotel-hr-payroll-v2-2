@@ -775,8 +775,7 @@ REST_DAY_CASES = [
     ({'code': None, 'issues': [{'code': 'official_holiday_but_punched',
                                 'difference': {'fingerprint': '08:02-16:05'}}]}, False, True,
      'a punch on a recorded official holiday is a rest-day item'),
-    ({}, False, False, 'notes this app did not write cannot make the day a rest day: the row stays open and the screen '
-                       'asks for the missing source'),
+    ({}, False, False, 'notes this app did not write cannot make the day a rest day: the row stays open and the screen asks for the missing source'),
     ({'code': 'A'}, True, False, 'the holiday flag and the leave code together are still a leave day'),
 ]
 
