@@ -687,6 +687,10 @@ html[dir="ltr"] textarea {
 .sum-item span { font-size: 13px; color: var(--text-muted); font-weight: 700; }
 .sum-item strong { font-size: 20px; font-weight: 800; }
 .dept-row td { background: var(--primary-soft); font-weight: 800; border-top: 2px solid #e5d9b8; }
+/* A header is read as words, not as a string to squeeze in: the renamed allowances column («البدلات والحوافز وبدل
+   الإجازات») broke «الحوافز» across two lines in a narrow cell, and a broken Arabic word reads as two words
+   (11 Dec 2026). keep-all stops a break inside a word; the cell still wraps between its words. */
+.report-table thead th { word-break: keep-all; white-space: normal; }
 .report-table tbody tr:nth-child(even) td { background: #fbfaf6; }
 .report-table tbody tr.dept-row td, .report-table tbody tr.totals-row td { background: inherit; }
 .totals-row td { font-weight: 800; background: #fdf6e4 !important; border-top: 2px solid #c9a227; }

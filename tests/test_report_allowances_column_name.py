@@ -29,3 +29,17 @@ def test_the_summary_line_uses_the_same_name_as_the_column():
     assert source.count('("' + COLUMN + '", "allowances")') == 2, (
         "the PDF and the Excel summary lines no longer carry the column's own name")
     assert '("البدلات والحوافز", "allowances")' not in source, "a summary line still uses the short name"
+
+
+def test_a_report_header_wraps_between_its_words_and_never_inside_one():
+    """The renamed header broke «الحوافز» across two lines in a narrow cell, and a broken Arabic word reads as two
+    words (11 Dec 2026). The screenshots at 1280 are the proof; this holds the rule that produced them."""
+    import pathlib
+    import re
+
+    css = pathlib.Path("app/static/app.css").read_text(encoding="utf-8")
+    rule = re.search(r"\.report-table thead th \{([^}]*)\}", css)
+    assert rule, "the report header rule is gone"
+    body = rule.group(1)
+    assert "word-break: keep-all" in body, "a report header can break a word in half again"
+    assert "white-space: normal" in body, "the header stopped wrapping between its words"
