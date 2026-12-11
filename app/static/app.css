@@ -704,6 +704,21 @@ html[dir="ltr"] textarea {
 .cmp li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 0; border-bottom: 1px dashed var(--border); list-style: none; }
 .cmp li:last-child { border-bottom: none; }
 .cmp-head { font-size: 12px; font-weight: 800; color: var(--text-muted); margin: 12px 0 4px; }
+
+/* The report reads top-down: the summary as one strip across the page, then the table at full width, then the
+   comparison. The narrow two-column split cut the table off at the fold (11 Dec 2026, decision of 11 Dec 2026). */
+.report-summary-strip .sum-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 24px; }
+.report-summary-strip .sum-item { flex-direction: column; align-items: flex-start; gap: 4px; border-bottom: none; padding: 6px 0; }
+/* The figure and its unit read as one token: the unit inherits the figure's size and colour, and it cannot wrap
+   away from the number (measured on both languages, 11 Dec 2026). */
+.report-summary-strip .sum-item strong { white-space: nowrap; }
+.report-summary-strip .sum-item strong span { font-size: inherit; color: inherit; font-weight: inherit; }
+.report-comparison-card { max-width: 460px; }
+.report-comparison-card--empty { max-width: 340px; }
+@media print {
+  .report-summary-strip .sum-item { border-right: none; }
+  .report-comparison-card, .report-comparison-card--empty { max-width: none; }
+}
 .breakdown-row td { background: #fdfcf8; padding: 0 14px 12px; }
 .breakdown-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
 .breakdown-table th, .breakdown-table td { padding: 5px 8px; border-bottom: 1px dashed var(--border); text-align: start; }

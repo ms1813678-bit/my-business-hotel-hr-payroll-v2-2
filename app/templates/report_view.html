@@ -29,8 +29,15 @@
 {% if result.empty %}
 <div class="card"><p class="muted" style="margin:0;">لا توجد بيانات مطابقة لهذا الاختيار في الفترة المحددة.</p></div>
 {% else %}
-<div class="split">
-  <div class="card report-details-card" style="margin-bottom:0;">
+<div class="card report-summary-strip">
+  <h2>الملخص</h2>
+  <div class="sum-strip">
+    {% for label, value in result.summary %}
+    <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }}&nbsp;<span>ج.م</span>{% else %}{{ value if value is string else value|fmtcount }}{% endif %}</strong></div>
+    {% endfor %}
+  </div>
+</div>
+<div class="card report-details-card">
     <h2>التفاصيل مجمعة حسب القسم</h2>
     <div class="table-wrap">
       <table class="report-table">
@@ -99,15 +106,8 @@
     </div>
   </div>
 
-  <div>
-    <div class="card" style="margin-bottom:16px;">
-      <h2>الملخص</h2>
-      {% for label, value in result.summary %}
-      <div class="sum-item"><span>{{ label }}</span><strong>{% if value is string and value.endswith(' ج.م') %}{{ value[:-4] }} <span>ج.م</span>{% else %}{{ value if value is string else value|fmtcount }}{% endif %}</strong></div>
-      {% endfor %}
-    </div>
-    {% if paper.comparison_items %}
-    <div class="card" style="margin-bottom:0;">
+  {% if paper.comparison_items %}
+    <div class="card report-comparison-card">
       <h2>مقارنة بالفترة السابقة</h2>
       <p class="muted" style="font-size:12px; margin-top:0;"><span>{{ paper.comparison_period }}</span> · <span>{{ result.scope_label }}</span></p>
       <ul class="cmp">
@@ -133,13 +133,11 @@
       {% endif %}
     </div>
     {% else %}
-    <div class="card" style="margin-bottom:0;">
+    <div class="card report-comparison-card report-comparison-card--empty">
       <h2>مقارنة بالفترة السابقة</h2>
       <p class="muted" style="font-size:13px;">لا توجد بيانات كافية للمقارنة في الفترة السابقة.</p>
     </div>
     {% endif %}
-  </div>
-</div>
 {% endif %}
 
 <div class="print-meta">

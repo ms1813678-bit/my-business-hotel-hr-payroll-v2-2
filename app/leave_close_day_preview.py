@@ -42,6 +42,6 @@ def read_close_day_preview(db,*,month,**identity):
             result=read_payroll_days(db,employee_id=e.id,year=month.year,month=month.month,**identity)
             rows.append({'employee_id':e.id,'code':e.code,'name':e.full_name,'registered_days':recorded.get(e.id,0),
                 **{k:result[k] for k in ('evidence','ready','overlapping_service','digest')}})
-    return dict(rows=rows,closed=bool(db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==month.year,LeaveMonthClose.month==month.month))),
-        payroll_blocked=bool(db.scalar(select(PayrollRun.id).where(PayrollRun.period_start<=last,PayrollRun.period_end>=month,PayrollRun.status.in_(('approved','closed'))))),
-        backup_verified=False,source_reconciliation_accepted=False,close_allowed=False)
+    return {'rows':rows,'closed':bool(db.scalar(select(LeaveMonthClose.id).where(LeaveMonthClose.year==month.year,LeaveMonthClose.month==month.month))),
+        'payroll_blocked':bool(db.scalar(select(PayrollRun.id).where(PayrollRun.period_start<=last,PayrollRun.period_end>=month,PayrollRun.status.in_(('approved','closed'))))),
+        'backup_verified':False,'source_reconciliation_accepted':False,'close_allowed':False}
