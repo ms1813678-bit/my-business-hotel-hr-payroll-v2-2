@@ -20,6 +20,12 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 base="${1:-origin/ui-overhaul}"
+# A base that does not resolve makes every git diff below return nothing, and an empty diff is read as "nothing
+# changed": the derived test list and the ruff delta then pass without looking at anything. Fail loudly instead.
+if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+  echo "FAIL: base '$base' is not a commit in this repository, so nothing below can be derived from it"
+  exit 1
+fi
 status=0
 
 # 0. Every app module an import names exists, unless the import is guarded. A missing file broke the pushed branch on
@@ -75,7 +81,7 @@ while IFS= read -r t; do
       esac ;;
     *.py) touched+=("${t%.py}") ;;
   esac
-done < <(git diff --name-only "$base"...HEAD 2>/dev/null | grep -E '^(app/templates/|app/.*_routes\.py)' | sed 's#^app/templates/##; s#^app/##')
+done < <(git diff --name-only "$base"...HEAD | grep -E '^(app/templates/|app/.*_routes\.py)' | sed 's#^app/templates/##; s#^app/##')
 reason_tests=()
 while IFS= read -r file; do reason_tests+=("$file"); done < <(
   { grep -lE "attendance_reasons|threeway_text" tests/test_*.py
@@ -114,7 +120,7 @@ for gate in "scripts/i18n_audit.py --check" "scripts/i18n_backend_audit.py --che
   rm -f "$gate_log"
 done
 
-changed=$(git diff --name-only "$base"...HEAD -- '*.py' 2>/dev/null)
+changed=$(git diff --name-only "$base"...HEAD -- '*.py')
 if [ -n "$changed" ]; then
   if ! ruff_added=$("${PYTHON:-python3}" scripts/pre_push_ruff_delta.py "$base" $changed); then
     echo "FAIL: ruff reports errors this branch adds:"
