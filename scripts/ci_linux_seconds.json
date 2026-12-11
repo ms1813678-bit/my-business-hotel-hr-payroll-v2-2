@@ -885,6 +885,7 @@
     "tests/test_busy_lock_refusal.py": 3,
     "tests/test_dead_codes_are_gone.py": 1,
     "tests/test_template_env_independence.py": 6,
-    "tests/test_neutral_error_partial.py": 2
+    "tests/test_neutral_error_partial.py": 2,
+    "tests/test_debt_refusal_codes.py": 2
   }
 }

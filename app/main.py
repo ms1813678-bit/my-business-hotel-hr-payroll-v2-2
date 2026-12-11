@@ -3913,13 +3913,12 @@ def employee_debt_payment_route(
         # read as a wrong amount (reviewer, 11 Dec 2026). The engine's own text carries the code; the over-remaining
         # refusal prints the remaining figure inside the text, so it is matched by prefix.
         from app.refusal_messages import owner_message
-        text = str(exc)
-        if text.startswith("The payment is more than the remaining debt"):
-            code = 'debt_over'
-        elif isinstance(exc, (SQLAlchemyError, ArithmeticError)):
+        if isinstance(exc, (SQLAlchemyError, ArithmeticError)):
             code = 'failed'
         else:
-            code = owner_message(exc)[0]
+            # The engine's code, never the wording: the over-remaining refusal prints the remaining figure inside its
+            # sentence, and matching that sentence by prefix made the words the decision (reviewer, 11 Dec 2026).
+            code = getattr(exc, 'code', None) or owner_message(exc)[0]
         logging.getLogger(__name__).warning("debt payment refused for debt %s: %s", debt_id, exc)
         return RedirectResponse(f"/employee-debts?error={code}", status_code=303)
     return RedirectResponse("/employee-debts?done=1", status_code=303)

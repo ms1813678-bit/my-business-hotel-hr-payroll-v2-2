@@ -11,6 +11,19 @@ from app.models import AuditLog, EmployeeDebt, EmployeeDebtPayment, PayrollItem,
 from app.payment_methods import PAYMENT_METHODS as METHODS
 
 
+class DebtError(ValueError):
+    """A debt refusal that carries the code the screen reports.
+
+    The route matched the English text with startswith to find the over-remaining refusal, so the sentence was the
+    decision: changing one word would have sent the employee to a different branch. The code travels with the refusal
+    now and the sentence is only what the page prints (reviewer, 11 Dec 2026).
+    """
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(message)
+
+
 def _money(v) -> Decimal:
     """Money rounded the one way this codebase rounds money: half up, like app.payroll_math.money.
 
@@ -145,7 +158,7 @@ def reverse_debt_payment(db: Session, payment_id: int, actor: str, *, reason: st
         raise ValueError("This debt payment is already reversed.")
     debt = db.scalar(select(EmployeeDebt).where(EmployeeDebt.id == payment.debt_id).with_for_update())
     if debt is None:
-        raise ValueError("Debt not found.")
+        raise DebtError("debt_absent", "Debt not found.")
     payment.reversed_at = utcnow()
     payment.reversed_by = actor
     payment.reversal_reason = reason[:300]
@@ -167,17 +180,17 @@ def remaining(db: Session, debt: EmployeeDebt) -> Decimal:
 def record_debt_payment(db: Session, debt_id: int, amount, method: str, actor: str, reference: str | None = None) -> EmployeeDebtPayment:
     debt = db.scalar(select(EmployeeDebt).where(EmployeeDebt.id == debt_id).with_for_update())
     if debt is None:
-        raise ValueError("Debt not found.")
+        raise DebtError("debt_absent", "Debt not found.")
     if debt.status != "open":
-        raise ValueError("This debt is already paid.")
+        raise DebtError("debt_paid", "This debt is already paid.")
     if method not in METHODS:
-        raise ValueError("Payment method must be one of: cash, bank transfer, wallet, WeChat.")
+        raise DebtError("debt_method", "Payment method must be one of: cash, bank transfer, wallet, WeChat.")
     amount = _money(amount)
     if amount <= 0:
-        raise ValueError("The payment amount must be positive.")
+        raise DebtError("debt_amount", "The payment amount must be positive.")
     left = remaining(db, debt)
     if amount > left:
-        raise ValueError(f"The payment is more than the remaining debt ({left}).")
+        raise DebtError("debt_over", f"The payment is more than the remaining debt ({left}).")
     pay = EmployeeDebtPayment(debt_id=debt.id, amount=amount, method=method, reference=(reference or None), recorded_by=actor)
     db.add(pay)
     db.flush()
