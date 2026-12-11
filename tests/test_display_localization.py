@@ -204,8 +204,13 @@ def test_no_screen_lets_a_stored_date_reach_the_page():
     import app.main as main_module
     from app.render_guard import strict_finalize
 
-    original = main_module.templates.env.finalize
-    main_module.templates.env.finalize = strict_finalize
+    # The environment is shared with every later test in the process, and a template compiled while the guard is
+    # installed keeps its compiled code in the cache. Restoring the attribute alone left the next test rendering
+    # through a stale compiled template: 62 failures across the suite, 9 of them from two files run in order
+    # (11 Dec 2026). The cache is cleared with the restore so nothing compiled under the guard survives it.
+    templates_object = main_module.templates
+    original = templates_object.env.finalize
+    templates_object.env.finalize = strict_finalize
     try:
         with TestClient(main_module.app) as client:
             page = client.get("/login")
@@ -220,4 +225,5 @@ def test_no_screen_lets_a_stored_date_reach_the_page():
                     reached.append(f"{path}: {exc}")
             assert reached == [], "a stored date reached a page: " + "; ".join(reached)
     finally:
-        main_module.templates.env.finalize = original
+        templates_object.env.finalize = original
+        templates_object.env.cache.clear()
