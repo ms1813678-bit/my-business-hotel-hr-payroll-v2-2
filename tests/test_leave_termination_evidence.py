@@ -118,8 +118,8 @@ def test_the_alerts_heading_does_not_promise_a_block_it_does_not_apply():
     """The section said «تنبيهات تمنع الاعتماد التلقائي» - alerts that block automatic approval - while
     `register_evidence_after_final_service_end_requires_review` is not in BLOCKING_ISSUES, so it blocked nothing.
 
-    The decision of 11 Dec 2026: the heading says what actually happens - these need a review before approval -
-    and the alert stays visible under it."""
+    The rule the screen follows: a warning that needs a review before approval says so, and a warning that blocks
+    nothing never claims to block. The heading says what actually happens and the alert stays visible under it."""
     import pathlib
 
     source = (pathlib.Path(__file__).resolve().parents[1]
