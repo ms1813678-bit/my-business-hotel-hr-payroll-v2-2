@@ -1,6 +1,6 @@
 """0012: auto-handling of a returned department file, by code, on the register mechanism."""
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -635,3 +635,88 @@ def test_a_day_that_already_carries_a_value_takes_hr_present_with_the_two_times(
     assert "U (department file)" in (rows[0].notes or "")
     assert row.status == "approved"
     assert (row.approved_clock_in, row.approved_clock_out) == (datetime(2026, 11, 10, 9, 0), datetime(2026, 11, 10, 17, 0))
+
+
+def test_a_full_month_of_open_days_is_imported_and_approved_with_no_refusal(db):
+    """The rest-day defect, measured end to end: a month of open days, a returned file, then the month approval.
+
+    On df60bbe9 every one of these days was refused at import (279 of 279 measured), so nothing was registered and the
+    month could never be approved. Now the import closes every day and the month approves on the same handlers the
+    routes call (11 Dec 2026).
+    """
+    from app.attendance_workflow import approve_attendance_month
+    from app.models import AttendanceImportBatch, AttendanceMonth
+
+    department = db.scalar(select(Department).where(Department.name == "Kitchen"))
+    employees = [db.get(Employee, db.emp_id)]
+    for i in range(2, 10):
+        extra = Employee(code=f"K{i}", full_name=f"K{i}", department_id=department.id, position="p",
+                         hire_date=date(2024, 1, 1), status="active", basic_salary=Decimal(5000),
+                         daily_hours=Decimal(8))
+        db.add(extra)
+        db.flush()
+        db.add(EmployeeServicePeriod(employee_id=extra.id, start_date=date(2024, 1, 1)))
+        employees.append(extra)
+    db.flush()
+
+    start, end = date(2026, 11, 1), date(2026, 11, 30)
+    program = AttendanceImportBatch(source_type="program_report", period_start=start, period_end=end,
+                                    original_filename="p.xlsx", file_sha256="1" * 64, uploaded_by="hr",
+                                    status="parsed", row_count=0, issue_count=0)
+    fingerprint = AttendanceImportBatch(source_type="fingerprint", period_start=start, period_end=end,
+                                        original_filename="f.xlsx", file_sha256="2" * 64, uploaded_by="hr",
+                                        status="parsed", row_count=0, issue_count=0)
+    db.add_all([program, fingerprint])
+    db.flush()
+    month = AttendanceMonth(period_start=start, period_end=end, program_import_batch_id=program.id,
+                            fingerprint_import_batch_id=fingerprint.id, status="under_review", created_by="hr")
+    db.add(month)
+    db.flush()
+
+    days, open_days = [], 0
+    for offset in range((end - start).days + 1):
+        day = start + timedelta(days=offset)
+
+        def at(hour, day=day):
+            return datetime(day.year, day.month, day.day, hour)
+
+        for employee in employees:
+            db.add(AttendanceDailyRecord(schedule_source="schedule", employee_id=employee.id, work_date=day,
+                                         status="needs_review", scheduled_start_at=at(8), scheduled_end_at=at(16),
+                                         first_clock_in=at(8), last_clock_out=at(16),
+                                         program_import_batch_id=program.id,
+                                         fingerprint_import_batch_id=fingerprint.id))
+            days.append(day)
+            open_days += 1
+    db.flush()
+    assert open_days == 270
+
+    export = DepartmentWorkbookExport(id="e-month", actor_id=1,
+                                      manifest_json=json.dumps({"manifest": {"month_start": start.isoformat(),
+                                                                             "department": department.name}}),
+                                      manifest_sha256="0" * 64, source_digest="0" * 64,
+                                      created_at=datetime.now(UTC))
+    db.add(export)
+    db.flush()
+    preparation = DepartmentWorkbookPreparation(export_id=export.id, return_sha256=f"{9:064d}", actor_id=1,
+                                                evidence_json=json.dumps([
+                                                    {"employee_id": e.id, "date": d.isoformat(), "code": "P",
+                                                     "raw_value": "P", "sheet": "Entry", "cell": "C5"}
+                                                    for d in days for e in employees]),
+                                                created_at=datetime.now(UTC))
+    db.add(preparation)
+    db.flush()
+    db.add(AuditLog(actor="hr", action="department_file_imported", entity_type="department_workbook_preparation",
+                    entity_id=str(preparation.id), new_value="imported", reason="imported"))
+    db.flush()
+
+    result = auto_handle_returned_file(db, preparation=preparation, actor="hr")
+    assert result.count("refused") == 0
+    assert result.count("auto") == open_days
+    assert db.scalar(select(func.count(LeaveRegisterEntry.id))) == open_days
+    assert db.scalar(select(func.count(AttendanceDailyRecord.id)).where(
+        AttendanceDailyRecord.status == "needs_review")) == 0
+
+    approved = approve_attendance_month(db, month_id=month.id, actor="hr",
+                                        reason="كل أيام الشهر اتراجعت وملف القسم مطابق", coverage_confirmed=True)
+    assert approved.status == "approved"
