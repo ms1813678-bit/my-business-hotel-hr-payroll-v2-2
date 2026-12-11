@@ -17,7 +17,7 @@ def _file_limits_reason() -> tuple[str, str, str]:
     """The upload-cap sentence, with the four limits read from the constants the parser compares against.
 
     A limit typed into the sentence goes stale the day the constant changes, and a wrong number in a refusal is worse
-    than no number (Main, 11 Dec 2026). Same rule as the screens' upload line: the number comes from the constant.
+    than no number (11 Dec 2026). Same rule as the screens' upload line: the number comes from the constant.
     """
     from app.attendance_import import ATTENDANCE_CSV_MAX_BYTES, RAW_MAX_CELLS, RAW_MAX_COLUMNS, RAW_MAX_ROWS
     from app.upload_limits import megabytes_text

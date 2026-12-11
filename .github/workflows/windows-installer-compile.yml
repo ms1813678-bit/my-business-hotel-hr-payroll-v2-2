@@ -348,7 +348,7 @@ jobs:
           $probe = Join-Path $target "windows_install_proof.py"
           # The log says whether the package shipped it, in words. Reading a compressed package listing to
           # conclude it was absent is an inference; this is a measurement, and it fails with the reason if the
-          # .iss ever ships it again (Main, 11 Dec 2026).
+          # .iss ever ships it again (11 Dec 2026).
           Write-Host "Probe present before copy: $(Test-Path -LiteralPath $probe)"
           if (Test-Path -LiteralPath $probe) { throw "The verification probe shipped in the package." }
           Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "scripts\windows_install_proof.py") -Destination $target -Force

@@ -69,7 +69,7 @@ def test_the_developer_scripts_are_excluded_from_the_shipped_scripts_folder():
 def test_the_verification_probe_is_not_shipped():
     """`windows_install_proof.py` is a CI probe, not part of the product: its marker mode writes a real employee row
     (`CI-MARKER-1`) into whatever database it runs against, and on the hotel laptop that database is real. The CI job
-    copies it into the installed folder for its own run; the package must not carry it (Main, 11 Dec 2026)."""
+    copies it into the installed folder for its own run; the package must not carry it (11 Dec 2026)."""
     source = INSTALLER.read_text(encoding='utf-8')
     line = next((l for l in source.splitlines() if 'SourceRoot}\\scripts\\*' in l), '')
     assert line, 'the scripts entry is gone from the installer'

@@ -153,7 +153,7 @@ quoted code reported 34 dead branches where there are 2, and a matcher that acce
 3439 strings and would have passed while reading half of the text.
 
 
-## Packaging: what ships (Main's decision, 11 Dec 2026, after the scripts leak)
+## Packaging: what ships (the decision, 11 Dec 2026, after the scripts leak)
 
 `installer/MYBusinessHotelHR.iss` is the only filter. Its Source list is the single source of truth, and
 `tests/test_installer_package_contents.py` pins it by name.
@@ -177,7 +177,7 @@ what the installer would copy, nothing else), then run the app from that tree in
 database, and open the two pages. That proves the contents are complete; it does not prove the installer's own
 Windows behaviour, and it must be reported as such.
 
-Conditions on the package-tree proof (Main, 11 Dec 2026):
+Conditions on the package-tree proof (11 Dec 2026):
 
 1. The tree is built **by a script that parses the .iss** (`Source:`, `DestDir`, `Excludes`) - not from a list written
    by hand. A hand-built tree tests the reader's understanding of the file, not the file.
@@ -198,13 +198,13 @@ the official verification; the Linux package tree is a quick local check, not th
 Answered by reading the workflow: the probe runs from the **installed folder**, not from the repository -
 `& (Join-Path $env:HONY_INSTALL_DIR ".venv\Scripts\python.exe") -m scripts.windows_install_proof fresh|marker|after|render`
 (lines 348/360/405/417). So `scripts/windows_install_proof.py` must stay in the package or the job fails and it looks as
-if the package broke. Whether a verification probe should ship to the hotel is a decision for Main, not for the builder.
+if the package broke. Whether a verification probe should ship to the hotel is a decision for the owner, not for the builder.
 
 Order from here: find the runtime script calls -> the allowed list -> the .iss change -> the content test -> the quick
-Linux tree -> gate and push -> Main asks the CI agent to run the Windows job on the new sha -> item 4 (the summary
+Linux tree -> gate and push -> the Windows job runs on the new sha -> item 4 (the summary
 sheet).
 
-Decision on the verification probe (Main, 11 Dec 2026): `scripts/windows_install_proof.py` does **not** ship. It runs
+Decision on the verification probe (11 Dec 2026): `scripts/windows_install_proof.py` does **not** ship. It runs
 from `C:\HotelHR\program` with the installed venv, and its `fresh`/`marker`/`after` modes work on the installation's
 database - in CI that database is synthetic, on the hotel laptop it is real, and it is not established that those modes
 only read. A script that writes synthetic rows into a real payroll database is worse than no script.
@@ -236,7 +236,7 @@ before each of the four probe calls, and the package content test asserts it is 
 - `_item_earnings(item)` is at line 492; the allowance components are what the details sheet prints, so the summary's
   allowance figure must be the printed sum of those, not a subtraction.
 
-The fix, in Main's words: the summary takes the details sheet's structure - allowances as the sum of the printed
+The fix (11 Dec 2026): the summary takes the details sheet's structure - allowances as the sum of the printed
 allowance figures, a visible rounding-difference line, and the net as the sum of the printed lines (20,351). Never
 `earnings - base` in the summary. The previous-month column inherits the same defect and is measured over two months.
 
@@ -258,7 +258,7 @@ Not started on 11 Dec 2026: the run reached its limit, and a money equation is n
 fifteen minutes with a test that closes by construction. First item next run.
 
 
-## RULE (Main, 11 Dec 2026): a guard's message must be true at the moment it fires
+## RULE (11 Dec 2026): a guard's message must be true at the moment it fires
 
 The second probe-copy step fired with "The verification probe shipped in the package." after a reinstall. The package
 never shipped it: the uninstaller intentionally leaves `scripts/` in place (`installer/MYBusinessHotelHR.iss`), so the

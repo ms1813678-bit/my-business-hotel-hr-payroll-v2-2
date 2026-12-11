@@ -1,7 +1,7 @@
 """A byte limit as a page states it, read from the constant the code compares with, never typed by hand.
 
 A number written into a sentence goes stale the day the limit changes, and a wrong number in a refusal is worse than no
-number at all (Main, 11 Dec 2026). Every screen that accepts an upload prints its own limit, from its own constant.
+number at all (11 Dec 2026). Every screen that accepts an upload prints its own limit, from its own constant.
 
 The line is three parts, not one string: the label and the unit are fixed Arabic the translation layer knows, and the
 number is interpolated. A single assembled sentence would reach an English page as Arabic, because the page is
