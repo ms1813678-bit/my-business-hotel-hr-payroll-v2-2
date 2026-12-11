@@ -184,12 +184,13 @@ def test_the_month_sheet_is_built_on_the_department_payroll_counts_on():
     coverage check, the adapters and payroll all resolved the recorded id 3. The security month sheet is the one the
     guards fill in, so it has to be the department the payroll counts on (reviewer, 11 Dec 2026).
     """
-    from app.models import Base, Department, Employee, SystemSetting
-    from app.security_department import SETTING_KEY
-    from app.security_month_workbook import _security_department
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
+
+    from app.models import Base, Department, SystemSetting
+    from app.security_department import SETTING_KEY
+    from app.security_month_workbook import _security_department
 
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
