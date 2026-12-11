@@ -177,6 +177,25 @@ def test_full_middleware_login_csrf_three_proposals_retry_role_and_ledger(monkey
                 month_date=date(2026,month_index,1).isoformat()
                 export_fields['age_'+month_date]=month_date
                 export_fields['insurance_'+str(employee_id)+'_'+month_date]='0'
+            # A form that arrives without one age evaluation date must name the month it is missing, not fall into the
+            # generic "the export was refused" (11 Dec 2026).
+            missing_month=date(2026,3,1).isoformat()
+            without_age={key:value for key,value in export_fields.items() if key!='age_'+missing_month}
+            refused=client.post('/leave/departments/export',data=without_age,follow_redirects=False)
+            assert refused.status_code==303, refused.status_code
+            assert 'reason=age' in refused.headers['location'], refused.headers['location']
+            assert 'missing='+missing_month in refused.headers['location'], refused.headers['location']
+            language_before=client.cookies.get('my_hr_language')
+            for language,expected in (('ar','تعذر تجهيز ملف القسم: تاريخ تقييم العمر ناقص للأشهر دي.'),('en','Could not prepare the department file: the age evaluation date is missing for these months.'),('zh','未能准备部门文件：以下月份缺少年龄评估日期。')):
+                client.cookies.set('my_hr_language',language)
+                page=client.get(refused.headers['location'])
+                assert page.status_code==200
+                assert expected in page.text, (language, page.text[:200])
+                assert missing_month in page.text, 'the refusal does not name the missing month'
+            if language_before is None:
+                client.cookies.delete('my_hr_language')
+            else:
+                client.cookies.set('my_hr_language',language_before)
             exported=client.post('/leave/departments/export',data=export_fields)
             assert exported.status_code==200
             assert exported.headers['content-type'].startswith('application/vnd.openxmlformats')

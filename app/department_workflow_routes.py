@@ -2,28 +2,41 @@
 """HR-only confirmed-source workbook and fingerprint review, no posting."""
 import json
 import logging
-from hashlib import sha256
 import re
 from datetime import date, datetime
 from decimal import Decimal
-
+from hashlib import sha256
 from zipfile import BadZipFile
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import select, or_, and_
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.refusal_messages import BALANCE_SENTENCES, COMPARE_SENTENCES, RECEIPT_SENTENCES, owner_message, sentence_for_code
-from app.dependencies import require_staff_write, require_system_admin
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
 from app.department_workbook_tiers import UnresolvedTierEvidence
+from app.dependencies import require_staff_write, require_system_admin
 from app.leave_opening_source import read_confirmed_opening_source
-from app.models import AdminAccount, Department, Employee, LeaveOpeningSelection, DepartmentWorkbookPreparation, DepartmentWorkbookExport, DepartmentFingerprintPreparation
+from app.models import (
+    AdminAccount,
+    Department,
+    DepartmentFingerprintPreparation,
+    DepartmentWorkbookExport,
+    DepartmentWorkbookPreparation,
+    Employee,
+    LeaveOpeningSelection,
+)
+from app.refusal_messages import (
+    BALANCE_SENTENCES,
+    COMPARE_SENTENCES,
+    RECEIPT_SENTENCES,
+    owner_message,
+    sentence_for_code,
+)
 from app.restore_lock import takes_exclusive_credential_gate
 from app.upload_limits import upload_limit_parts
-
 
 logger = logging.getLogger(__name__)
 _log = logger
@@ -187,6 +200,7 @@ def department_workflow_router(templates):
         if export_basis:
             try:
                 from datetime import date as _date
+
                 from app.i18n import format_arabic_date
                 export_basis_text=format_arabic_date(_date.fromisoformat(export_basis))
             except ValueError:

@@ -25,6 +25,9 @@ from app.models import (LeaveSyntheticRegisterConsumption,LeaveRegisterEntry,Emp
 def _hash(v):return sha256(canonical(v).encode()).hexdigest()
 
 
+from app.fingerprint_unresolved import UnresolvedFingerprintEvidence
+
+
 def _derive(db,comparison_id,employee_id,identity,expected=None):
     leave_write_guard(db,**identity)
     # Match strongest attendance consume locks before its source readers.
@@ -38,8 +41,11 @@ def _derive(db,comparison_id,employee_id,identity,expected=None):
     saved_comparison=db.get(DepartmentFingerprintPreparation,comparison_id,populate_existing=True)
     aliases={a:i for a,_normalized,i in json.loads(saved_comparison.review_json)['alias_bindings']}
     raw=parse_operational_fingerprint(source.fingerprint_bytes,filename=source.filename_hint,verified_aliases=aliases)
-    if any(i.get('reason')!='duplicate_punch' for i in raw.issues) or any(v['employee_id'] is None for v in raw.occurrences):
-        raise ValueError('Unresolved original fingerprint evidence blocks registration.')
+    unbound={v.get('raw_employee_code') for v in raw.occurrences if v['employee_id'] is None}
+    unreadable={i.get('reason') for i in raw.issues if i.get('reason')!='duplicate_punch'}
+    if unbound or unreadable:
+        # Same refusal as the real register, with the numbers named (11 Dec 2026).
+        raise UnresolvedFingerprintEvidence(unbound, unreadable)
     days={date.fromisoformat(r['date']):r for r in source.days}
     first=min(days).replace(day=1)
     from calendar import monthrange

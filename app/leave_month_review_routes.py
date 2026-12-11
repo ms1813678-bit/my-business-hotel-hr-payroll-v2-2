@@ -125,7 +125,13 @@ def monthly_review_router(templates):
                                    reason=line.reason, recorded_by=line.recorded_by))
         return dict(month=month,rows=rows,truncated=truncated,global_count=global_count,closed=closed,review=None,saved=False,
                     unpaid_accruals=unpaid)
-    def failure(exc):
+    def failure(exc,request=None):
+        from app.fingerprint_unresolved import UnresolvedFingerprintEvidence, sentences as unresolved_sentences
+        if isinstance(exc,UnresolvedFingerprintEvidence):
+            # The month stays blocked; the screen says which numbers and why (11 Dec 2026).
+            language=getattr(getattr(request,'state',None),'language','ar')
+            raise HTTPException(status_code=400,detail=' '.join(unresolved_sentences(exc,language)),
+                headers={'Cache-Control':'no-store'}) from exc
         if isinstance(exc,FingerprintPlatformUnavailable):
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'}) from exc
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)
@@ -148,7 +154,7 @@ def monthly_review_router(templates):
                 # Render context defaults are supplied once below.
                 preview=values.pop('close_preview',None)
                 return render(request,admin,**values,_close_preview=preview,_close_stage=close_stage)
-        except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
+        except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc,request)
     @router.post('/leave/month-review/register-review',dependencies=[Depends(csrf_protect)])
     @takes_exclusive_credential_gate
     async def prepare(request:Request,admin:AdminAccount=Depends(require_staff_write)):
@@ -176,7 +182,7 @@ def monthly_review_router(templates):
                     values['review']=dict(proposals=proposals,proof=proof,reason=reason,name=employee.full_name,code=employee.code,comparison_id=comparison_id,employee_id=employee_id)
                     return render(request,actor,**values)
             return await run_in_threadpool(transaction)
-        except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
+        except (ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc,request)
     @router.post('/leave/month-review/register-confirm',dependencies=[Depends(csrf_protect)])
     @takes_exclusive_credential_gate
     async def confirm(request:Request,admin:AdminAccount=Depends(require_staff_write)):
@@ -203,5 +209,5 @@ def monthly_review_router(templates):
                     db.commit()
                     return response
             return await run_in_threadpool(transaction)
-        except (BadSignature,ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc)
+        except (BadSignature,ValueError,TypeError,KeyError,SQLAlchemyError) as exc:failure(exc,request)
     return router
