@@ -136,3 +136,23 @@ def test_the_same_form_approves_a_present_day_only_with_two_times(payroll_client
         row = db.get(AttendanceDailyRecord, record_id)
         assert row.status == "approved" and row.worked_minutes == 480
         assert row.approved_clock_in == datetime(2026, 11, 10, 9, 0)
+
+
+def test_a_refused_department_return_keeps_its_reason(payroll_client, monkeypatch, caplog):  # noqa: F811
+    """The reason used to be dropped: every refusal read the same sentence and nothing was logged (11 Dec 2026)."""
+    import logging
+
+    c = payroll_client
+    login(c)
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    page = c.get("/leave/departments")
+    with caplog.at_level(logging.WARNING, logger="app.department_workflow_routes"):
+        response = c.post("/leave/departments/return",
+                          data={"csrf_token": csrf(page), "export_id": "not-a-sha"},
+                          files={"workbook": ("x.xlsx", b"not a workbook", "application/octet-stream")},
+                          follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/leave/departments?error=return")
+    assert "department return refused: Exact export reference required." in caplog.text
+    # No sentence is invented for a message the screen has no code for: the generic line stays.
+    assert "reason=" not in response.headers["location"]

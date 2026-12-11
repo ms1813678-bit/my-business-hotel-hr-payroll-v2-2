@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
-from app.refusal_messages import BALANCE_SENTENCES, COMPARE_SENTENCES, owner_message, sentence_for_code
+from app.refusal_messages import BALANCE_SENTENCES, COMPARE_SENTENCES, RECEIPT_SENTENCES, owner_message, sentence_for_code
 from app.dependencies import require_staff_write, require_system_admin
 from app.department_contract import export_confirmed_department, review_confirmed_department_return
 from app.department_workbook_tiers import UnresolvedTierEvidence
@@ -25,6 +25,7 @@ from app.restore_lock import takes_exclusive_credential_gate
 
 
 logger = logging.getLogger(__name__)
+_log = logger
 
 MISSING_LABELS = {'age_years': 'ينقصه تاريخ الميلاد (العمر).',
                   'insured_years': 'ينقصه سنوات التأمينات.',
@@ -190,7 +191,8 @@ def department_workflow_router(templates):
             comparison=comparison,receipt_history=receipt_history,receipt_history_next=receipt_history_next,history=history,history_next=history_next,selected_export=selected_export,error=request.query_params.get('error'),
             export_reason=export_reason,export_employees=export_employees,export_more=export_more,export_basis_text=export_basis_text,export_basis=export_basis,
             compare_text=sentence_for_code(request.query_params.get('reason'), COMPARE_SENTENCES) if request.query_params.get('error')=='compare' else '',
-            balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else ''))
+            balance_text=sentence_for_code(request.query_params.get('reason'), BALANCE_SENTENCES) if request.query_params.get('error')=='balance' else '',
+            return_text=sentence_for_code(request.query_params.get('reason'), RECEIPT_SENTENCES) if request.query_params.get('error')=='return' else ''))
 
     @router.post('/leave/departments/export',dependencies=[Depends(csrf_protect)])
     @takes_exclusive_credential_gate
@@ -264,7 +266,17 @@ def department_workflow_router(templates):
                 receipt=review_confirmed_department_return(db,export_id=export_id,payload=payload,**identity(request,admin))
                 receipt_id=receipt.id
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id),status_code=303)
-        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
+        except ValueError as refusal:
+            # The reason the return was refused is the only thing that tells the manager what to fix, and it used to be
+            # dropped: every refusal read the same generic sentence. The code travels in the URL, the screen looks up
+            # its own sentence, and the log keeps the code even when the screen has no sentence for it (11 Dec 2026).
+            reason=str(refusal)
+            _log.warning('department return refused: %s', reason)
+            from urllib.parse import quote
+            query='&reason='+quote(reason) if sentence_for_code(reason, RECEIPT_SENTENCES) else ''
+            return RedirectResponse('/leave/departments?error=return'+query,status_code=303)
+        except (SQLAlchemyError,BadZipFile,OSError) as failure:
+            _log.warning('department return failed: %s', type(failure).__name__)
             return RedirectResponse('/leave/departments?error=return',status_code=303)
 
     @router.post('/leave/departments/compare',dependencies=[Depends(csrf_protect)])
