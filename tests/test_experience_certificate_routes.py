@@ -36,6 +36,7 @@ def people(forms_client, monkeypatch):  # noqa: F811
                              periods=[(date(2024, 1, 1), date(2024, 12, 31))]),
             rehire=_employee(db, "E4", "Back Again", date(2023, 1, 1),
                              periods=[(date(2023, 1, 1), date(2023, 3, 31)), (date(2025, 1, 1), date(2025, 4, 30))]),
+            arabic=_employee(db, "E5", "مروة محمد", today - timedelta(days=400)),
         )
     return forms_client, ids
 
@@ -127,3 +128,16 @@ def test_the_audit_line_records_the_role_that_issued(people):
     with client.factory() as db:
         row = db.query(AuditLog).filter_by(action="experience_certificate_issued").one()
         assert row.reason == "finance reviewed and confirmed certificate issue."
+
+
+def test_the_chinese_sentence_carries_the_latin_spelling_of_a_name_stored_in_arabic(people):
+    """The Chinese block speaks Chinese: the Arabic name belongs to the Arabic block, not inside the Chinese sentence."""
+    client, ids = people
+    login(client)
+    body = _issue(client, ids["arabic"]).text
+    assert "兹证明 " in body, body[:400]
+    chinese_name = body.split("兹证明 ", 1)[1].split(" 于", 1)[0].strip()
+    assert chinese_name == "Marwa Mohamed", chinese_name
+    assert not any("\u0600" <= c <= "\u06ff" for c in chinese_name), chinese_name
+    # The Arabic block on the same sheet still names her in Arabic.
+    assert "مروة محمد" in body, body[:400]

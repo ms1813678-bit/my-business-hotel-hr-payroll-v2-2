@@ -1,16 +1,17 @@
-"""Option 2 meant: the Arabic name stays on the printed certificate so a bad Latin spelling can be caught.
+"""The Chinese block prints the generated Latin spelling, and the stored name beside it only when that name is Latin too.
 
 The Latin spelling is generated from the Arabic name and the generator gets it wrong (Marwa came out as Marua). Mo
-delegated the choice on 10 Dec 2026 («انت اختار»), and option 2 was chosen for that reason: keep the Arabic name where
-whoever prints the certificate can compare it against the Latin spelling before it reaches the bank.
+delegated the choice on 10 Dec 2026 («انت اختار»), and option 2 was chosen for that reason: the name the record holds
+stays where whoever prints the certificate can compare it against the generated spelling before it reaches the bank.
 
-Two rules meet here and both hold at once, so nothing has to be given up:
-  - the Chinese block is pure Chinese, so it carries the Latin spelling and no Arabic letters at all;
-  - the Arabic block carries the Arabic name;
-  - the sheet that prints both blocks therefore carries both names, which is what makes option 2 measurable.
-The Chinese UI prints the same Arabic + Chinese sheet (Mo, 2 Dec 2026: Arabic and Chinese in the Arabic and Chinese
-UIs), so the Arabic name is on the page in a Chinese certificate too. The English-UI certificate prints the English block
-alone, and that one carries the Latin spelling with no Arabic on it.
+What the rule allows, measured here:
+  - the generated Latin spelling is always in the Chinese block;
+  - the stored name prints in brackets beside it when that name carries no Arabic letters - two Latin names are not a
+    mixed block, and that is the case where the comparison is worth making;
+  - a stored name that carries Arabic is dropped from the Chinese block: Arabic letters inside the Chinese sentence break
+    the rule that each block speaks its own language, and that name is on the same sheet in the Arabic block.
+The Chinese UI prints the same Arabic + Chinese sheet (Mo, 2 Dec 2026), so a Chinese certificate carries the Arabic block
+too. The English-UI certificate prints the English block alone, and that sheet has no Arabic on it.
 """
 from app.salary_certificate_text import paragraphs, sheets
 
@@ -86,3 +87,22 @@ def test_the_english_ui_certificate_prints_the_latin_name_with_no_arabic_on_the_
     assert [name for name, _lines in printed] == ["en"], printed
     assert "Marwa Mohamed" in " ".join(printed[0][1]), printed[0][1]
     assert not _arabic_letters(printed[0][1]), printed[0][1]
+
+
+def test_a_stored_latin_name_prints_in_brackets_beside_the_generated_spelling():
+    """HR typed one Latin spelling and the record holds another: both print, so the printer sees the difference."""
+    values = dict(VALUES, employee_name="PG Employee", latin_name="Synthetic Employee")
+    arabic, chinese, _english = paragraphs(values)
+    sentence = next(line for line in chinese if "兹证明" in line)
+    assert "Synthetic Employee (PG Employee)" in sentence, sentence
+    assert not _arabic_letters(chinese), chinese
+    # The Arabic block prints the name the record holds, which here is the Latin one HR typed.
+    assert "PG Employee" in " ".join(arabic), arabic
+
+
+def test_a_stored_name_that_is_already_the_printed_spelling_is_not_repeated():
+    values = dict(VALUES, employee_name="Test Person", latin_name="")
+    _arabic, chinese, _english = paragraphs(values)
+    sentence = next(line for line in chinese if "兹证明" in line)
+    assert "Test Person" in sentence, sentence
+    assert "Test Person (Test Person)" not in sentence, sentence

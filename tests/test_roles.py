@@ -552,16 +552,15 @@ def test_finance_can_bulk_approve_attendance(three_clients):
     assert response.status_code in (200, 303), response.status_code
 
 
-def test_finance_is_refused_the_policy_impact_preview_until_the_guard_is_settled(three_clients):
-    """Finance takes the 403 on the earned-impact preview again, and this test records that as temporary.
+def test_finance_is_refused_the_policy_impact_preview(three_clients):
+    """Finance cannot change the tier policy, so it cannot price a change either.
 
-    The preview computes a comparison and rolls back, so it writes nothing. On 10 Dec 2026 it was moved from the policy
-    WRITE bundle to the read bundle for that reason (ea0f7980): Finance may read the policy and may not change it
-    (Mo, 4 Dec 2026 21:47), and the 403 on a screen that writes nothing looked like the defect. On 11 Dec 2026 the
-    pinned guard set was held to instead - the write guard is back on this route - so Finance is refused here again.
-    Which of the two readings wins is Mo's to settle; this test states today's state, not a decision. The admin's POST
-    reaches the handler on the same form, so the refusal is the role bundle and not the request. The assistant manager
-    reads no leave policy at all and stays refused, which is why both roles are measured here.
+    The rule is the owner's: "Tier policy is set by HR only; finance cannot change it" (voice, 4 Dec 2026 21:47). The
+    preview is guarded with the change because it is part of the change path - it prices a policy the hotel has not
+    adopted - while Finance reads the policy itself through the read guard on the page. The read guard sat on this route
+    for part of 10 Dec 2026 (ea0f7980), which was our own inference from the preview writing nothing, not that decision.
+    The admin's POST reaches the handler on the same form, so the refusal is the role bundle and not the request. The
+    assistant manager reads no leave policy at all and stays refused, which is why both roles are measured here.
     """
     admin, finance, assistant = three_clients
     form = {

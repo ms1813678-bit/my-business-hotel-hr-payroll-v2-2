@@ -142,12 +142,16 @@ def paragraphs(values, blank=False):
     if not blank and not latin:
         raise LatinNameRequired()
     named = latin or BLANK
-    # The Chinese block carries the Latin spelling alone. It used to print the Arabic name in brackets beside it, which
-    # put Arabic letters inside the Chinese sentence and broke the rule that each block is pure in its own language
-    # (review, 11 Dec 2026). The Arabic name stays in the Arabic block on the same sheet, so a reader comparing the two
-    # still sees it; what the Latin generator gets wrong is caught by whoever reads the Arabic block, not by mixing it
-    # into the Chinese one.
-    named_zh = named
+    # The Chinese block carries the generated Latin spelling, and the stored name in brackets beside it when that name
+    # has no Arabic letters in it: two Latin names side by side are not a mixed block, and the pair lets whoever prints
+    # the certificate see what the record holds against what the generator wrote. A stored name that carries Arabic is
+    # dropped from this block - the Arabic block on the same sheet carries it, and Arabic letters inside the Chinese
+    # sentence broke the rule that each block speaks its own language (review, 11 Dec 2026). A stored name that is
+    # already the printed spelling is not repeated: a bracket holding the same string shows nothing.
+    _stored = (v.get('employee_name') or '').strip()
+    _stored_is_arabic = any('\u0600' <= c <= '\u06ff' for c in _stored)
+    named_zh = (f"{latin} ({_stored})"
+                if (latin and _stored and not _stored_is_arabic and _stored != latin) else named)
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",

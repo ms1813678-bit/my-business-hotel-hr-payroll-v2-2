@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 
 from app import experience_certificate as ec
+from app.ar_translit import latin_spelling
 from app import experience_certificate_text as text
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import SessionLocal
@@ -63,9 +64,13 @@ def sheets(record: dict):
     # an error (Mo, 7 Dec 2026).
     title = (employee.position_en or employee.position or getattr(employee, 'position_zh', None) or '').strip()
     name = (employee.full_name or '').strip() or (getattr(employee, 'full_name_latin', None) or '').strip()
+    # The Chinese sentence speaks Chinese, so it carries the Latin spelling of the name, generated the same way the
+    # salary certificate generates it; the Arabic name went into the Chinese sentence until 11 Dec 2026, which is the
+    # one thing a reader of that block cannot read. The Arabic block keeps the name the record holds.
+    latin_name = latin_spelling(employee.full_name or '', getattr(employee, 'full_name_latin', None)) or name
     args = dict(job_title=title, start_date=record['start_date'], end_date=record['end_date'])
     return [('ar', [text.paragraph('ar', name=name, **args)]),
-            ('zh', [text.paragraph('zh', name=name, **args)])]
+            ('zh', [text.paragraph('zh', name=latin_name, **args)])]
 
 
 def certificate_router(templates):

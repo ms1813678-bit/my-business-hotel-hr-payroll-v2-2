@@ -89,11 +89,11 @@ def policy_impact_router(templates):
     # bundle until 10 Dec 2026, which answered Finance 403 on a screen that changes nothing (measured: Finance GET
     # 404 on a missing draft, POST 403 with the role sentence, while the system administrator's POST reached the
     # handler). The confirm and the policy preview next door still require the write bundle: those write a draft.
-    # The draft preview reads nothing and writes nothing, but the pinned guard set says this route belongs to the
-    # leave-policy write bundle, and that is what the golden matrix enforces. It was changed to the read guard on
-    # 10 Dec 2026 (ea0f7980) so Finance could open the preview instead of taking a 403; that is restored here as a
-    # temporary state, not a decision: Finance takes the 403 again on this route until Mo settles whether the
-    # preview is a read. If he does, the read guard returns here and the golden entry changes with it.
+    # Tier policy is set by HR only; finance cannot change it (Mo, voice, 4 Dec 2026 21:47). The preview is guarded
+    # with the change because it is part of the change path: it prices a policy the hotel has not adopted, and Finance
+    # reads the policy itself through the read guard on the page above. The read guard sat here for part of 10 Dec 2026
+    # (ea0f7980) and put Finance on a route the pinned guard set gives to HR; that was our own inference, not that
+    # decision, and it does not come back without one.
     async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()

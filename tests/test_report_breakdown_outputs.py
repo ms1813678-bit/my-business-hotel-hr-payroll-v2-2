@@ -123,10 +123,19 @@ def _pdf_text(data: bytes) -> str:
 
     if not _pdftotext_usable():
         pytest.skip("pdftotext is not installed (or not runnable) on this machine")
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as handle:
-        handle.write(data)
-        handle.flush()
-        return subprocess.run(["pdftotext", handle.name, "-"], capture_output=True, text=True, check=True).stdout
+    # The PDF goes to a closed file: NamedTemporaryFile keeps the handle open, and on Windows pdftotext cannot read a
+    # file this process still holds open, so the probe failed there and passed on Linux. The text is decoded as UTF-8
+    # for the same reason the rest of the harness is: cp1252 is the Windows default and it is not this document.
+    import os
+
+    handle, path = tempfile.mkstemp(suffix=".pdf")
+    try:
+        with os.fdopen(handle, "wb") as written:
+            written.write(data)
+        return subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True,
+                              encoding="utf-8", check=True).stdout
+    finally:
+        os.unlink(path)
 
 
 def test_the_pdf_prints_whole_pounds_and_the_gap_line_it_draws_reads_across_to_the_net(seeded):
