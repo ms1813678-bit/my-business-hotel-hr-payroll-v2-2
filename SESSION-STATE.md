@@ -151,3 +151,74 @@ Steps, in order, because the first changes the number everything else is measure
 A text scan is wrong in the direction that makes the work look cleaner than it is: a scan that accepted only a whole
 quoted code reported 34 dead branches where there are 2, and a matcher that accepted any code-shaped string matched
 3439 strings and would have passed while reading half of the text.
+
+
+## Packaging: what ships (Main's decision, 11 Dec 2026, after the scripts leak)
+
+`installer/MYBusinessHotelHR.iss` is the only filter. Its Source list is the single source of truth, and
+`tests/test_installer_package_contents.py` pins it by name.
+
+Decided: `docs/` (56 files: owner-decision records, the branch matrix, `CENTRAL_EXECUTION_LEDGER.json`) comes out of
+the installer entirely; `README.md` comes out (it is a developer document - its first lines are about the repository
+version and the read-only previous repo); `USER_GUIDE.md` stays (Arabic, written for the user). `scripts/` stops being
+`scripts\*` plus exceptions and becomes an explicit allowed list of names.
+
+Before naming the scripts: search `app/` for what the running application actually calls (`subprocess`, `python -m
+scripts.…`, a reference in the .iss, a button in the UI). Anything uncertain stays out of the list and is reported by
+name, rather than shipping something unneeded or dropping something the app needs.
+
+Proof required, and it is the important part: a package test proves the list, not that the package runs. Build the
+installer, install it into a clean folder, start it, create the database, see the login screen, open two pages
+(employees and the payroll run). If it fails, the missing script goes back into the list - not the other way round.
+
+Blocker to settle first: Inno Setup is a Windows tool and the build machine is Linux, so "build the installer" cannot
+run here as written. The equivalent that can: materialise the package tree from the .iss Source entries (copy exactly
+what the installer would copy, nothing else), then run the app from that tree in an empty directory against a fresh
+database, and open the two pages. That proves the contents are complete; it does not prove the installer's own
+Windows behaviour, and it must be reported as such.
+
+Conditions on the package-tree proof (Main, 11 Dec 2026):
+
+1. The tree is built **by a script that parses the .iss** (`Source:`, `DestDir`, `Excludes`) - not from a list written
+   by hand. A hand-built tree tests the reader's understanding of the file, not the file.
+2. The report carries this sentence verbatim: "the package tree ran from the same contents the installer ships; the
+   installer's own behaviour on Windows is not verified here." Without it a reader will believe the installer was
+   tested.
+
+And prepare the `windows-installer-compile` CI job now (it is reportedly paused; the CI agent is being asked): build
+the installer, extract or install it silently into a clean folder, then run the application **from the installed
+folder** - an import check, a short run, and reading one page. If that job runs, the real verification exists.
+
+Windows verification already exists: `windows-installer-compile.yml` (run 436086959), `workflow_dispatch` only, no
+concurrency, last success on `615f2ab8` in under five minutes. It does a silent install, proves a new install holds no
+business rows (exactly the eight seeded departments and one administrator), uninstalls and reinstalls while keeping the
+rows, runs the application and reads pages in ar/en/zh, and checks negative paths (exit 1 with the Arabic text). That is
+the official verification; the Linux package tree is a quick local check, not the proof.
+
+Answered by reading the workflow: the probe runs from the **installed folder**, not from the repository -
+`& (Join-Path $env:HONY_INSTALL_DIR ".venv\Scripts\python.exe") -m scripts.windows_install_proof fresh|marker|after|render`
+(lines 348/360/405/417). So `scripts/windows_install_proof.py` must stay in the package or the job fails and it looks as
+if the package broke. Whether a verification probe should ship to the hotel is a decision for Main, not for the builder.
+
+Order from here: find the runtime script calls -> the allowed list -> the .iss change -> the content test -> the quick
+Linux tree -> gate and push -> Main asks the CI agent to run the Windows job on the new sha -> item 4 (the summary
+sheet).
+
+Decision on the verification probe (Main, 11 Dec 2026): `scripts/windows_install_proof.py` does **not** ship. It runs
+from `C:\HotelHR\program` with the installed venv, and its `fresh`/`marker`/`after` modes work on the installation's
+database - in CI that database is synthetic, on the hotel laptop it is real, and it is not established that those modes
+only read. A script that writes synthetic rows into a real payroll database is worse than no script.
+
+How: (1) `windows_install_proof.py` goes into the installer Excludes; (2) `windows-installer-compile.yml` copies it from
+the repository tree into `C:\HotelHR\program\scripts\` after the install and before the first probe call, for all four
+call sites (348/360/405/417); (3) the package content test asserts it is not shipped, not merely absent from the list;
+(4) this constraint is written here. If the copy step breaks the job, stop and report before doing anything else.
+
+Confirmed in the code, not assumed: `marker` writes a real employee row into the installation's database
+(`windows_install_proof.py:129-167`, `db.add(Employee(code=MARKER_CODE, full_name="CI Marker Row",
+basic_salary=Decimal("1000.00"), ...))`, `MARKER_CODE = "CI-MARKER-1"` at line 63), and `render` writes an admin session
+indirectly by posting `/login` (line 354) into `app/main.py:1369-1376`, which adds an `AdminSession` and prunes sessions.
+`fresh` and `after` only read (they write counts.json to disk). On the hotel laptop the database is real, so a probe run
+there would put a "CI Marker Row" employee and a session row into a real payroll database. Hence: excluded from the
+installer, copied by the workflow from the repository tree into `C:\HotelHR\program\scripts\` after the install and
+before each of the four probe calls, and the package content test asserts it is not shipped.
