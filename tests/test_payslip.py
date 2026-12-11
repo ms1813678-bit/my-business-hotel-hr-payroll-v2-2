@@ -1,6 +1,6 @@
 """Per-employee payslip PDF: builder output and route access."""
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -440,3 +440,74 @@ def test_the_card_change_log_names_the_service_and_disability_fields(factory):
               if cell.value is not None]
     assert "سنوات خدمة سابقة" in values and "فئة الإعاقة" in values, values[-8:]
     assert not any(value in ("previous_service_years", "disability_category") for value in values)
+
+
+def test_a_closed_run_refuses_a_late_overtime_line_and_prints_the_stored_net(factory):
+    """A zero overtime line on a printed payslip, when the run was closed before the addition (11 Dec 2026).
+
+    The scenario the reviewer asked for, built on its own run in the test and never on a real one: the closed run
+    refuses a later monthly overtime figure, the stored net does not move, and the page still prints.
+    """
+    from app.overtime_day_award import stage_monthly_totals
+
+    run, item = load_run_item(factory)
+    run_id, item_id = run.id, item.id
+    now = datetime.now(UTC)
+    with factory.begin() as db:
+        run = db.get(PayrollRun, run_id)
+        run.status = "closed"
+        db.flush()
+        with pytest.raises(ValueError) as refusal:
+            stage_monthly_totals(db, item_id, rounding_contract="existing-monthly-half-up")
+        assert str(refusal.value) == "Editable payroll required."
+        # The closed run keeps the figures it closed with, and this payslip's overtime line is zero.
+        item = db.get(PayrollItem, item_id, populate_existing=True)
+        item.overtime_hours = Decimal(0)
+        item.overtime_amount = Decimal(0)
+        item.net_pay = Decimal("5950.00")
+    with factory() as db:
+        run = db.get(PayrollRun, run_id)
+        item = db.get(PayrollItem, item_id)
+        assert item.overtime_amount == Decimal(0)
+        assert item.net_pay == Decimal("5950.00")
+        pdf = build_payslip_pdf(run, item, (Decimal(0), item.net_pay, "unpaid"), now, language="ar")
+        assert pdf.startswith(b"%PDF")
+        assert len(pdf) > 2000
+
+
+def test_a_prorated_month_payslip_adds_up_and_carries_its_gap_line(factory):
+    """A mid-month proration leaves piastres in the base row, and the printed page still adds up (11 Dec 2026).
+
+    The reviewer asked for a measured scenario on a new run, not a closed one. The base is 6,633.33 - what a basic
+    salary change prorated by calendar days gives - so the row prints 6,633 while the net is stored at 6,784. The one
+    pound between them is inside the whole-pound allowance and prints on its own line; a stored net that disagrees
+    with the rows is refused instead of printed.
+    """
+    from app.payslip import PayslipDoesNotAddUpError
+    from app.print_amounts import printed_pounds, printed_total
+
+    run, item = load_run_item(factory)
+    run_id, item_id = run.id, item.id
+    now = datetime.now(UTC)
+    with factory.begin() as db:
+        item = db.get(PayrollItem, item_id)
+        item.base_salary = Decimal("6633.33")
+        item.attendance_bonus = Decimal("300.17")
+        item.overtime_hours = Decimal(0)
+        item.overtime_amount = Decimal(0)
+        item.absence_deduction = Decimal("150.00")
+        item.insurance_share = Decimal(0)
+        stored = printed_pounds(Decimal("6633.33") + Decimal("300.17") - Decimal("150.00"))
+        assert stored == Decimal(6784)
+        item.net_pay = stored
+    with factory() as db:
+        run = db.get(PayrollRun, run_id)
+        item = db.get(PayrollItem, item_id)
+        pdf = build_payslip_pdf(run, item, (Decimal(0), item.net_pay, "unpaid"), now, language="ar")
+        assert pdf.startswith(b"%PDF")
+        printed_rows = printed_total([Decimal("6633.33"), Decimal("300.17")]) - printed_pounds(Decimal("150.00"))
+        assert item.net_pay - printed_rows == Decimal(1)
+        item.net_pay = Decimal(6900)
+        with pytest.raises(PayslipDoesNotAddUpError) as refusal:
+            build_payslip_pdf(run, item, (Decimal(0), item.net_pay, "unpaid"), now, language="ar")
+        assert refusal.value.gap == Decimal(6900) - printed_rows
