@@ -9,7 +9,8 @@
   </header>
 {{ page_intro('employee_debts') }}
   {% if done %}<section class="notice"><p>تم تسجيل السداد.</p></section>{% endif %}
-  {% if error %}<section class="notice error"><p>تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.</p></section>{% endif %}
+  {% if error_text %}<section class="notice error"><p>{{ error_text }}</p></section>
+  {% elif error %}<section class="notice error"><p>تعذر تسجيل السداد. تحقق من المديونية، ومن أن المبلغ موجب ولا يزيد على المتبقي، ومن طريقة السداد.</p></section>{% endif %}
   {% if open_debts %}<section class="notice error"><p>المخالصة النهائية للموظفين المذكورين مفتوحة حتى سداد المديونية كاملة.</p></section>{% endif %}
   <section class="notice">
     <h2>المديونيات</h2>

@@ -291,7 +291,36 @@ _RAW_CODES = {
         'ready', 'اليوم ده مش جاهز للاعتماد: فيه تعارض أو بيانات ناقصة. راجع اليوم قبل ما تعتمده.'),
 }
 
-OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE,
+# Refusals on the payroll run screen and the debts screen. Three different overtime refusals and the deduction and
+# reversal ones used to share one dead code each, so the owner read "the operation could not be done" or, worse, the
+# payment sentence on a reversal he was attempting (review, 11 Dec 2026). Each engine text gets its own code and its own
+# sentence in the three languages.
+_PAYROLL_ROUTE = {
+    'Overtime can be approved only while payroll is draft or reopened.': (
+        'overtime_state', 'الموافقة على الأوفرتايم بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.'),
+    'Daily overtime requires daily source review, not monthly approval.': (
+        'overtime_daily', 'الأوفرتايم اليومي بيتعتمد من مراجعة الأيام يوم بيوم، مش من موافقة شهرية. افتح شاشة مراجعة الأيام.'),
+    'Positive overtime hours are required before approval.': (
+        'overtime_hours', 'مفيش ساعات أوفرتايم موجبة على البند ده، فمفيش حاجة تتعتمد. سجّل الساعات الأول.'),
+    'A payroll item with recorded payments cannot be edited; record an adjustment separately.': (
+        'deduction_paid', 'البند ده عليه دفعات مسجّلة، فمينفعش يتعدّل. سجّل التسوية من لوحة الدفعات بدل التعديل.'),
+    'A reason is required to cancel a deduction.': (
+        'deduction_reason', 'إلغاء الخصم محتاج سبب مكتوب. اكتب سبب الإلغاء وبعدين جرّب تاني.'),
+    'Conflict review is possible only while payroll is draft or reopened.': (
+        'review_state', 'مراجعة تعارض الغياب بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.'),
+    'لا يوجد تعارض غياب مع إجازة مدفوعة قائم لهذا البند.': (
+        'no_conflict', 'مفيش تعارض غياب مع إجازة مدفوعة على البند ده دلوقتي، فمفيش حاجة تتراجع. أعد تحميل الصفحة.'),
+    'A written reason is required to reverse a debt payment.': (
+        'reverse_reason', 'إلغاء دفعة سداد محتاج سبب مكتوب. اكتب السبب وبعدين جرّب تاني.'),
+    'Debt payment not found.': (
+        'payment_missing', 'الدفعة اللي بتحاول تلغيها مش موجودة. أعد تحميل الصفحة.'),
+    'This debt payment is already reversed.': (
+        'reverse_already', 'الدفعة دي ملغاة بالفعل، فمينفعش تتلغي تاني.'),
+    'Debt not found.': (
+        'debt_missing', 'المديونية المرتبطة بالدفعة دي مش موجودة. أعد تحميل الصفحة.'),
+}
+
+OWNER_MESSAGES = {**_POLICY, **_OVERTIME, **_OPENING, **_COMPARE, **_LATE_YEAR, **_BALANCE, **_RECEIPT, **_DEVICE, **_PAYROLL_ROUTE,
                   **_RAW_CODES}
 # Per screen, because a code can mean different things on different screens: 'changed' on the policy page is the base
 # policy, on the overtime page it is the day totals. A screen looks up its own table.

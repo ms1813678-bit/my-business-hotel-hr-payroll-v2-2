@@ -8460,3 +8460,33 @@ ZH.update({'الأدلة المحفوظة لهذا الملف مش سليمة، 
                '该文件保存的证据已损坏，因此不用于审核。请重新上传文件；若再次出现此提示，请通知系统管理员。',
            'الملف اللي رجعته مش مطابق للأدلة الأصلية المحفوظة له، فمش هيتسجل. ارفع نفس الملف اللي نزّلته من غير تعديل، أو نزّل نسخة جديدة من الشاشة.':
                '你退回的文件与该文件保存的原始证据不一致，因此未记录任何内容。请上传你下载的同一文件且不要修改，或从页面重新下载一份。'})
+
+# Payroll run and debts refusals (11 Dec 2026): each code carries its own sentence, so the owner reads what
+# refused instead of one line for every reason.
+EN.update({
+"الموافقة على الأوفرتايم بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.": "Overtime can be approved only while the run is a draft or reopened. This run is not in that state.",
+"الأوفرتايم اليومي بيتعتمد من مراجعة الأيام يوم بيوم، مش من موافقة شهرية. افتح شاشة مراجعة الأيام.": "Daily overtime is approved through the day-by-day review, not a monthly approval. Open the days review screen.",
+"مفيش ساعات أوفرتايم موجبة على البند ده، فمفيش حاجة تتعتمد. سجّل الساعات الأول.": "This item has no positive overtime hours, so there is nothing to approve. Record the hours first.",
+"البند ده عليه دفعات مسجّلة، فمينفعش يتعدّل. سجّل التسوية من لوحة الدفعات بدل التعديل.": "This item already has recorded payments, so it cannot be edited. Record the adjustment from the payments panel instead.",
+"إلغاء الخصم محتاج سبب مكتوب. اكتب سبب الإلغاء وبعدين جرّب تاني.": "Cancelling a deduction needs a written reason. Write why, then try again.",
+"مراجعة تعارض الغياب بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.": "The absence conflict can be reviewed only while the run is a draft or reopened. This run is not in that state.",
+"مفيش تعارض غياب مع إجازة مدفوعة على البند ده دلوقتي، فمفيش حاجة تتراجع. أعد تحميل الصفحة.": "There is no absence conflict with paid leave on this item now, so there is nothing to review. Reload the page.",
+"إلغاء دفعة سداد محتاج سبب مكتوب. اكتب السبب وبعدين جرّب تاني.": "Reversing a debt payment needs a written reason. Write why, then try again.",
+"الدفعة اللي بتحاول تلغيها مش موجودة. أعد تحميل الصفحة.": "The payment you are trying to reverse is not there. Reload the page.",
+"الدفعة دي ملغاة بالفعل، فمينفعش تتلغي تاني.": "This payment is already reversed, so it cannot be reversed again.",
+"المديونية المرتبطة بالدفعة دي مش موجودة. أعد تحميل الصفحة.": "The debt behind this payment is not there. Reload the page.",
+})
+
+ZH.update({
+"الموافقة على الأوفرتايم بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.": "只有在工资批次为草稿或重新打开时才能批准加班。该批次目前不是此状态。",
+"الأوفرتايم اليومي بيتعتمد من مراجعة الأيام يوم بيوم، مش من موافقة شهرية. افتح شاشة مراجعة الأيام.": "每日加班需通过逐日审核批准，不能用月度批准。请打开逐日审核页面。",
+"مفيش ساعات أوفرتايم موجبة على البند ده، فمفيش حاجة تتعتمد. سجّل الساعات الأول.": "该项目没有正数加班工时，因此没有可批准的内容。请先登记工时。",
+"البند ده عليه دفعات مسجّلة، فمينفعش يتعدّل. سجّل التسوية من لوحة الدفعات بدل التعديل.": "该项目已有登记付款，无法修改。请从付款面板登记调整，而不要直接修改。",
+"إلغاء الخصم محتاج سبب مكتوب. اكتب سبب الإلغاء وبعدين جرّب تاني.": "取消扣款需要填写书面原因。请填写原因后重试。",
+"مراجعة تعارض الغياب بتتم والمسير مسودة أو معاد فتحه بس. المسير ده مش في الحالة دي.": "只有在工资批次为草稿或重新打开时才能审核缺勤冲突。该批次目前不是此状态。",
+"مفيش تعارض غياب مع إجازة مدفوعة على البند ده دلوقتي، فمفيش حاجة تتراجع. أعد تحميل الصفحة.": "该项目当前没有缺勤与带薪休假的冲突，无需审核。请重新加载页面。",
+"إلغاء دفعة سداد محتاج سبب مكتوب. اكتب السبب وبعدين جرّب تاني.": "撤销债务付款需要填写书面原因。请填写原因后重试。",
+"الدفعة اللي بتحاول تلغيها مش موجودة. أعد تحميل الصفحة.": "您要撤销的付款不存在。请重新加载页面。",
+"الدفعة دي ملغاة بالفعل، فمينفعش تتلغي تاني.": "该付款已被撤销，不能再次撤销。",
+"المديونية المرتبطة بالدفعة دي مش موجودة. أعد تحميل الصفحة.": "该付款对应的债务不存在。请重新加载页面。",
+})

@@ -3872,6 +3872,7 @@ def employee_debts_page(request: Request, admin: AdminAccount = Depends(require_
                 "open_debts": [r for r in rows if r["open"]],
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
+                "error_text": _payroll_error_text(request.query_params.get("error")),
                 "done": request.query_params.get("done"),
             },
         )
@@ -3905,8 +3906,13 @@ def employee_debt_payment_reverse_route(
     try:
         with SessionLocal.begin() as db:
             reverse_debt_payment(db, payment_id, admin.username, reason=reason)
-    except (ValueError, SQLAlchemyError, ArithmeticError):
-        return RedirectResponse("/employee-debts?error=reverse", status_code=303)
+    except (ValueError, SQLAlchemyError, ArithmeticError) as exc:
+        # The debts screen had no branch for "reverse", so it printed the sentence for recording a payment: a direction
+        # to the wrong place for a man trying to cancel one (review, 11 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, (SQLAlchemyError, ArithmeticError)) else 'failed'
+        logging.getLogger(__name__).warning("debt payment reversal refused for payment %s: %s", payment_id, exc)
+        return RedirectResponse(f"/employee-debts?error={code}", status_code=303)
     return RedirectResponse("/employee-debts?done=reversed", status_code=303)
 
 
@@ -4217,7 +4223,7 @@ def payroll_run_page(
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 # The register approval step names the rule that refused it, not one word for four different reasons.
-                "error_text": _receipt_error_text(request.query_params.get("error")),
+                "error_text": _payroll_error_text(request.query_params.get("error")),
                 "blocker_message": refusal_message(
                     request.query_params.get("error"), request.query_params,
                     getattr(request.state, "language", "ar"),
@@ -4365,6 +4371,12 @@ def payroll_item_payslip_xlsx(
     )
 
 
+def _payroll_error_text(code: str | None) -> str:
+    """The owner sentence for a refusal code on the payroll run screen and the debts screen, or '' for none."""
+    from app.refusal_messages import sentence_for_code
+    return sentence_for_code(code)
+
+
 def _receipt_error_text(code: str | None) -> str:
     """The owner sentence for a refused receipt, looked up by the code the redirect carries."""
     from app.refusal_messages import RECEIPT_SENTENCES, sentence_for_code
@@ -4395,7 +4407,7 @@ def payroll_item_payslip_entry(
                 "run": run, "item": item, "allowed": allowed, "due": due, "pdf_url": pdf_url,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
-                "error_text": _receipt_error_text(request.query_params.get("error")),
+                "error_text": _payroll_error_text(request.query_params.get("error")),
             },
         )
 
@@ -4670,8 +4682,13 @@ def absence_leave_review_route(
             from app.overtime_day_award import monthly_lock_scope
             monthly_lock_scope(db)
             review_absence_leave_conflict(db, db.get(PayrollItem, item_id), admin.username)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse(f"/payroll/runs/{run_id}?error=item", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # "item" printed the sentence for editing an item, which is a different act: the owner pressed review and read
+        # a line about deductions (review, 11 Dec 2026). The engine's own refusal now carries its code.
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        logging.getLogger(__name__).warning("absence conflict review refused for item %s: %s", item_id, exc)
+        return RedirectResponse(f"/payroll/runs/{run_id}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
@@ -4840,8 +4857,13 @@ def _decide_deduction_line(item_id: int, kind: str, *, approve: bool, reason: st
                 return RedirectResponse("/payroll?error=item", status_code=303)
             run_id = item.payroll_run_id
             decide_deduction_line(db, item, kind=kind, approve=approve, reason=reason, actor=admin.username)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse(f"/payroll/runs/{run_id}?error=deduction", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # The engine's own refusal, not one dead word for every reason (review, 11 Dec 2026): three different refusals
+        # used to land on "deduction", and the screen printed "the operation could not be done" for all of them.
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        logging.getLogger(__name__).warning("deduction decision refused for item %s: %s", item_id, exc)
+        return RedirectResponse(f"/payroll/runs/{run_id}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
@@ -4881,8 +4903,13 @@ def approve_overtime_route(
                 return RedirectResponse("/payroll?error=item", status_code=303)
             run_id = item.payroll_run_id
             approve_overtime(db, item, admin.username)
-    except (ValueError, SQLAlchemyError):
-        return RedirectResponse(f"/payroll/runs/{run_id}?error=overtime", status_code=303)
+    except (ValueError, SQLAlchemyError) as exc:
+        # Same reason as the deduction line above: run state, daily overtime, and no positive hours are three different
+        # refusals, and each has its own sentence now (review, 11 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
+        logging.getLogger(__name__).warning("overtime approval refused for item %s: %s", item_id, exc)
+        return RedirectResponse(f"/payroll/runs/{run_id}?error={code}", status_code=303)
     return RedirectResponse(f"/payroll/runs/{run_id}", status_code=303)
 
 
