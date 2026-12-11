@@ -32,8 +32,11 @@ jobs:
 
   coverage:
     # The selftest job proves the gate refuses. This one proves it measures: it runs the derivation a real push would
-    # run and fails when any number it reports is zero. No database and no suite - pytest --collect-only proves the
-    # derived files are real and importable, which is what a gate that silently derived nothing would fail at.
+    # run and fails when any number it reports is zero. No database and no suite.
+    #
+    # The base here is origin/main, so the count is the whole branch's derived list (173 files on 11 Dec 2026) - not
+    # the coverage of one commit. This job tests the mechanism; it does not measure a commit. The gate on a developer
+    # machine uses the last pushed head, which is why its number is smaller.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,16 +65,23 @@ jobs:
             exit 1
           fi
           printf '%s\n' "$files" > /tmp/derived.txt
-          printf '%s\n' "$files"
       - name: Collect the derived tests, and refuse a zero
         run: |
           set -u
-          tests=$(python -m pytest --collect-only -q $(cat /tmp/derived.txt) 2>&1 | tail -1)
-          echo "collect: $tests"
-          collected=$(printf '%s' "$tests" | grep -oE '^[0-9]+' || echo 0)
-          echo "coverage: $collected test(s) collected"
+          # Count node ids, not a summary line. `--collect-only -qq` prints one id per test, so the count does not
+          # depend on how pytest words its last line, and the whole output stays in the log for whoever reads it.
+          python -m pytest --collect-only -qq $(cat /tmp/derived.txt) > /tmp/collect.txt 2>&1 || true
+          echo "--- collect output (tail) ---"
+          tail -40 /tmp/collect.txt
+          echo "--- end of collect output ---"
+          # `--collect-only -qq` prints one `path: N` line per file, so the total is the sum of those numbers. Reading a
+          # summary line was the same mistake as 2>/dev/null: it guessed from one line and threw away the rest.
+          collected=$(grep -E '\.py: [0-9]+$' /tmp/collect.txt | awk -F': ' '{s+=$2} END{print s+0}')
+          files_with_tests=$(grep -cE '\.py: [0-9]+$' /tmp/collect.txt || true)
+          echo "coverage: ${collected} test(s) collected from ${files_with_tests} file(s)"
           if [ "${collected:-0}" -eq 0 ]; then
-            echo "FAIL: the derived files collected no tests"
+            echo "FAIL: the derived files collected no tests. First 20 lines of the output:"
+            head -20 /tmp/collect.txt
             exit 1
           fi
       - name: Count the ruff keys the delta would look at, and refuse a zero
