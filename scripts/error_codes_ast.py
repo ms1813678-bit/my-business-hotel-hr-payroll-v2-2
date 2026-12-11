@@ -157,11 +157,10 @@ def external_codes(root: pathlib.Path) -> dict[str, set[str]]:
     for label, relative, symbol in EXTERNAL_SOURCES:
         path = root / relative
         if not path.exists():
-            raise AssertionError('declared source file is gone: %s (%s)' % (label, relative))
+            raise AssertionError(f'declared source file is gone: {label} ({relative})')
         codes = _codes_in_symbol(path, symbol)
         if not codes:
-            raise AssertionError('declared source produces nothing, so the entry is unproved: %s in %s'
-                                 % (symbol, relative))
+            raise AssertionError(f'declared source produces nothing, so the entry is unproved: {symbol} in {relative}')
         out[label] = codes
     return out
 

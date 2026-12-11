@@ -18,8 +18,8 @@ SENT = [
     ('a code as the first argument of render', 'render("wrong_current", status_code=400)', {'wrong_current'}),
     ('a code assigned to a name called error', 'error = "name"', {'name'}),
     ('a code assigned to a name that is interpolated into the URL',
-     'def route(text):\n    reason = ("create_exists" if "already exists" in text else "create")\n'
-     '    return f"/payroll?error={reason}"',
+     ('def route(text):\n    reason = ("create_exists" if "already exists" in text else "create")\n'
+      '    return f"/payroll?error={reason}"'),
      {'create_exists', 'create'}),
 ]
 
