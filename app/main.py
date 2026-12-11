@@ -2618,6 +2618,7 @@ def security_roster_preview(
             context={
                 "admin": admin.display_name or admin.username,
                 "csrf_token": get_csrf_token(request),
+                "upload_limit": upload_limit_parts(SECURITY_ROSTER_MAX_BYTES),
                 "days": prepared["days"],
                 "issues": prepared["import_issues"],
                 "error": None,
@@ -2634,6 +2635,7 @@ def security_roster_preview(
             context={
                 "admin": admin.display_name or admin.username,
                 "csrf_token": get_csrf_token(request),
+                "upload_limit": upload_limit_parts(SECURITY_ROSTER_MAX_BYTES),
                 "days": [],
                 "issues": [],
                 "error": reason_for(exc, request),
@@ -2700,6 +2702,7 @@ def security_roster_confirm(
             context={
                 "admin": admin.display_name or admin.username,
                 "csrf_token": get_csrf_token(request),
+                "upload_limit": upload_limit_parts(SECURITY_ROSTER_MAX_BYTES),
                 "days": refreshed_preview["days"],
                 "issues": refreshed_preview["import_issues"],
                 "error": None,
@@ -2716,6 +2719,7 @@ def security_roster_confirm(
             context={
                 "admin": admin.display_name or admin.username,
                 "csrf_token": get_csrf_token(request),
+                "upload_limit": upload_limit_parts(SECURITY_ROSTER_MAX_BYTES),
                 "days": [],
                 "issues": [],
                 "error": reason_for(exc, request),
