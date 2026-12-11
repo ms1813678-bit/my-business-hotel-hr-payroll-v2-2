@@ -4,7 +4,7 @@ import json
 import logging
 from hashlib import sha256
 import re
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from zipfile import BadZipFile
@@ -305,14 +305,24 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id)+'&error=import',status_code=303)
 
     @router.post('/leave/departments/review/{record_id}/resolve',dependencies=[Depends(csrf_protect)])
-    def resolve_listed_day(record_id: int,request: Request,code: str=Form(...),reason: str=Form(...),
-                           admin: AdminAccount=Depends(require_staff_write)):
-        """HR decision on a listed day: writes the register entry (never a leave record) and closes the row."""
+    def resolve_open_day(record_id: int,request: Request,code: str=Form(...),reason: str=Form(...),
+                         clock_in: str=Form(default=''),clock_out: str=Form(default=''),
+                         back: str=Form(default='departments'),admin: AdminAccount=Depends(require_staff_write)):
+        """HR decision on any open day: writes the register entry (never a leave record) and closes the row.
+
+        Two screens reach it, the department file review and the attendance review, because a workday with no punch
+        had no route at all and the month could never be approved (11 Dec 2026). A present day needs the two times;
+        the other codes need none.
+        """
         from app.department_file_auto import resolve_review_day
+        target='/attendance/review' if back=='attendance' else '/leave/departments'
         try:
+            entered_in=datetime.fromisoformat(clock_in) if clock_in.strip() else None
+            entered_out=datetime.fromisoformat(clock_out) if clock_out.strip() else None
             with SessionLocal() as db,db.begin():
-                resolve_review_day(db,record_id=record_id,code=code,actor=admin.username,reason=reason)
-            return RedirectResponse('/leave/departments?resolved='+str(record_id),status_code=303)
+                resolve_review_day(db,record_id=record_id,code=code,actor=admin.username,reason=reason,
+                                   clock_in=entered_in,clock_out=entered_out)
+            return RedirectResponse(target+'?resolved='+str(record_id),status_code=303)
         except (ValueError,SQLAlchemyError,BadZipFile,OSError):
-            return RedirectResponse('/leave/departments?error=resolve',status_code=303)
+            return RedirectResponse(target+'?error=resolve',status_code=303)
     return router

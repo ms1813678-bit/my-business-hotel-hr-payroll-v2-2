@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models import (
     AttendanceDailyRecord, AttendanceImportBatch, AuditLog, AttendanceMonth, DepartmentWorkbookExport,
-    DepartmentWorkbookPreparation, PayrollRun,
+    DepartmentWorkbookPreparation, LeaveRegisterEntry, PayrollRun,
 )
 from tests.test_payroll_routes import (  # noqa: F401  (fixture re-export)
     create_test_payroll_run, csrf, login, payroll_client)
@@ -75,3 +75,64 @@ def test_ai_approval_surface_shows_the_message(lang):
     from app.main import _ai_failure
     text = _ai_failure(MissingDepartmentFilesError([DEPT]), "approve", lang)
     assert DEPT in text
+
+
+def test_a_day_with_no_punch_is_resolved_from_the_attendance_screen(payroll_client, monkeypatch):
+    """The month's blocker: a workday with no punch and no department file listing had no route at all.
+
+    The attendance screen's own approval needs two times, and the department review refused any day a file did not
+    list, so an absence could not be decided anywhere (11 Dec 2026). The decision form on /attendance/review posts to
+    the same route the department review uses.
+    """
+    c = payroll_client
+    login(c)
+    # The department router holds its own SessionLocal, so it needs the fixture's database too.
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    with c.test_session_factory.begin() as db:
+        record = AttendanceDailyRecord(employee_id=c.test_employee_id, work_date=date(2026, 11, 10),
+                                       status="needs_review")
+        db.add(record)
+        db.flush()
+        record_id = record.id
+    page = c.get("/attendance/review")
+    assert f'action="/leave/departments/review/{record_id}/resolve"' in page.text
+    assert "حفظ قرار اليوم" in page.text
+    response = c.post(f"/leave/departments/review/{record_id}/resolve",
+                      data={"csrf_token": csrf(page), "code": "U", "reason": "تأكد إن الموظف ما جاش",
+                            "back": "attendance"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/attendance/review?resolved={record_id}"
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceDailyRecord, record_id).status == "rejected"
+        assert db.scalar(select(LeaveRegisterEntry.code)) == "U"
+    # Gone from the pending list, so it no longer blocks the month.
+    assert "2026-11-10" not in c.get("/attendance/review").text
+
+
+def test_the_same_form_approves_a_present_day_only_with_two_times(payroll_client, monkeypatch):
+    c = payroll_client
+    login(c)
+    # The department router holds its own SessionLocal, so it needs the fixture's database too.
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    with c.test_session_factory.begin() as db:
+        record = AttendanceDailyRecord(employee_id=c.test_employee_id, work_date=date(2026, 11, 10),
+                                       status="needs_review")
+        db.add(record)
+        db.flush()
+        record_id = record.id
+    token = csrf(c.get("/attendance/review"))
+    refused = c.post(f"/leave/departments/review/{record_id}/resolve",
+                     data={"csrf_token": token, "code": "PRESENT", "reason": "الموظف حضر",
+                           "back": "attendance"}, follow_redirects=False)
+    assert refused.status_code == 303 and refused.headers["location"] == "/attendance/review?error=resolve"
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
+    accepted = c.post(f"/leave/departments/review/{record_id}/resolve",
+                      data={"csrf_token": token, "code": "PRESENT", "reason": "الموظف حضر",
+                            "back": "attendance", "clock_in": "2026-11-10T09:00", "clock_out": "2026-11-10T17:00"},
+                      follow_redirects=False)
+    assert accepted.status_code == 303 and accepted.headers["location"] == f"/attendance/review?resolved={record_id}"
+    with c.test_session_factory() as db:
+        row = db.get(AttendanceDailyRecord, record_id)
+        assert row.status == "approved" and row.worked_minutes == 480
+        assert row.approved_clock_in == datetime(2026, 11, 10, 9, 0)

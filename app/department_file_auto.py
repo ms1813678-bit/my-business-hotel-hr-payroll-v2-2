@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from app.attendance_excel_only import flagged_ids
 from app.attendance_workflow import approve_attendance_day
-from app.department_mismatch_review import create_mismatch_review_record, MISMATCH_NOTE_SOURCE
+from app.department_mismatch_review import create_mismatch_review_record
 from app.department_workbook_store import decode_receipt_evidence
 from app.leave_ledger_read import ledger_balance
 from app.leave_register_review import RegisterEdit, prepare_register_edit
@@ -278,12 +278,17 @@ def _handle_p(db, sha, row, day, record, existing, actor):
     return DayOutcome(eid, day, 'P', 'auto', AUDIT_REASON)
 
 
-def resolve_review_day(db, *, record_id, code, actor, reason):
-    """HR decision on a listed day: write the register entry (never a leave record) and close the row.
+def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clock_out=None):
+    """HR decision on any open day: write the register entry (never a leave record) and close the row.
+
+    Any open day reaches this, not only one a department file listed (11 Dec 2026): a workday with no punch had no
+    route at all, so the month that held it could never be approved. A present day needs the two times HR is
+    asserting and is approved through approve_attendance_day, so it carries worked minutes; the codes that mean the
+    person did not work need no times. A coded day is marked rejected, which the month approval treats as resolved,
+    so an unregistered day never blocks the month forever and never becomes U by itself.
 
     For a not-enough-balance A day, HR confirming A lands here: the register gets A (month earning spends it
-    once; a negative balance is then HR's visible decision). The listed row is marked rejected, which the month
-    approval treats as resolved, so an unregistered day never blocks the month forever and never becomes U.
+    once; a negative balance is then HR's visible decision).
     """
     if code not in LEAVE_CODES and code != PRESENT_CODE:
         raise ValueError('A register code is required.')
@@ -291,24 +296,29 @@ def resolve_review_day(db, *, record_id, code, actor, reason):
         raise ValueError('A reason is required.')
     record = db.get(AttendanceDailyRecord, record_id)
     if record is None or record.status not in ('needs_review', 'ready_for_review'):
-        raise ValueError('The listed day is not open.')
-    try:
-        source = json.loads(record.review_notes or '')['source']
-    except (ValueError, KeyError, TypeError):
-        source = None
-    if source != MISMATCH_NOTE_SOURCE:
-        from app.department_mismatch_review import listed_for_review
-        if not listed_for_review(db, record.id):
-            raise ValueError('Only a listed department file day can be resolved here.')
+        raise ValueError('The day is not open.')
     if _locked(db, record.work_date):
         raise ValueError('The month is closed or approved.')
-    register_code = '' if code == PRESENT_CODE else code
-    note = ('HR manual present: ' + reason.strip())[:400] if code == PRESENT_CODE else reason.strip()[:400]
-    issues = _write_register(db, record.employee_id, record.work_date, register_code, actor, note=note)
-    if issues:
-        raise ValueError('Register blocked: ' + ','.join(issues))
-    record.status = 'rejected'
-    record.review_notes = (record.review_notes or '') + '; HR decision: register %s, %s' % (code, reason.strip())
+    if code == PRESENT_CODE:
+        if clock_in is None or clock_out is None:
+            raise ValueError('A present day needs a clock in and a clock out.')
+        approve_attendance_day(db, record_id=record.id, clock_in=clock_in, clock_out=clock_out,
+                               actor=actor, reason=reason.strip())
+        # The register still records the day as worked, as the department file flow expects; an entry that is
+        # already there is the same statement and is left alone.
+        note = ('HR manual present: ' + reason.strip())[:400]
+        if db.scalar(select(LeaveRegisterEntry.id).where(
+                LeaveRegisterEntry.employee_id == record.employee_id,
+                LeaveRegisterEntry.work_date == record.work_date)) is None:
+            issues = _write_register(db, record.employee_id, record.work_date, '', actor, note=note)
+            if issues:
+                raise ValueError('Register blocked: ' + ','.join(issues))
+    else:
+        issues = _write_register(db, record.employee_id, record.work_date, code, actor, note=reason.strip()[:400])
+        if issues:
+            raise ValueError('Register blocked: ' + ','.join(issues))
+        record.status = 'rejected'
+        record.review_notes = (record.review_notes or '') + '; HR decision: register %s, %s' % (code, reason.strip())
     db.add(AuditLog(actor=actor, action='department_file_review_resolved', entity_type='attendance_daily_record',
                     entity_id=str(record.id), new_value=code, reason=reason.strip()))
     db.flush()

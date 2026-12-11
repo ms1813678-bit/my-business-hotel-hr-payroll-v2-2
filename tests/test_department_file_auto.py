@@ -517,14 +517,43 @@ def test_hr_can_record_manual_presence_on_a_day_with_no_punch(db):
     _run(db, [(D, "P")])                      # no attendance record at all: listed as presence_without_punch
     row = db.scalar(select(AttendanceDailyRecord))
     assert _json_kind(row) == "presence_without_punch"
-    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة")
+    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة",
+                       clock_in=datetime(2026, 11, 10, 9, 0), clock_out=datetime(2026, 11, 10, 17, 0))
     entry = db.scalar(select(LeaveRegisterEntry))
     assert entry.code == ""                   # explicit present, never an absence
     assert entry.notes and entry.notes.startswith("HR manual present:")
-    assert row.status == "rejected"           # resolved, so the month can be approved
+    # Present with two times is an approved day, not a closed one: it carries the hours HR asserted (11 Dec 2026).
+    assert row.status == "approved"
+    assert (row.approved_clock_in, row.approved_clock_out) == (datetime(2026, 11, 10, 9, 0), datetime(2026, 11, 10, 17, 0))
+    assert row.worked_minutes == 480
     audit = db.scalar(select(AuditLog).where(AuditLog.action == "department_file_review_resolved"))
     assert audit is not None and audit.new_value == "PRESENT" and audit.actor == "hr"
     assert db.scalar(select(func.count(LeaveRegisterEntry.id)).where(LeaveRegisterEntry.code == "U")) == 0
+
+
+def test_a_present_decision_without_the_two_times_is_refused(db):
+    """A present day is a claim about hours, so it needs the hours; the codes that mean "did not work" do not."""
+    _run(db, [(D, "P")])
+    row = db.scalar(select(AttendanceDailyRecord))
+    with pytest.raises(ValueError, match="clock in and a clock out"):
+        resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="حضر")
+    assert row.status == "needs_review" and db.scalar(select(func.count(LeaveRegisterEntry.id))) == 0
+
+
+def test_a_day_no_department_file_listed_can_be_resolved(db):
+    """The workday with no punch and no department file had no route at all, so the month could never be approved.
+
+    Until 11 Dec 2026 resolve_review_day refused every day that was not on a department file's review list, and the
+    attendance screen's own approval needed two times, so an absence had nowhere to go.
+    """
+    record = AttendanceDailyRecord(employee_id=db.emp_id, work_date=D, status="needs_review")
+    db.add(record)
+    db.flush()
+    resolve_review_day(db, record_id=record.id, code="U", actor="hr", reason="تأكد إن الموظف ما جاش")
+    assert record.status == "rejected"
+    assert db.scalar(select(LeaveRegisterEntry.code)) == "U"
+    assert db.scalar(select(func.count(AttendanceDailyRecord.id)).where(
+        AttendanceDailyRecord.status.in_(("needs_review", "ready_for_review")))) == 0
 
 
 def test_hr_can_choose_absence_explicitly_on_a_day_with_no_punch(db):
@@ -559,7 +588,8 @@ def test_a_day_hr_closed_is_not_counted_as_missing_coverage(db):
     assert before["unrepresented_employee_days"] >= 1
     assert any(day["work_date"] == D for day in before["coverage_examples"])
     row = db.scalar(select(AttendanceDailyRecord))
-    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة")
+    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة",
+                       clock_in=datetime(2026, 11, 10, 9, 0), clock_out=datetime(2026, 11, 10, 17, 0))
     after = summarize_attendance_month_coverage(db, month)
     assert all(day["work_date"] != D for day in after["coverage_examples"])
     assert after["unrepresented_employee_days"] == before["unrepresented_employee_days"] - 1

@@ -40,6 +40,14 @@
       </form>
     </section>
       
+    {% if request.query_params.get('error') == 'resolve' %}
+    <section class="notice error" role="alert">
+      <p>تعذر حفظ قرار اليوم. «حاضر» يحتاج وقتَي دخول وخروج صحيحين، وباقي الرموز تحتاج رمزًا وسببًا. راجع القيم ثم أعد المحاولة.</p>
+    </section>
+    {% endif %}
+    {% if request.query_params.get('resolved') %}
+    <section class="notice" role="status"><p>حُفظ قرار اليوم. لم يُعد اليوم من قائمة المراجعة.</p></section>
+    {% endif %}
     {% if not records %}
     <section class="notice">
       <h2>لا توجد سجلات معلقة</h2>
@@ -143,6 +151,29 @@
         <label for="reason-{{ record.id }}">سبب المراجعة والاعتماد</label>
         <input id="reason-{{ record.id }}" name="reason" type="text" minlength="3" maxlength="500" required>
         <button type="submit">اعتماد هذا اليوم</button>
+      </form>
+      <form method="post" action="/leave/departments/review/{{ record.id }}/resolve">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="back" value="attendance">
+        <p class="muted small">قرار يوم بلا اعتماد: اختر رمز اليوم واكتب السبب. «حاضر» يحتاج وقتَي الدخول والخروج هنا، والباقي لا يحتاج وقتًا.</p>
+        <label for="code-{{ record.id }}">رمز اليوم</label>
+        <select id="code-{{ record.id }}" name="code" required>
+          <option value="PRESENT">حاضر — إدخال يدوي</option>
+          <option value="U">غياب بدون أجر (خصم)</option>
+          <option value="A">إجازة سنوية</option>
+          <option value="S">إجازة مرضية</option>
+          <option value="H">إجازة رسمية</option>
+          <option value="W">راحة أسبوعية</option>
+        </select>
+        <label for="rin-{{ record.id }}">وقت الدخول (لازم مع «حاضر»)</label>
+        <input id="rin-{{ record.id }}" name="clock_in" type="datetime-local"
+          value="{{ record.suggested_clock_in.strftime('%Y-%m-%dT%H:%M') if record.suggested_clock_in else '' }}">
+        <label for="rout-{{ record.id }}">وقت الخروج (لازم مع «حاضر»)</label>
+        <input id="rout-{{ record.id }}" name="clock_out" type="datetime-local"
+          value="{{ record.suggested_clock_out.strftime('%Y-%m-%dT%H:%M') if record.suggested_clock_out else '' }}">
+        <label for="rreason-{{ record.id }}">سبب القرار</label>
+        <input id="rreason-{{ record.id }}" name="reason" type="text" minlength="3" maxlength="400" required>
+        <button type="submit">حفظ قرار اليوم</button>
       </form>
       
             </div>
