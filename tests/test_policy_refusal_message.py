@@ -241,6 +241,16 @@ def test_every_refusal_code_has_a_sentence_in_all_three_languages():
     assert not _codes_without_a_sentence(EN), _codes_without_a_sentence(EN)
     assert not _codes_without_a_sentence(ZH), _codes_without_a_sentence(ZH)
 
+    # The catalogues are keyed by the Arabic sentence, so editing one letter of a sentence drops its English and
+    # Chinese in silence and the English page falls back to Arabic while every test stays green. Compare the key sets
+    # both ways and name what is missing on each side, not just "some code has no sentence".
+    sentences = set(SENTENCES.values())
+    missing_en = sorted(sentences - set(EN))
+    missing_zh = sorted(sentences - set(ZH))
+    assert not missing_en, missing_en[:5]
+    assert not missing_zh, missing_zh[:5]
+    assert (sentences & set(EN)) == (sentences & set(ZH)), sorted((sentences & set(EN)) ^ (sentences & set(ZH)))[:5]
+
     # A catalogue nobody has seen fail is a catalogue nobody has tested: drop one sentence and the check must name it.
     code, sentence = min(SENTENCES.items())
     mutated = {key: value for key, value in EN.items() if key != sentence}
