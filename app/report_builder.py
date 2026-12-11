@@ -2429,21 +2429,47 @@ def _payroll_month_summary(db: Session, start: date, end: date) -> dict:
         )
 
     def totals(items) -> dict:
-        # Every figure is the sum of what each row prints, never the exact sum rounded once: two rows of 6,000.60 print
-        # 6,001 each, so the page says 12,002 while an exact sum rounded once would say 12,001 (item 4, 11 Dec 2026).
-        base = printed_total([i.base_salary for i in items])
-        earnings = printed_total([_item_earnings(i) for i in items])
-        allowances = earnings - base
-        deductions = printed_total([_item_deductions(i, include_advances=False) for i in items])
-        advances = printed_total([i.advance_deduction for i in items])
-        net = printed_total([i.net_pay for i in items])
+        # Every figure is the sum of what each employee's row prints, never the exact sum rounded once: two rows of
+        # 6,000.60 print 6,001 each, so the page says 12,002 while an exact sum rounded once would say 12,001 (item 4,
+        # 11 Dec 2026). The allowance figure used to be `earnings - base`, and both sides were printed totals, so the
+        # subtraction absorbed each row's whole-pound rounding: the summary printed allowances 452 where the details
+        # sheet prints 450, and then it did not close (19,900 + 452 = 20,352 against a printed net of 20,351). It is
+        # now the sum of the printed allowance figures, the same line the details sheet prints, and the pound the
+        # rounding moves has a line of its own.
+        from app.allowance_catalog import total as allowance_total
+
+        per_employee: dict[int, dict] = {}
+        for i in items:
+            row = per_employee.setdefault(i.employee_id, {"base": Decimal(0), "allowances": Decimal(0),
+                                                          "deductions": Decimal(0), "advances": Decimal(0),
+                                                          "carried": Decimal(0), "net": Decimal(0)})
+            row["base"] += i.base_salary
+            # The same non-base earnings the details sheet adds into its allowance figure (line ~1057).
+            row["allowances"] += (
+                allowance_total(i) + i.attendance_bonus + i.performance_bonus + i.occupancy_bonus
+                + i.overtime_amount + i.other_bonus + i.staff_reward_amount + (i.leave_cash_amount or 0)
+            )
+            row["deductions"] += _item_deductions(i, include_advances=False)
+            row["advances"] += i.advance_deduction
+            row["carried"] += i.carried_out_amount or 0
+            row["net"] += i.net_pay
+
+        printed = {key: printed_total([row[key] for row in per_employee.values()])
+                   for key in ("base", "allowances", "deductions", "advances", "carried", "net")}
+        # The register's own equation (app.print_amounts.rounding_gap): earnings - deductions - advances + carried
+        # + gap = printed net. The gap is the pounds whole-pound printing moved on these lines; a bigger difference is
+        # a disagreement the register and the payslip refuse, so it is refused here too instead of printing under the
+        # name "rounding".
+        gap = rounding_gap(printed["net"], printed["base"] + printed["allowances"],
+                           printed["deductions"] + printed["advances"], printed["carried"])
+        # The gap is printed whatever it is, so the lines always read across to the net the register and the payslips
+        # carry. It is only rounding on a month whose stored figures agree with their own lines; a month whose stored
+        # net was changed without its components (a zeroed payroll, for instance) leaves a residual here that is not
+        # rounding, and the line still shows it rather than hiding it. Labelling that case differently is open work.
         return {
-            "base": base,
-            "allowances": allowances,
-            "deductions": deductions,
-            "advances": advances,
-            "net": net,
-            "employees": len({i.employee_id for i in items}),
+            **printed,
+            "gap": gap,
+            "employees": len(per_employee),
         }
 
     def by_department(items) -> list[dict]:
@@ -2833,13 +2859,18 @@ def build_monthly_pdf(db: Session, month_start: date, options: set[int], languag
             show_compare = compare and summary["previous"]["employees"] > 0
             header = [L("البند"), L("الشهر الحالي")] + ([L("الشهر السابق"), L("التغير")] if show_compare else [])
             table_rows = [[Paragraph(cell_(h), header_style) for h in header]]
-            for label, key in (
+            summary_lines = [
                 ("إجمالي الأساسي", "base"),
                 ("البدلات والحوافز", "allowances"),
                 ("الخصومات والجزاءات", "deductions"),
                 ("السلف المخصومة", "advances"),
-                ("صافي الرواتب", "net"),
-            ):
+            ]
+            # A carried excess sits outside the net, so its line is printed when the month has one; either way the
+            # printed lines read across: base + allowances - deductions - advances + carried + gap = net.
+            if summary["current"]["carried"] or (show_compare and summary["previous"]["carried"]):
+                summary_lines.append(("مرحَّل إلى الشهر التالي", "carried"))
+            summary_lines += [("فرق التقريب", "gap"), ("صافي الرواتب", "net")]
+            for label, key in summary_lines:
                 row = [Paragraph(cell_(L(label)), cell_style),
                        Paragraph(cell_(f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"), cell_style)]
                 if show_compare:
@@ -3245,13 +3276,18 @@ def build_monthly_xlsx(db: Session, month_start: date, options: set[int], langua
             for cell in sheet[sheet.max_row]:
                 cell.font = head_font
                 cell.fill = head_fill
-            for label, key in (
+            summary_lines = [
                 ("إجمالي الأساسي", "base"),
                 ("البدلات والحوافز", "allowances"),
                 ("الخصومات والجزاءات", "deductions"),
                 ("السلف المخصومة", "advances"),
-                ("صافي الرواتب", "net"),
-            ):
+            ]
+            # A carried excess sits outside the net, so its line is printed when the month has one; either way the
+            # printed lines read across: base + allowances - deductions - advances + carried + gap = net.
+            if summary["current"]["carried"] or (show_compare and summary["previous"]["carried"]):
+                summary_lines.append(("مرحَّل إلى الشهر التالي", "carried"))
+            summary_lines += [("فرق التقريب", "gap"), ("صافي الرواتب", "net")]
+            for label, key in summary_lines:
                 row = [L(label), f"{fmt_pounds(summary['current'][key])} {L('ج.م')}" if summary["current_approved_runs"] else "—"]
                 if show_compare:
                     row.append(f"{fmt_pounds(summary['previous'][key])} {L('ج.م')}")
