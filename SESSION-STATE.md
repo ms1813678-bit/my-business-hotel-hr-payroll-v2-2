@@ -267,3 +267,23 @@ file the first step had copied was still there. The step measured the wrong thin
 A guard that fires at the right moment with the wrong message sends the person fixing it to the wrong place - here it
 would have sent them into the .iss, which was correct. So: a step measures only what it can prove, and its message says
 exactly that. The second step now removes the probe, copies it, and asserts the copy worked.
+
+
+## Decisions, 11 Dec 2026, after the lock-timeout finding
+
+**A lock timeout is a product defect, not a test race.** `app/main.py:1126-1134` maps `OperationalError` to the
+"database unavailable" page only for connection phrases; `canceling statement due to lock timeout` is not among them,
+so it re-raises and the employee sees a 500 while another operation holds the restore gate. Fix: a `busy` code with a
+sentence in the three languages, mapped from `psycopg.errors.LockNotAvailable` / lock timeout, and the test is
+deterministic - a second session holds the lock, no `sleep`, no raised `lock_timeout`, no skip or xfail.
+
+**A dead code loses its sentence too.** For every confirmed dead code (`paid_blocked`, `approve_inactive`,
+`allowance_carry`, `overdraft`): remove the branch from the template, remove the sentence from the table in all three
+languages, and update the test that asserted the sentence so it asserts the code is absent instead - a guard against it
+coming back, not a deletion. The pinned count in `PINNED_REFUSAL_CODES` drops to the new number and the difference is
+written in the commit message. A catalogue should hold only codes the application can produce: a sentence for a state
+that cannot happen takes room in translation and review, and the test that asserts it is protecting something that does
+not exist.
+
+Reverting the two templates was the right temporary move (do not break green), not the fix. Five pinned orphans is an
+acceptable transitional state, not a final one: the target is zero, and those five are the remaining work.
