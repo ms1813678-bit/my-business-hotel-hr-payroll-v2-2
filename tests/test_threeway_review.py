@@ -875,3 +875,38 @@ def test_a_matching_month_prices_with_no_absence_and_no_lateness(db):
     charged = employee_month_deductions(db, employee_id, salary_basis=Decimal(5000), daily_hours=Decimal(8),
                                         periods=periods, year=2026, month=11)
     assert charged.absence_days == Decimal(1) and charged.absence_deduction > 0
+
+
+def test_every_code_the_rest_day_writer_raises_is_listed():
+    """A writer code that is not in LISTABLE_SKIP_REASONS goes back to being counted and never listed.
+
+    The writer's own source is read, so a code added there tomorrow turns this red until it is listed and given a
+    sentence (Main, 11 Dec 2026).
+    """
+    import inspect
+    import re as _re
+
+    from app.attendance_workflow import approve_attendance_rest_day
+
+    raised = set(_re.findall(r'raise ValueError\("([a-z_]+)"\)', inspect.getsource(approve_attendance_rest_day)))
+    assert raised, "the writer raises nothing? the parse is wrong"
+    assert raised <= set(store.LISTABLE_SKIP_REASONS), sorted(raised - set(store.LISTABLE_SKIP_REASONS))
+    from app.threeway_types import ISSUE_CODES
+
+    assert set(store.LISTABLE_SKIP_REASONS) - {"auto_approval_no_attendance_day"} <= set(ISSUE_CODES)
+
+
+def test_a_leave_code_anywhere_refuses_the_rest_day_by_name(db):
+    """Schedule OFF plus a department leave code is a leave day: the rest writer refuses it and spends nothing."""
+    import json as _json
+
+    from app.attendance_workflow import approve_attendance_rest_day
+
+    for offset, leave_code in enumerate(("A", "S", "H")):
+        record = _record(db, date(2026, 11, 6 + offset), first=None, last=None, pattern=False)
+        record.review_notes = _json.dumps({"source": "department_mismatch_review", "code": leave_code, "issues": []})
+        db.flush()
+        with pytest.raises(ValueError, match="attendance_rest_day_is_a_leave_day"):
+            approve_attendance_rest_day(db, record_id=record.id, actor="hr", reason="يوم راحة مطابق")
+        db.refresh(record)
+        assert record.status == "needs_review" and record.worked_minutes in (None, 0)

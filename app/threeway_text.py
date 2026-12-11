@@ -59,6 +59,30 @@ _SENTENCES: dict[str, tuple[str, str, str]] = {
         "المصادر متطابقة على يوم عمل، لكن مفيش صف حضور لهذا اليوم: مش بيتعمد تلقائيًا. راجع اليوم.",
         "The sources agree on a work day, but no attendance row exists for this day: it is not approved automatically. Review the day.",
         "数据来源一致认为是工作日，但该天没有考勤记录：不会自动审批。请核对该天。"),
+    "attendance_rest_day_is_a_leave_day": (
+        "فيه مصدر مسجل بيقول إن اليوم ده إجازة، مش راحة: الإجازة بتتخصم من الرصيد ومكانها مسار الإجازات، مش اعتماد راحة. راجع اليوم من شاشة الإجازات.",
+        "A recorded source says this day is a leave, not a rest day: a leave is charged against the balance and belongs to the leave path, not a rest-day approval. Review the day on the leave screen.",
+        "已登记的数据来源显示当天是请假而非休息日：请假会扣减余额，应走请假流程，而不是休息日审批。请在请假页面核对该天。"),
+    "attendance_approving_admin_required": (
+        "الاعتماد محتاج مستخدم موارد بشرية مسجل. سجّل الدخول تاني وأعد المحاولة.",
+        "The approval needs a signed-in HR user. Sign in again and retry.",
+        "审批需要已登录的人力资源用户。请重新登录后重试。"),
+    "attendance_approval_reason_required": (
+        "سبب الاعتماد ناقص أو أقصر من ٣ حروف. اكتب سببًا واضحًا وأعد المحاولة.",
+        "The approval reason is missing or shorter than three characters. Write a clear reason and retry.",
+        "审批原因缺失或少于三个字符。请填写明确原因后重试。"),
+    "attendance_daily_record_not_found": (
+        "صف اليوم مش موجود — ممكن يكون اتشال. أعد قراءة الشهر قبل أي إجراء.",
+        "The day's row does not exist - it may have been removed. Read the month again before acting.",
+        "该天的记录不存在——可能已被删除。请重新读取月份后再操作。"),
+    "attendance_daily_record_already_approved": (
+        "اليوم ده معتمد بالفعل، فمفيش حاجة تتعمل. لو محتاج تغيّره، استخدم مسار التصحيح المراجع.",
+        "This day is already approved, so there is nothing to do. If it needs changing, use the reviewed correction path.",
+        "该天已审批，无需操作。如需更改，请使用经审核的更正流程。"),
+    "attendance_daily_record_not_reviewable": (
+        "حالة اليوم مش بتسمح بالاعتماد (مرفوض أو مغلق). افتح اليوم من شاشة المراجعة وشوف حالته.",
+        "The day's status does not allow approval (rejected or closed). Open the day on the review screen and read its status.",
+        "该天状态不允许审批（已拒绝或已关闭）。请在审核页面打开该天查看其状态。"),
     "source_missing": (
         "مصدر مطلوب لهذا اليوم ليس فيه أي سجل لهذا الموظف.",
         "A source required for this day has no entry for this employee.",

@@ -1023,27 +1023,43 @@ def approve_attendance_day(
 
 
 REST_DAY_PUNCH_FIELDS = ("program_clock_in", "program_clock_out", "first_clock_in", "last_clock_out",
-                          "manual_clock_in", "manual_clock_out")
+                          "manual_clock_in", "manual_clock_out",
+                          # Approved times are a punch record too: approving over them as a rest day would erase a
+                          # real approval (Main, 11 Dec 2026).
+                          "approved_clock_in", "approved_clock_out")
 
 
 def _day_is_a_recorded_rest_day(db, record) -> bool:
-    """Whether a readable source says this day is a rest day: the schedule cell, or a recorded official holiday.
+    """Every readable source must call this day a rest day. A leave code anywhere refuses it, by name.
 
-    The row's own notes are read too, so a day the department file calls W counts even without a schedule. A day
-    nothing readable calls rest is refused: approving it as rest would remove a real absence from the money.
+    The schedule cell OFF or W, the department code W, and a recorded official holiday all say rest. A shift in the
+    schedule, a department code P, or any leave code (A, S, H, U) says the day is not a rest day: a leave day belongs to
+    the leave consumption path, and closing it as rest would steal the employee's leave balance and make the month look
+    cleaner than it is (Main, 11 Dec 2026). The day is refused, never guessed.
     """
-    from app.department_mismatch_review import REST, notes_payload, rest_day_state
+    from app.department_mismatch_review import LEAVE, REST, WORK, notes_payload, rest_day_state
     from app.schedule_return import facts_from_cell, week_cells
 
-    if db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None:
-        return True
+    holiday = db.scalar(select(LeaveHoliday.id).where(LeaveHoliday.holiday_date == record.work_date)) is not None
+    payload_state = rest_day_state(payload=notes_payload(record.review_notes), official_holiday=holiday)
+    if payload_state == LEAVE:
+        raise ValueError("attendance_rest_day_is_a_leave_day")
+    if payload_state == WORK:
+        return False
+    rest_signal = payload_state == REST
     for row in week_cells(db, record.work_date, record.work_date):
         if row[0] != record.employee_id:
             continue
         facts = facts_from_cell(row)
-        if facts.is_off or (facts.leave_code or "").strip().upper() == "W":
-            return True
-    return rest_day_state(payload=notes_payload(record.review_notes)) == REST
+        code = (facts.leave_code or "").strip().upper()
+        if code in {"A", "S", "H", "U"}:
+            raise ValueError("attendance_rest_day_is_a_leave_day")
+        if facts.is_off or code in {"OFF", "W"}:
+            rest_signal = True
+            continue
+        # A shift, or any other cell value, says the schedule calls this day work: the sources do not agree on rest.
+        return False
+    return holiday or rest_signal
 
 
 def approve_attendance_rest_day(db, *, record_id: int, actor: str, reason: str):

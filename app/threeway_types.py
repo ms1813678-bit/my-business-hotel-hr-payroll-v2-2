@@ -34,6 +34,12 @@ ISSUE_CODES: tuple[str, ...] = (
     "attendance_rest_day_has_punches",          # a matching rest day carries a punch: it is work, HR decides
     "attendance_rest_day_not_a_rest_day",       # no punch, but no recorded source calls the day a rest day
     "auto_approval_no_attendance_day",          # the sources agree on a work day and no attendance row exists
+    "attendance_rest_day_is_a_leave_day",       # a leave code in a readable source: the day is a leave, not a rest
+    "attendance_approving_admin_required",      # the rest-day writer had no signed-in HR user
+    "attendance_approval_reason_required",      # the rest-day writer had no usable reason
+    "attendance_daily_record_not_found",        # the rest-day writer could not find the row
+    "attendance_daily_record_already_approved", # the row is already approved
+    "attendance_daily_record_not_reviewable",   # the row's status does not allow approval
 )
 
 

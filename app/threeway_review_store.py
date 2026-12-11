@@ -40,8 +40,17 @@ from app.threeway_types import SOURCES, Verdict
 
 # The skip reasons that leave a day open for HR, and so must be listed rather than only counted in the run summary.
 LISTABLE_SKIP_REASONS = frozenset({
+    # Every code approve_attendance_rest_day raises, plus the review's own "no row to approve". A new writer code that
+    # is not here would go back to being counted and never listed, so tests/test_threeway_review.py parses the writer
+    # and fails when a code is missing (Main, 11 Dec 2026).
+    "attendance_approving_admin_required",
+    "attendance_approval_reason_required",
+    "attendance_daily_record_not_found",
+    "attendance_daily_record_already_approved",
+    "attendance_daily_record_not_reviewable",
     "attendance_rest_day_has_punches",
     "attendance_rest_day_not_a_rest_day",
+    "attendance_rest_day_is_a_leave_day",
     "auto_approval_no_attendance_day",
 })
 
@@ -354,7 +363,7 @@ def last_run(db, period_start, period_end):
         return None
     payload = _load_payload(row.new_value) or {}
     summary = {"id": row.id, "actor": row.actor, "at": _local(row.created_at)}
-    for key in ("verdicts", "auto", "approved", "skipped", "review", "listed", "resolved_earlier"):
+    for key in ("verdicts", "auto", "approved", "skipped", "review", "listed", "resolved_earlier", "skip_reasons"):
         summary[key] = payload.get(key, 0)
     return summary
 

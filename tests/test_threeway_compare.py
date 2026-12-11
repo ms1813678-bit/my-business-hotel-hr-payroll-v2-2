@@ -135,7 +135,13 @@ def test_a_punch_gets_the_same_shift_answer_in_both_paths():
 APPROVAL_STEP_CODES = {
     "attendance_rest_day_has_punches",
     "attendance_rest_day_not_a_rest_day",
+    "attendance_rest_day_is_a_leave_day",
     "auto_approval_no_attendance_day",
+    "attendance_approving_admin_required",
+    "attendance_approval_reason_required",
+    "attendance_daily_record_not_found",
+    "attendance_daily_record_already_approved",
+    "attendance_daily_record_not_reviewable",
 }
 
 

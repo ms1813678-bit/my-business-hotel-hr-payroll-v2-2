@@ -151,8 +151,20 @@ def test_a_week_travels_from_the_screen_to_the_review(chain):
     with SessionLocal() as db:
         listed = store.list_review_days(db, period_start=MONTH_START, period_end=MONTH_END)
         mine = [item for item in listed if item["employee_code"] in client.chain["codes"]]
-        assert len(mine) == 12, [(item["employee_code"], item["date"]) for item in mine]
+        # 12 days differ across the sources and 2 more were matched but could not be approved. Those 2 are listed too,
+        # with the writer's own refusal as their reason, so the open count and the list carry the same days.
+        assert len(mine) == 14, [(item["employee_code"], item["date"]) for item in mine]
         assert all(item["issues"] for item in mine), "every listed day carries its reason and difference"
+        skipped = [item for item in mine
+                   if any(issue["code"] in store.LISTABLE_SKIP_REASONS for issue in item["issues"])]
+        assert len(skipped) == 2, [(item["employee_code"], item["date"], item["issues"]) for item in skipped]
+        summary = store.last_run(db, MONTH_START, MONTH_END)
+        assert summary["skipped"] == 2 and sum(summary["skip_reasons"].values()) == 2
+        listed_skip_codes = {issue["code"] for item in skipped for issue in item["issues"]
+                            if issue["code"] in store.LISTABLE_SKIP_REASONS}
+        assert listed_skip_codes == set(summary["skip_reasons"]), (listed_skip_codes, summary["skip_reasons"])
+        # The open count is the list's own count: a skipped day is open, so it is never invisible to the gate.
+        assert store.open_item_count(db, MONTH_START, MONTH_END) >= len(mine)
 
     review = client.get("/attendance/threeway-review?year=2026&month=12")
     assert review.status_code == 200
