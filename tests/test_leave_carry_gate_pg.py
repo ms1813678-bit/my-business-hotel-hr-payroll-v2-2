@@ -31,7 +31,9 @@ def draft(db, employee, kinds, start):
 def test_a_new_year_leave_is_refused_until_the_old_year_close_is_recorded(prior_year):
     db, employee, kinds, args = prior_year
     record = draft(db, employee, kinds, date(2026, 1, 5))
-    with pytest.raises(ValueError, match='Reviewed year-transition checkpoint required'):
+    # confirm_leave answers this refusal in the confirmer's own words now; the condition is unchanged
+    # (11 Dec 2026).
+    with pytest.raises(ValueError, match='قبل تأكيد إجازة في سنة جديدة'):
         confirm_leave(db, record, 'synthetic', identity=auth_of(args))
     assert record.status == 'draft'
 
@@ -64,7 +66,9 @@ def test_the_ai_confirm_action_is_refused_the_same_way_the_route_is(prior_year):
     plan = {'action': 'confirm_leave', 'record_id': record.id}
     with pytest.raises(ValueError, match='Full current identity required'):
         execute_plan(plan, 'synthetic', db=db)
-    with pytest.raises(ValueError, match='Reviewed year-transition checkpoint required'):
+    # confirm_leave answers this refusal in the confirmer's own words now; the condition is unchanged
+    # (11 Dec 2026).
+    with pytest.raises(ValueError, match='قبل تأكيد إجازة في سنة جديدة'):
         execute_plan(plan, 'synthetic', db=db, identity=auth_of(args))
     assert record.status == 'draft'
 
