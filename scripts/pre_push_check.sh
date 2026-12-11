@@ -184,10 +184,12 @@ while IFS= read -r extra; do [ -n "$extra" ] && reason_tests+=("$extra"); done <
       grep -lE "database_unavailable_handler|unexpected_exception_handler|_friendly_error_page|database_down|busy_response|authentication_exception_handler" tests/test_*.py
     fi
   })
-# (c) The guards that read the whole tree. A changed path cannot derive them - every branch can break them - and both
-#     were pushed red on 11 Dec 2026: the relay-phrasing scan (a phrase came back in a product file) and the error-code
-#     guard (four codes had a branch and no sender). They run on every gate.
-for whole_tree in tests/test_no_relay_phrasing_in_the_repo.py tests/test_error_code_guard.py; do
+# (c) The guards that read the whole tree. A changed path cannot derive them - every branch can break them - and all
+#     three answer a red that CI found after a green gate on 11 Dec 2026: the relay-phrasing scan (a phrase came back in
+#     a product file), the error-code guard (four codes had a branch and no sender), and the keyword scan (a parameter
+#     came off a function and five call sites kept passing it, so 26 tests raised TypeError). They run on every gate.
+for whole_tree in tests/test_no_relay_phrasing_in_the_repo.py tests/test_error_code_guard.py \
+                tests/test_no_unknown_keywords.py; do
   [ -f "$whole_tree" ] && reason_tests+=("$whole_tree")
 done
 reason_tests=($(printf '%s\n' "${reason_tests[@]}" | sed '/^$/d' | sort -u))

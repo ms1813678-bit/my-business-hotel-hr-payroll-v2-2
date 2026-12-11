@@ -5,7 +5,12 @@ The first is correct Arabic but reads as a legal clause, not as a payslip, so ev
 01 now joins like the rest: «سبعة آلاف وأربعمائة وواحد جنيهًا لا غير». These cases pin the three ranges that decide
 the noun - units, compound tens, and hundreds with a remainder of one to nine - so a change in one shape cannot
 quietly reshape another.
+
+Every shape names the currency. The flag that could drop it was removed on 11 Dec 2026, after the salary certificate
+printed a bare number beside its own «جنيه مصري فقط», so these tests read the words a caller gets, not the parameter
+that used to ask for them.
 """
+import inspect
 from decimal import Decimal as D
 
 import pytest
@@ -44,21 +49,28 @@ from app.salary_words import currency_words
     ('1000001', 'مليون وواحد جنيهًا لا غير'),
 ])
 def test_the_words_agree_with_the_figure(amount, expected):
-    # unit=True is asked for by name here: this file is about the noun the number takes, which only the unit form
-    # prints. Printed documents leave the currency name out (10 Dec 2026).
-    assert currency_words(D(amount), unit=True)[0] == expected
+    assert currency_words(D(amount))[0] == expected
 
 
 def test_no_amount_splits_into_a_head_and_a_one_pound_tail():
     """The shape Instinct rejected: «... جنيه وجنيه واحد». 6,391 must keep the joined accusative it already had."""
     rejected = 'جنيه وجنيه واحد'
-    assert rejected not in currency_words(D('6391'), unit=True)[0]
+    assert rejected not in currency_words(D('6391'))[0]
     for pounds in list(range(1, 2001)) + [4001, 5001, 7401, 9001, 12345, 100001, 1000001]:
-        words = currency_words(D(pounds), unit=True)[0]
+        words = currency_words(D(pounds))[0]
         assert rejected not in words, (pounds, words)
 
 
-def test_a_sentence_that_names_the_currency_keeps_the_words_whole():
-    """unit=False (the default now) is the certificate parenthesis: it drops the currency name, not the number's shape."""
-    assert currency_words(D('5001'), unit=False)[0] == 'خمسة آلاف وواحد لا غير'
-    assert currency_words(D('7401'), unit=False)[0] == 'سبعة آلاف وأربعمائة وواحد لا غير'
+def test_every_shape_names_the_currency_and_no_flag_can_take_it_out():
+    """The certificate parenthesis used to print these words without «جنيه»; the flag that allowed it is gone.
+
+    The check is on the result, so it holds whatever the signature becomes: a caller that gets words back without the
+    currency has broken the paper, and a parameter that lets a caller ask for that must not come back.
+    """
+    for amount in ('1', '2', '3', '11', '101', '203', '5001', '7401', '1234.56'):
+        words = currency_words(D(amount))[0]
+        assert 'جنيه' in words, (amount, words)
+    assert list(inspect.signature(currency_words).parameters) == ['amount'], (
+        'a caller can ask for a number without its currency again')
+    assert currency_words(D('5001'))[0] != 'خمسة آلاف وواحد لا غير', (
+        'the bare-number form the certificate parenthesis used to print is back')
