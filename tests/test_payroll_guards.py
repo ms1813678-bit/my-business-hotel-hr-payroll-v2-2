@@ -1,4 +1,5 @@
 """Approved payroll guards: absence/paid-leave conflict review + stale snapshot warning."""
+import logging
 import re
 from datetime import date, datetime
 from decimal import Decimal
@@ -190,6 +191,95 @@ def approve_run(client, run_id):
         data={"csrf_token": token},
         follow_redirects=False,
     )
+
+
+def test_the_run_page_names_the_payslips_that_do_not_add_up_in_every_language(guard_client):
+    """A payslip whose printed lines cannot reach its net is shown with the stored figures instead, so the run page has
+    to say so. The reviewer emptied the mismatch list on 85e6fe9a and 67 tests stayed green, because the only test read
+    the sentence builder and grepped the template for a variable name. This one walks the owner's path: the real run
+    page, an item whose printed rows really cannot reach its net, and the marker read out of the returned HTML in all
+    three languages.
+    """
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+
+    # Control: an item that adds up prints no marker, so the assertions below are about the broken item and not about
+    # a string that is always in the template.
+    client.cookies.set("my_hr_language", "ar")
+    page = client.get(f"/payroll/runs/{run_id}")
+    assert page.status_code == 200
+    assert "data-payslip-mismatch" not in page.text
+
+    with client.test_session_factory() as db:
+        item = db.get(PayrollItem, item_id)
+        assert item is not None
+        # One whole pound more than the printed rows reach: the same break the printed payslip refuses.
+        item.net_pay = Decimal(str(item.net_pay or 0)) + Decimal(1)
+        db.commit()
+
+    expected = {"ar": "لا تتجمع", "en": "do not add up", "zh": "无法核对一致"}
+    for language, phrase in expected.items():
+        client.cookies.set("my_hr_language", language)
+        page = client.get(f"/payroll/runs/{run_id}")
+        assert page.status_code == 200, language
+        assert 'data-payslip-mismatch="true"' in page.text, language
+        assert phrase in page.text, language
+        assert "Synthetic Guard Employee" in page.text, language
+
+
+def test_a_refused_register_approval_leaves_its_reason_in_the_log(guard_client, caplog):
+    """The screen carries a short code and the redirect throws the exception away, so a refusal with no log line leaves
+    no record of what refused (review, 11 Dec 2026). Posts to the route the button posts to: /register-approve, which
+    is the one that had no log line. /approve is a different route with typed handlers."""
+    from app.refusal_messages import owner_message
+
+    client = guard_client
+    login(client)
+    run_id, _item_id = create_run(client)
+    page = client.get(f"/payroll/runs/{run_id}")
+    token = csrf(page)
+
+    with caplog.at_level(logging.WARNING):
+        blocked = client.post(
+            f"/payroll/runs/{run_id}/register-approve",
+            data={"csrf_token": token},
+            follow_redirects=False,
+        )
+
+    expected = owner_message(ValueError("Only the finance manager marks the register approved."))[0]
+    assert blocked.status_code == 303
+    assert blocked.headers["location"] == f"/payroll/runs/{run_id}?error={expected}", blocked.headers["location"]
+    written = [record.getMessage() for record in caplog.records
+               if "payroll register approval refused" in record.getMessage()]
+    assert written, [record.getMessage() for record in caplog.records]
+    assert str(run_id) in written[0]
+
+
+def test_a_refused_payslip_receipt_leaves_its_reason_in_the_log(guard_client, caplog):
+    """Same hole on the receipt route: the page shows a code, so the exception only survives in the log."""
+    from app.refusal_messages import owner_message
+
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    page = client.get(f"/payroll/runs/{run_id}")
+    token = csrf(page)
+
+    with caplog.at_level(logging.WARNING):
+        response = client.post(
+            f"/payroll/runs/{run_id}/items/{item_id}/payslip/record",
+            data={"csrf_token": token, "method": "cash"},
+            follow_redirects=False,
+        )
+
+    expected = owner_message(ValueError("The register is not approved yet."))[0]
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/payroll/runs/{run_id}/items/{item_id}/payslip?error={expected}", response.headers["location"]
+    written = [record.getMessage() for record in caplog.records
+               if "payslip receipt refused" in record.getMessage()]
+    assert written, [record.getMessage() for record in caplog.records]
+    assert str(item_id) in written[0]
 
 
 def test_absence_with_confirmed_paid_leave_blocks_approval_until_reviewed(guard_client):

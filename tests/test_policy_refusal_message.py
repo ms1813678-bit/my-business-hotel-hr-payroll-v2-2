@@ -215,15 +215,27 @@ def test_the_draft_review_shows_the_sick_thresholds_not_the_cash_tier():
     assert '5,10' in html and '3,7,15' in html, "the thresholds are printed as they were and as they will be"
 
 
-def _codes_without_a_sentence(catalog: dict) -> list[str]:
-    """Refusal codes whose sentence is empty or missing from a catalogue keyed by the Arabic sentence.
+def _sentences_the_store_can_print() -> set[tuple[str, str]]:
+    """Every (code, sentence) pair the refusal store can hand a screen.
 
-    The catalogues in app/i18n.py are keyed by the sentence the owner reads, not by the code, so a code whose Arabic
-    sentence changed silently loses its English and Chinese without anything going red (11 Dec 2026).
+    Two tables, and they are not the same table. SENTENCES holds one canonical sentence per code; OWNER_MESSAGES maps
+    the engine's own refusal text to a code and a sentence, and 48 of those sentences are not in SENTENCES at all. The
+    first version of this check looped SENTENCES only, so the reviewer could delete one of the other sentences and the
+    suite stayed green (11 Dec 2026).
     """
     from app.refusal_messages import SENTENCES
 
-    return sorted(code for code, sentence in SENTENCES.items() if not (catalog.get(sentence) or '').strip())
+    return set(SENTENCES.items()) | set(OWNER_MESSAGES.values())
+
+
+def _codes_without_a_sentence(catalog: dict) -> list[str]:
+    """Pairs whose sentence is empty or missing from a catalogue keyed by the Arabic sentence.
+
+    The catalogues in app/i18n.py are keyed by the sentence the owner reads, not by the code, so a sentence that is
+    edited, or that only ever lived in OWNER_MESSAGES, silently loses its English and Chinese (11 Dec 2026).
+    """
+    return sorted(f"{code} | {sentence}" for code, sentence in _sentences_the_store_can_print()
+                  if not (catalog.get(sentence) or '').strip())
 
 
 def test_every_refusal_code_has_a_sentence_in_all_three_languages():
@@ -241,20 +253,37 @@ def test_every_refusal_code_has_a_sentence_in_all_three_languages():
     assert not _codes_without_a_sentence(EN), _codes_without_a_sentence(EN)
     assert not _codes_without_a_sentence(ZH), _codes_without_a_sentence(ZH)
 
+    # The code sets of the two tables have to be the same set, both ways, named.
+    codes_in_sentences = set(SENTENCES)
+    codes_in_owner = {code for code, _ in OWNER_MESSAGES.values()}
+    assert codes_in_sentences == codes_in_owner, sorted(codes_in_sentences ^ codes_in_owner)
+
     # The catalogues are keyed by the Arabic sentence, so editing one letter of a sentence drops its English and
-    # Chinese in silence and the English page falls back to Arabic while every test stays green. Compare the key sets
-    # both ways and name what is missing on each side, not just "some code has no sentence".
-    sentences = set(SENTENCES.values())
+    # Chinese in silence and the English page falls back to Arabic while every test stays green. Compare both tables,
+    # both ways, and name what is missing, not just "some code has no sentence".
+    sentences = {sentence for _, sentence in _sentences_the_store_can_print()}
     missing_en = sorted(sentences - set(EN))
     missing_zh = sorted(sentences - set(ZH))
     assert not missing_en, missing_en[:5]
     assert not missing_zh, missing_zh[:5]
     assert (sentences & set(EN)) == (sentences & set(ZH)), sorted((sentences & set(EN)) ^ (sentences & set(ZH)))[:5]
+    assert not _codes_without_a_sentence(EN), _codes_without_a_sentence(EN)[:5]
+    assert not _codes_without_a_sentence(ZH), _codes_without_a_sentence(ZH)[:5]
 
-    # A catalogue nobody has seen fail is a catalogue nobody has tested: drop one sentence and the check must name it.
-    code, sentence = min(SENTENCES.items())
-    mutated = {key: value for key, value in EN.items() if key != sentence}
-    assert _codes_without_a_sentence(mutated) == [code]
+    # A catalogue nobody has seen fail is a catalogue nobody has tested. Drop one canonical sentence and one that only
+    # OWNER_MESSAGES carries, and the check must name each pair. The second one is the case the first version missed.
+    canonical_code, canonical_sentence = min(SENTENCES.items())
+    mutated = {key: value for key, value in EN.items() if key != canonical_sentence}
+    assert f"{canonical_code} | {canonical_sentence}" in _codes_without_a_sentence(mutated)
+
+    owner_only = sorted({sentence for _, sentence in OWNER_MESSAGES.values()} - set(SENTENCES.values()))
+    assert owner_only, ("every sentence is in both tables, so the mutation below would not prove the OWNER_MESSAGES "
+                        "pass covers anything")
+    victim = owner_only[0]
+    expected = sorted(f"{code} | {sentence}" for code, sentence in _sentences_the_store_can_print()
+                      if sentence == victim)
+    mutated = {key: value for key, value in EN.items() if key != victim}
+    assert _codes_without_a_sentence(mutated) == expected
 
 
 def test_owner_message_never_returns_a_code_outside_the_table():

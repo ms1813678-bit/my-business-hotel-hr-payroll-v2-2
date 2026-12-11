@@ -4424,7 +4424,10 @@ def payroll_item_payslip_record(
         # with the same readable sentence as the payment form instead of an error page.
         return RedirectResponse(f"{entry_url}?error=payment_not_whole", status_code=303)
     except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
-        # The owner sees why the receipt was refused, not one word for every reason.
+        # The owner sees why the receipt was refused, not one word for every reason. The screen carries a code, never
+        # the exception, so the log is the only place the refusal itself survives (review, 11 Dec 2026).
+        logging.getLogger(__name__).warning(
+            "payslip receipt refused for run %s item %s: %s", run_id, item_id, exc)
         from app.refusal_messages import owner_message
         code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
         return RedirectResponse(f"{entry_url}?error={code}", status_code=303)
@@ -4530,6 +4533,9 @@ def payroll_register_approve_route(
             approve_register(db, run, admin.username, admin.role)
     except (RegisterFlowError, ValueError, SQLAlchemyError) as exc:
         # The owner sees which rule refused the approval, not one sentence for every reason (batch 2, 11 Dec 2026).
+        # The redirect carries a short code, so without this line the refusing exception left no trace anywhere.
+        logging.getLogger(__name__).warning(
+            "payroll register approval refused for run %s: %s", run_id, exc)
         from app.refusal_messages import owner_message
         code = owner_message(exc)[0] if not isinstance(exc, SQLAlchemyError) else 'failed'
         return RedirectResponse(f"/payroll/runs/{run_id}?error={code}", status_code=303)
