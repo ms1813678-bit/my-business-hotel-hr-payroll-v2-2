@@ -2442,10 +2442,6 @@ ZH.update({
     'خصم الإجازة السنوية المأخوذة (للعلم، لا يغذي المستحقات)': '已休年假扣减（仅供参考，不接入结算款项）',
 })
 
-EN.update({"الملف أكبر من الحد المسموح (20000 صف أو 128 عمودا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.":
-    "The file is larger than allowed (20000 rows, 128 columns or 300000 cells, or 5 MB for a CSV file). Split it into smaller files."})
-ZH.update({"الملف أكبر من الحد المسموح (20000 صف أو 128 عمودا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.":
-    "文件超出允许的大小(20000 行、128 列或 300000 个单元格,CSV 文件最大 5 MB)。请将文件拆分为更小的文件。"})
 
 EN.update({"اكتب الاسم بالعربية، ثم راجع الاسمين المقترحين بالإنجليزية والصينية وعدّلهما قبل الحفظ.":
     "Type the name in Arabic, then review and edit the suggested English and Chinese names before saving."})
@@ -8441,3 +8437,17 @@ EN.update({_upload_limit_label: 'Maximum file size:', _upload_limit_unit: 'MB.'}
 ZH.update({_upload_limit_label: '文件大小上限：', _upload_limit_unit: 'MB。'})
 EN.update({_reason_texts['attendance_file_limits'][0]: _reason_texts['attendance_file_limits'][1]})
 ZH.update({_reason_texts['attendance_file_limits'][0]: _reason_texts['attendance_file_limits'][2]})
+
+# Sentences whose number now comes from the constant, printed next to the field as three parts (11 Dec 2026).
+EN.update({'لا يتم تخمين هوية موظف غير معروف.': 'An unknown employee identity is never guessed.',
+           'الصورة الشخصية (اختياري JPG/PNG/WEBP)': 'Profile photo (optional JPG/PNG/WEBP)'})
+ZH.update({'لا يتم تخمين هوية موظف غير معروف.': '不会猜测未知的员工身份。',
+           'الصورة الشخصية (اختياري JPG/PNG/WEBP)': '个人照片（可选 JPG/PNG/WEBP）'})
+EN.update({'حجم الصورة أكبر من الحد المسموح. اختر صورة أصغر ثم أعد المحاولة.':
+               'The image is larger than the allowed limit. Choose a smaller image and try again.',
+           'حجم ملف جدول الأمن أكبر من الحد المسموح. أعد تصديره أصغر ثم ارفعه من جديد.':
+               'The security roster file is larger than the allowed limit. Export it smaller, then upload it again.'})
+ZH.update({'حجم الصورة أكبر من الحد المسموح. اختر صورة أصغر ثم أعد المحاولة.':
+               '图片超过允许的大小上限。请选择更小的图片后重试。',
+           'حجم ملف جدول الأمن أكبر من الحد المسموح. أعد تصديره أصغر ثم ارفعه من جديد.':
+               '安保排班文件超过允许的大小上限。请导出更小的文件后重新上传。'})

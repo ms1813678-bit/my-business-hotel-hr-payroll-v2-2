@@ -389,7 +389,7 @@ def _store_employee_photo(upload: UploadFile | None) -> str | None:
     if not raw:
         return None
     if len(raw) > EMPLOYEE_PHOTO_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="حجم الصورة يجب ألا يتجاوز 5 ميجابايت.")
+        raise HTTPException(status_code=413, detail="حجم الصورة أكبر من الحد المسموح. اختر صورة أصغر ثم أعد المحاولة.")
     try:
         import io
         import warnings
@@ -1883,7 +1883,7 @@ def security_roster_page(
     return templates.TemplateResponse(
         request=request,
         name="security_roster.html",
-        context={
+        context={"upload_limit": upload_limit_parts(SECURITY_ROSTER_MAX_BYTES), 
             "admin": admin.display_name or admin.username,
             "csrf_token": get_csrf_token(request),
             "days": [],
@@ -1952,7 +1952,7 @@ def _read_security_roster_upload(upload: UploadFile) -> bytes:
     if not raw:
         raise HTTPException(status_code=400, detail="الملف فارغ.")
     if len(raw) > SECURITY_ROSTER_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="حجم ملف جدول الأمن يجب ألا يتجاوز 5 ميجابايت.")
+        raise HTTPException(status_code=413, detail="حجم ملف جدول الأمن أكبر من الحد المسموح. أعد تصديره أصغر ثم ارفعه من جديد.")
     return raw
 
 
@@ -6813,7 +6813,7 @@ def employees_page(
 
         return templates.TemplateResponse(
             request=request, name="employees.html",
-            context={"departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url, "today": today_cairo().isoformat()},
+            context={"upload_limit": upload_limit_parts(EMPLOYEE_PHOTO_MAX_BYTES), "departments": departments, "branches": branches, "all_departments": all_departments, "all_branches": all_branches, "employee_changes": employee_changes, "card_tiles": card_tiles, "can_payroll": can_payroll, "data_change_requests": data_change_requests, "employees": employees, "csrf_token": get_csrf_token(request), "submission_key": uuid4().hex, "q": query, "filter_department_id": department_id, "filter_branch_id": branch_id, "filter_status": status, "filters_active": bool(query or department_id or branch_id or status), "page": page, "pages": pages, "total": total, "page_url": page_url, "req_page": req_page, "req_pages": req_pages, "req_page_url": req_page_url, "today": today_cairo().isoformat()},
         )
 
 
