@@ -81,7 +81,16 @@ class MonthManifest:
 
 
 def _security_department(db) -> Department:
-    department = db.scalar(select(Department).where(Department.name == 'Security', Department.active.is_(True)))
+    """The active security department, by the same name rule every other security path uses.
+
+    This lookup compared the name to 'Security' whole, so a department named «الأمن» or «Security Dept» was refused
+    here while the roster, the coverage check and the adapters resolved it (reviewer, 11 Dec 2026). is_security_name is
+    the one rule, and it writes nothing.
+    """
+    from app.security_department import is_security_name
+
+    rows = db.scalars(select(Department).where(Department.active.is_(True)).order_by(Department.id)).all()
+    department = next((row for row in rows if is_security_name(row.name)), None)
     if department is None:
         raise ValueError('Security department is not configured.')
     return department

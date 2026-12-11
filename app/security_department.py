@@ -31,7 +31,8 @@ _ALEF_FORMS = (("\u0623", "\u0627"), ("\u0625", "\u0627"), ("\u0622", "\u0627"),
 def _name_words(name) -> list[str]:
     """The name as comparable words: no case, no diacritics, one alef, and punctuation turned into separators."""
     text = unicodedata.normalize("NFKC", str(name or "")).casefold()
-    text = _ARABIC_MARKS.sub("", text)
+    # U+0640 is the tatweel: a filler stretched inside a word («الأمـن»), so it is removed, not turned into a space.
+    text = _ARABIC_MARKS.sub("", text).replace("\u0640", "")
     for source, target in _ALEF_FORMS:
         text = text.replace(source, target)
     return [word for word in re.split(r"[^0-9a-z\u0600-\u06ff]+", text) if word]
