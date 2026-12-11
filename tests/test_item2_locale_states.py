@@ -72,7 +72,11 @@ def test_actual_route_monthly_proof_controls_warning(daily_client,closed,missing
             row.review_notes='Synthetic source changed after award'
     page=client.get(url)
     assert page.status_code==200
-    assert (page.context['monthly'] is None)==missing_proof
+    # The route's context is not readable here: `client.get` answers with an httpx Response, which has no
+    # `.context` (four parameters failed on this line on the Windows job and here on 11 Dec 2026, with a 200 and the
+    # page rendered). What the context said is asserted from the page below, in both languages: with the proof
+    # missing the warning paragraph replaces the monthly block, and with the proof present a closed run shows
+    # neither the closed warning (which only prints when the monthly figures are absent) nor the monthly form.
     for language,warning in [('en','Correct days whose source changed before updating the monthly total.'),('zh','更新月度合计前，必须更正来源已变更的天数。')]:
         out=translate_html(page.text,language)
         closed_warning={'en':'The current daily decisions could not be verified against their sources. This payroll run is read-only here; daily corrections and monthly updates are not available on this page.','zh':'无法根据来源核验当前每日决定。此工资表在此处仅供查看；本页不能更正每日记录或更新月度合计。'}[language]
