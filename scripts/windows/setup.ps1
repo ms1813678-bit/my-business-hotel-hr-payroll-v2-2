@@ -72,6 +72,32 @@ function Show-EnvSummary($DatabaseUrl, $SessionSecretLength) {
     Write-Host ("SESSION_SECRET length: " + $SessionSecretLength)
 }
 
+# The sync setting is a step, not a default somebody can forget. sync_enabled is False in the application on purpose
+# (Mo wants one laptop first, the other two a month or two later), and with it off the sync routes are never
+# registered: the screens do not exist, so there is nothing to pair and nothing that says why. Every install path
+# runs this check and prints its result, and a missing line is named with the value each kind of device needs
+# (docs/WINDOWS_INSTALL.md, Arabic section, step 5).
+function Show-SyncSettingCheck($Path) {
+    $Wanted = @('SYNC_ENABLED', 'SYNC_DEVICE_ROLE', 'SYNC_DEVICE_ID')
+    $Missing = @($Wanted | Where-Object { -not (Select-String -LiteralPath $Path -Pattern ('^' + $_ + '=') -Quiet) })
+    if ($Missing.Count -eq 0) {
+        $Role = (Select-String -LiteralPath $Path -Pattern '^SYNC_DEVICE_ROLE=([^\r\n]*)' | Select-Object -First 1).Matches[0].Groups[1].Value
+        $DeviceId = (Select-String -LiteralPath $Path -Pattern '^SYNC_DEVICE_ID=([^\r\n]*)' | Select-Object -First 1).Matches[0].Groups[1].Value
+        Write-Host ("sync setting check: all three lines are present. SYNC_DEVICE_ROLE=" + $Role + " SYNC_DEVICE_ID=" + $DeviceId)
+        return
+    }
+    Write-Host ("sync setting check: .env has no " + ($Missing -join ', ') + " line, so the sync pages will not exist on this device.") -ForegroundColor Yellow
+    Write-Host "  the main device (the one the other devices pair with):"
+    Write-Host "    SYNC_ENABLED=true"
+    Write-Host "    SYNC_DEVICE_ROLE=main"
+    Write-Host "    SYNC_DEVICE_ID=main"
+    Write-Host "  every other device:"
+    Write-Host "    SYNC_ENABLED=true"
+    Write-Host "    SYNC_DEVICE_ROLE=secondary"
+    Write-Host "    SYNC_DEVICE_ID=<this device's own name, for example hotel-front-desk>"
+    Write-Host "  Add them to .env and restart the program."
+}
+
 function Get-DatabasePortState($DatabaseUrl) {
     $Port = $null
     if ($DatabaseUrl -match '@\[?([^\]:/]+)\]?:(\d+)/') { $Port = [int]$Matches[2] }
@@ -276,6 +302,7 @@ if (-not (Test-Path ".env") -and $Silent) {
     # What the program will read for sync, straight from the file just written. When a wrong value here stopped
     # startup, nothing printed it and the failure was chased in the wrong place.
     Get-Content (Join-Path $ProjectRoot ".env") | Write-Host
+    Show-SyncSettingCheck (Join-Path $ProjectRoot ".env")
     $ParsedPort, $PortListening = Get-DatabasePortState $env:MYHOTEL_SETUP_DATABASE_URL
     $SilentSecretLength = $env:MYHOTEL_SETUP_SESSION_SECRET.Length
     Show-EnvSummary $env:MYHOTEL_SETUP_DATABASE_URL $SilentSecretLength
@@ -357,6 +384,7 @@ SYNC_DEVICE_ID=$SyncDeviceId
         $EnvContent,
         [System.Text.UTF8Encoding]::new($false)
     )
+    Show-SyncSettingCheck (Join-Path $ProjectRoot ".env")
     Show-EnvSummary $DatabaseUrl $SessionSecret.Length
     $DbPassword = $null
     $SecurePassword = $null
@@ -364,6 +392,9 @@ SYNC_DEVICE_ID=$SyncDeviceId
 }
 else {
     Write-Host "Existing .env found; preserving it." -ForegroundColor Yellow
+    # An .env written before the sync lines existed keeps this device silent about sync: it opens fine, and the
+    # pages are simply absent. The check says so here, where the file is kept, instead of months later at pairing.
+    Show-SyncSettingCheck (Join-Path $ProjectRoot ".env")
     $ExistingUrl = (Select-String -LiteralPath ".env" -Pattern '^DATABASE_URL="?([^"\r\n]+)"?' | Select-Object -First 1)
     if ($null -ne $ExistingUrl) { $ParsedPort, $PortListening = Get-DatabasePortState $ExistingUrl.Matches[0].Groups[1].Value }
 }

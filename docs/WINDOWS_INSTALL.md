@@ -124,7 +124,8 @@ when no administrator was created, and it is deleted when the configuration step
 2. المثبّت بيسأل نفسه سؤالين لازم يكونوا متوفرين قبل التشغيل: رابط قاعدة البيانات (`MYHOTEL_SETUP_DATABASE_URL`) ومفتاح الجلسات (`MYHOTEL_SETUP_SESSION_SECRET`، ٣٢ حرف على الأقل). لو أي واحد منهم ناقص، التركيب بيفشل وبيتكتب ملف `SETUP-NOT-RUN.txt` جنب البرنامج، ومفيش مدير بيتعمل. **ده مقصود:** تركيب من غير مدير = تركيب فاشل، مش تركيب ناقص.
 3. المثبّت بيكتب ملف `.env` جاهز على الإنتاج: `APP_ENV=production`، الكوكيز مش insecure، والبرنامج سامع على `127.0.0.1` بس.
 4. المثبّت بيكتب كمان سطور المزامنة: `SYNC_ENABLED=true`، `SYNC_DEVICE_ROLE=main`، `SYNC_DEVICE_ID=main`. يعني اللابتوب بيبقى **الجهاز الرئيسي** من أول لحظة، من غير سطر يدوي.
-5. بعد التركيب: افتح البرنامج، اعمل أول مدير، وادخل. خد نسخة احتياطية قبل أي إدخال حقيقي.
+5. بعد الكتابة، المثبّت بيطبع نتيجة فحص السطور التلاتة: `sync setting check: all three lines are present` ومعاها الدور والمعرّف اللي اتكتبوا فعلاً. ولو الجهاز عنده `.env` قديم من قبل المزامنة، المثبّت بيحتفظ بيه وبيطبع نفس الفحص: لو أي سطر ناقص بيسمّيه، وبيقول إن صفحات المزامنة مش هتكون موجودة على الجهاز ده، وبيطبع القيم اللي تتحط على الجهاز الرئيسي (`SYNC_DEVICE_ROLE=main` و`SYNC_DEVICE_ID=main`) والقيم اللي تتحط على أي جهاز تاني (`SYNC_DEVICE_ROLE=secondary` واسم الجهاز نفسه).
+6. بعد التركيب: افتح البرنامج، اعمل أول مدير، وادخل. خد نسخة احتياطية قبل أي إدخال حقيقي.
 
 > ليه الخطوة ٤ مهمة: لو المزامنة مقفولة، مسارات المزامنة مش موجودة أصلاً في البرنامج، وأي جهاز تاني مش هيلاقي حاجة يكلّمها. من غير السطور دي محمد مش هيعرف سبب المشكلة، لأن كل جهاز هيشتغل لوحده عادي.
 
@@ -157,6 +158,12 @@ The hotel laptop is installed first and alone. It is the main device: the instal
 `SYNC_ENABLED=true`, `SYNC_DEVICE_ROLE=main` and `SYNC_DEVICE_ID=main` into its `.env`. With sync off
 the sync routes do not exist at all, so a second device would have nothing to talk to; that is why it is
 switched on at the first install rather than later by hand.
+
+Both install paths write those three lines, and every path then prints the result of a check on the file it just
+read or kept: `sync setting check: all three lines are present`, with the role and the device id actually written.
+A device that already has an `.env` from before sync existed keeps that file, and the same check names the missing
+lines there and prints the values the main device needs and the values every other device needs. Without those
+lines the sync pages do not exist on that device at all, and nothing on the screen says why.
 
 When the second device is added, on the main device:
 

@@ -887,6 +887,8 @@
     "tests/test_template_env_independence.py": 6,
     "tests/test_neutral_error_partial.py": 2,
     "tests/test_debt_refusal_codes.py": 2,
-    "tests/test_leave_policy_language.py": 3
+    "tests/test_leave_policy_language.py": 3,
+    "tests/test_sync_device_pair_refusals_language.py": 3,
+    "tests/test_sync_setting_is_a_checked_step.py": 2
   }
 }
