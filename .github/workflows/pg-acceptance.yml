@@ -9,12 +9,13 @@ name: PostgreSQL acceptance tests (env-gated)
 # disappeared; a group carrying the sha then queued a fresh run per push and the queue stopped draining. The
 # split below is both: the workflow group supersedes the previous push, the job keeps its own identity
 concurrency:
-  # Workflow level: no sha, so a new push cancels the run it supersedes instead of queueing a whole new set
-  # behind it. The sha and the shard belong on the jobs below, where they keep one job from cancelling its
-  # own siblings. The event name is in the group so a manual run is not in the same group as a push: a push
-  # still cancels the push it supersedes, and a second manual run still cancels the first, but a push no
-  # longer cancels a manual run that is collecting evidence (10 Dec 2026).
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  # Workflow level: no sha on a push, so a new push cancels the run it supersedes instead of queueing a whole
+  # new set behind it (a group carrying the sha on every event queued a fresh run per push and the queue
+  # stopped draining, 10 Dec 2026). The sha and the shard belong on the jobs below, where they keep one job
+  # from cancelling its own siblings. The event name is in the group so a manual run is not in the same group
+  # as a push. For every non-push event the sha is added, so two manual runs on different heads no longer
+  # cancel each other: a fixed head can be re-measured without a newer head wiping the run (11 Dec 2026).
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && '' || github.sha }}
   cancel-in-progress: true
 
 on:
