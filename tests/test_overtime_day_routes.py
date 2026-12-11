@@ -22,6 +22,10 @@ def daily_client(committed_day,monkeypatch):
     Session,auth,item_id,attendance_id=committed_day
     monkeypatch.setattr('app.overtime_day_routes.SessionLocal',Session)
     application=FastAPI();application.add_middleware(SessionMiddleware,secret_key='synthetic-router-session-only')
+    # The product's own language middleware, so a test can read the page in en and zh as well as ar: the router
+    # alone renders Arabic and nothing here translated it (reviewer, 11 Dec 2026).
+    from app.main import language_middleware
+    application.middleware('http')(language_middleware)
     application.include_router(overtime_day_router(templates))
     def db():
         with Session() as session:yield session
@@ -310,3 +314,25 @@ def test_the_page_lists_the_days_that_carry_a_surplus(daily_client):
     client.post(url+'/confirm',data={'csrf_token':'synthetic-csrf-only','receipt_id':receipt,'human_confirmed':'yes'})
     decided=client.get(url)
     assert 'data-surplus-awarded="2026-02-02"' in decided.text
+
+
+def test_the_review_refusal_reads_in_the_three_languages(daily_client):
+    """The employee sees the review refusal in the page's own language, and the Arabic never leaks into en or zh.
+
+    Mutation: change a word in app.refusal_messages._OVERTIME['Explicit review required.'] and the English and Chinese
+    cases fail, because the catalogue is keyed by the Arabic sentence and the page then prints the Arabic.
+    """
+    from app.i18n import translate_text
+    from app.refusal_messages import OVERTIME_SENTENCES
+
+    client, _Session, _auth, item_id = daily_client
+    arabic = OVERTIME_SENTENCES['review_required']
+    for language, expected in (("ar", arabic),
+                               ("en", translate_text(arabic, "en")),
+                               ("zh", translate_text(arabic, "zh"))):
+        client.cookies.set("my_hr_language", language)
+        page = client.get(f"/payroll/items/{item_id}/overtime-days", params={"error": "review_required"})
+        assert page.status_code == 200, page.status_code
+        assert expected in page.text, f"{language}: the review sentence is not on the page"
+        if language != "ar":
+            assert arabic not in page.text, f"{language}: the Arabic sentence leaked into the {language} page"
