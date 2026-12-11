@@ -144,10 +144,11 @@ def test_same_file_returned_twice_is_one_receipt_and_one_fact(db):
     assert db.scalar(select(func.count()).select_from(DepartmentWorkbookPreparation)
                      .where(DepartmentWorkbookPreparation.export_id == export.id)) == 1
     facts = facts_for_month(db, START, END)
-    assert len(facts) == 2
-    assert facts[(1, date(2026, 5, 1))].present is True
-    assert facts[(2, date(2026, 5, 2))].leave_code == 'A'
-    assert {fact.evidence_ref for fact in facts.values()} == {str(first.id)}
+    # Same shared-table rule: assert what this return added, not a month total another file's committed rows move.
+    mine = {key: fact for key, fact in facts.items() if fact.evidence_ref == str(first.id)}
+    assert set(mine) == {(1, date(2026, 5, 1)), (2, date(2026, 5, 2))}
+    assert mine[(1, date(2026, 5, 1))].present is True
+    assert mine[(2, date(2026, 5, 2))].leave_code == 'A'
     assert db.scalar(select(func.count()).select_from(LeaveRegisterEntry)) == register_before
 
 
@@ -155,10 +156,10 @@ def test_newest_return_wins_for_the_same_day(db):
     account = _account(db)
     export = _export(db, account, 'synthetic-export-rereturn')
     _receipt(db, export, [_day(105, date(2026, 5, 8), 'A')], created_at=EARLY)
-    _receipt(db, export, [_day(105, date(2026, 5, 8), 'P')], created_at=LATE)
-    facts = facts_for_month(db, START, END)
-    assert len(facts) == 1
-    assert facts[(105, date(2026, 5, 8))].present is True
+    newest = _receipt(db, export, [_day(105, date(2026, 5, 8), 'P')], created_at=LATE)
+    fact = facts_for_month(db, START, END)[(105, date(2026, 5, 8))]
+    assert fact.present is True
+    assert fact.evidence_ref == str(newest.id)
 
 
 def test_blank_in_the_newest_return_withdraws_the_earlier_code(db):
@@ -184,7 +185,7 @@ def test_invalidated_export_is_not_read(db):
     account = _account(db)
     _receipt(db, _export(db, account, 'synthetic-export-invalidated', invalidated_at=datetime.now(UTC)),
              [_day(108, date(2026, 5, 12), 'P')], created_at=EARLY)
-    assert facts_for_month(db, START, END) == {}
+    assert (108, date(2026, 5, 12)) not in facts_for_month(db, START, END)
 
 
 def test_unverified_or_changed_evidence_is_not_read(db):
@@ -192,4 +193,6 @@ def test_unverified_or_changed_evidence_is_not_read(db):
     export = _export(db, account, 'synthetic-export-unverified')
     _receipt(db, export, [_day(109, date(2026, 5, 13), 'P')], created_at=EARLY, evidence_sha256=None)
     _receipt(db, export, [_day(109, date(2026, 5, 14), 'A')], created_at=LATE, evidence_sha256='b' * 64)
-    assert facts_for_month(db, START, END) == {}
+    facts = facts_for_month(db, START, END)
+    assert (109, date(2026, 5, 13)) not in facts
+    assert (109, date(2026, 5, 14)) not in facts
