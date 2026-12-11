@@ -395,8 +395,12 @@ def test_import_issue_line_is_a_translated_sentence_not_a_local_arabic_dict():
         request = Request({'type': 'http', 'method': 'GET', 'path': '/attendance/import', 'headers': [],
                            'query_string': b'', 'session': {},
                            'state': {'language': language, 'admin_role': 'system_admin'}})
+        from app.attendance_import import ATTENDANCE_CSV_MAX_BYTES
+        from app.upload_limits import upload_limit_parts
+
         return templates.env.get_template('attendance_import.html').render(
             request=request, admin='render-admin', csrf_token='synthetic', error=None, batch=None,
+            upload_limit=upload_limit_parts(ATTENDANCE_CSV_MAX_BYTES),
             issues=[{'sheet': 'Att.log report', 'row': 6, 'reason': 'invalid_time_value', 'value': '99:99'}])
 
     assert 'وقت بصمة غير صالح: 99:99' in render('ar')

@@ -5847,13 +5847,13 @@ EN.update({
     'الجزء غير المقروء:': 'Unreadable part:',
     'اقرأ الخلية من الملف الأصلي.': 'Read the cell from the original file.',
     'لا توجد أيام تحتاج مراجعة في هذا الملف.': 'No days need review in this file.',
-    'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.': 'Unsupported file type. Use XLS or XLSX.',
-    'حجم الملف يجب ألا يتجاوز 5 ميجابايت.': 'The file must not exceed 5 MB.',
-    'لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.': 'No employees are registered to match fingerprint codes.',
-    'أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.': 'Employee codes or fingerprint numbers are duplicated and cannot be matched safely.',
+    'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.': 'This file type is not supported. Use XLS or XLSX.',
+    'حجم الملف أكبر من الحد المسموح. قسّم الملف إلى ملفات أصغر ثم ارفعه من جديد.': 'The file is larger than the allowed limit. Split it into smaller files, then upload it again.',
+    'لا يوجد موظف مسجّل بكود أو رقم بصمة لمطابقة الملف. سجّل الكود أو رقم البصمة في بيانات الموظفين ثم ارفع الملف من جديد.': 'No employee is registered with a code or fingerprint number to match the file. Save the code or fingerprint number in the employee records, then upload the file again.',
+    'رقم البصمة أو الكود مسجّل لأكثر من موظف. صحّح بيانات أحدهما ثم ارفع الملف من جديد.': 'The same fingerprint number or code is saved for more than one employee. Correct one of them, then upload the file again.',
     'أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:': 'Names shared by more than one employee, so punches identified only by name were not matched:',
     'أكواد أو أسماء الموظفين متكررة ولا يمكن مطابقتها بأمان.': 'Employee codes or names are duplicated and cannot be matched safely.',
-    'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': 'The file could not be read as a punch report. Check the original file.',
+    'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': 'The file could not be read as a fingerprint report. Check the original file.',
 })
 ZH.update({
     'مراجعة البصمات الخام': '原始打卡审核',
@@ -5875,13 +5875,13 @@ ZH.update({
     'الجزء غير المقروء:': '无法识别的部分：',
     'اقرأ الخلية من الملف الأصلي.': '请从原始文件中查看该单元格。',
     'لا توجد أيام تحتاج مراجعة في هذا الملف.': '此文件中没有需要审核的日期。',
-    'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.': '不支持的文件格式。请使用 XLS 或 XLSX。',
-    'حجم الملف يجب ألا يتجاوز 5 ميجابايت.': '文件不得超过 5 MB。',
-    'لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.': '没有已登记的员工可用于匹配打卡编号。',
+    'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.': '不支持该文件格式。请使用 XLS 或 XLSX。',
+    'حجم الملف أكبر من الحد المسموح. قسّم الملف إلى ملفات أصغر ثم ارفعه من جديد.': '文件超过允许的大小上限。请拆分成较小的文件，然后重新上传。',
+    'لا يوجد موظف مسجّل بكود أو رقم بصمة لمطابقة الملف. سجّل الكود أو رقم البصمة في بيانات الموظفين ثم ارفع الملف من جديد.': '没有登记编号或指纹号的员工可用于匹配文件。请在员工资料中登记编号或指纹号，然后重新上传文件。',
     'أكواد أو أسماء الموظفين متكررة ولا يمكن مطابقتها بأمان.': '员工编号或姓名重复，无法安全匹配。',
-    'أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.': '员工编号或指纹号重复，无法安全匹配。',
+    'رقم البصمة أو الكود مسجّل لأكثر من موظف. صحّح بيانات أحدهما ثم ارفع الملف من جديد.': '同一个指纹号或编号登记在多位员工名下。请更正其中一位的资料，然后重新上传文件。',
     'أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:': '以下姓名对应多名员工，因此仅凭姓名识别的打卡未做匹配：',
-    'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': '无法将文件作为打卡报表读取。请检查原始文件。',
+    'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.': '无法将该文件读取为指纹报告。请检查原始文件。',
 })
 
 EN.update({'لا يمكن تسجيل تغيير في الراتب الأساسي بتاريخ سريان داخل شهر رواتب مقفل. اختر تاريخًا في الشهر الحالي، وسجّل الفرق كمكافأة أو خصم بأثر رجعي.': 'A basic salary change cannot be dated inside a closed payroll month. Choose a date in the current month and record the difference as a retroactive bonus or deduction.'})
@@ -7359,15 +7359,15 @@ EN.update({
     "تاريخ مفقود أو غير صالح": "Date missing or invalid",
     "وقت بصمة غير صالح": "Invalid punch time",
     "بصمة مكررة تم استبعادها": "Duplicate punch excluded",
-    "عدد أعمدة الصف لا يطابق عناوين الملف": "Row column count does not match the file headers",
+    "عدد أعمدة أحد الصفوف لا يطابق عدد أعمدة العناوين. صحّح الصف أو نزّل الملف من النظام من جديد.": "One row has a different number of columns than the heading row. Correct the row, or export the file from the system again.",
     "تاريخ مكرر": "Duplicate date",
-    "أعمدة الأيام لا تغطي الفترة المطلوبة": "Day columns do not cover the required period",
-    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "Unsupported file format. Use CSV, XLS or XLSX.",
-    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "Could not read the CSV file encoding. Save it as UTF-8, UTF-8 with BOM, or Windows-1256.",
-    "تعذر تحديد الفاصل بين أعمدة CSV.": "Could not detect the CSV column delimiter.",
-    "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.": "The CSV file is malformed or has unclosed quotes.",
-    "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.": "The required attendance column headers were not found.",
-    "لا يحتوي الملف على أحداث حضور بتاريخ صالح.": "The file has no attendance events with a valid date.",
+    "أعمدة الأيام لا تغطي كل أيام الفترة المطلوبة. تأكد إن الملف فيه عمود لكل يوم في الشهر، أو نزّله من الجهاز من جديد.": "The day columns do not cover every day of the required period. Check that the file has a column for each day of the month, or export it from the device again.",
+    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "This file type is not supported. Use CSV, XLS or XLSX.",
+    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "The CSV file encoding could not be read. Save it as UTF-8, UTF-8 with BOM or Windows-1256.",
+    "تعذر تحديد الفاصل بين أعمدة CSV. احفظ الملف كـCSV مفصول بفاصلة أو فاصلة منقوطة، ثم ارفعه من جديد.": "The separator between the CSV columns could not be detected. Save the file as CSV separated by a comma or a semicolon, then upload it again.",
+    "ملف CSV غير سليم: فيه علامات اقتباس غير مكتملة أو صفوف غير متسقة. صحّحه في Excel أو نزّله من النظام من جديد.": "The CSV file is malformed: it has unclosed quotation marks or inconsistent rows. Fix it in Excel, or export it from the system again.",
+    "لم يُقرأ من الملف أي صف حضور: إما أن صف العناوين غير مفهوم (التاريخ والكود أو الاسم وأوقات الدخول والخروج)، أو لا توجد صفوف بيانات بعده. صحّح الملف أو نزّله من الجهاز من جديد.": "No attendance row could be read from the file: either the heading row is not understood (date, code or name, and clock-in and clock-out times), or there are no data rows after it. Correct the file, or export it from the device again.",
+    "لم يُقرأ من الملف أي حدث حضور بتاريخ صالح. تأكد إن عمود التاريخ موجود وتواريخه صحيحة، ثم نزّل الملف من الجهاز من جديد.": "No attendance event with a valid date could be read from the file. Check that the date column exists and its dates are valid, then export the file from the device again.",
     "مسير الرواتب غير موجود.": "Payroll run not found.",
     "الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.": "The register is printed after the readiness notice is sent to finance.",
     "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة.": "Bilingual reports are not available for payroll reports or the comprehensive report. Choose one language.",
@@ -7382,15 +7382,15 @@ ZH.update({
     "تاريخ مفقود أو غير صالح": "日期缺失或无效",
     "وقت بصمة غير صالح": "打卡时间无效",
     "بصمة مكررة تم استبعادها": "重复打卡已排除",
-    "عدد أعمدة الصف لا يطابق عناوين الملف": "行内列数与文件表头不一致",
+    "عدد أعمدة أحد الصفوف لا يطابق عدد أعمدة العناوين. صحّح الصف أو نزّل الملف من النظام من جديد.": "有一行的列数与表头行不一致。请修正该行，或从系统重新导出文件。",
     "تاريخ مكرر": "重复日期",
-    "أعمدة الأيام لا تغطي الفترة المطلوبة": "日期列未覆盖所需期间",
-    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "不支持的文件格式。请使用CSV、XLS或XLSX。",
-    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "无法读取CSV文件编码。请保存为UTF-8、带BOM的UTF-8或Windows-1256。",
-    "تعذر تحديد الفاصل بين أعمدة CSV.": "无法识别CSV列分隔符。",
-    "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.": "CSV文件格式不正确或引号未闭合。",
-    "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.": "未找到所需的考勤列标题。",
-    "لا يحتوي الملف على أحداث حضور بتاريخ صالح.": "文件中没有带有效日期的考勤记录。",
+    "أعمدة الأيام لا تغطي كل أيام الفترة المطلوبة. تأكد إن الملف فيه عمود لكل يوم في الشهر، أو نزّله من الجهاز من جديد.": "日期列未覆盖所需期间的每一天。请确认文件中有该月每一天的一列，或从设备重新导出。",
+    "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.": "不支持该文件格式。请使用 CSV、XLS 或 XLSX。",
+    "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.": "无法读取 CSV 文件的编码。请另存为 UTF-8、带 BOM 的 UTF-8 或 Windows-1256。",
+    "تعذر تحديد الفاصل بين أعمدة CSV. احفظ الملف كـCSV مفصول بفاصلة أو فاصلة منقوطة، ثم ارفعه من جديد.": "无法识别CSV各列之间的分隔符。请将文件保存为以逗号或分号分隔的CSV，然后重新上传。",
+    "ملف CSV غير سليم: فيه علامات اقتباس غير مكتملة أو صفوف غير متسقة. صحّحه في Excel أو نزّله من النظام من جديد.": "CSV文件格式不正确：存在未闭合的引号或不一致的行。请在Excel中修正，或从系统重新导出。",
+    "لم يُقرأ من الملف أي صف حضور: إما أن صف العناوين غير مفهوم (التاريخ والكود أو الاسم وأوقات الدخول والخروج)، أو لا توجد صفوف بيانات بعده. صحّح الملف أو نزّله من الجهاز من جديد.": "文件中没有读到任何考勤行：要么表头行无法识别（日期、编号或姓名以及上下班时间），要么表头之后没有数据行。请修正文件，或从设备重新导出。",
+    "لم يُقرأ من الملف أي حدث حضور بتاريخ صالح. تأكد إن عمود التاريخ موجود وتواريخه صحيحة، ثم نزّل الملف من الجهاز من جديد.": "文件中没有读到任何带有效日期的考勤记录。请确认日期列存在且日期正确，然后从设备重新导出文件。",
     "مسير الرواتب غير موجود.": "工资表不存在。",
     "الكشف يُطبع بعد إرسال إشعار الجاهزية إلى المالية.": "发送财务就绪通知后方可打印总表。",
     "التقارير ثنائية اللغة غير متاحة لتقارير الرواتب والتقرير الشامل. اختر لغة واحدة.": "工资报告和综合报告不支持双语。请选择一种语言。",
@@ -8428,3 +8428,16 @@ ZH.update({
 "الجهاز أرسل حزمة بصيغة غير مقبولة. حدّث برنامج الجهاز ثم أعد الإرسال.": "设备发送的数据包格式不被接受。请更新设备程序后重新发送。",
 "رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب وأعد الإرسال من الجهاز.": "主设备拒绝了该设备的修改，修改未生效。请在此屏幕手动录入，或修复原因后从设备重新发送。"
 })
+
+# The attendance issue-resolution screen refuses with its own sentence: the register has no such employee.
+EN.update({'الموظف المختار غير موجود في سجل الموظفين. أعد تحميل الصفحة واختر موظفًا من القائمة.': 'The chosen employee is not in the employee register. Reload the page and choose an employee from the list.'})
+ZH.update({'الموظف المختار غير موجود في سجل الموظفين. أعد تحميل الصفحة واختر موظفًا من القائمة.': '所选员工不在员工名册中。请刷新页面，然后从列表中选择一位员工。'})
+
+# The upload line's fixed parts, and the file-limits refusal whose four numbers come from the parser's constants. Both
+# are written from the same source the screens read, so the key cannot drift from the sentence.
+from app.upload_limits import LIMIT_LABEL as _upload_limit_label, LIMIT_UNIT as _upload_limit_unit
+from app.attendance_reasons import REASONS as _reason_texts
+EN.update({_upload_limit_label: 'Maximum file size:', _upload_limit_unit: 'MB.'})
+ZH.update({_upload_limit_label: '文件大小上限：', _upload_limit_unit: 'MB。'})
+EN.update({_reason_texts['attendance_file_limits'][0]: _reason_texts['attendance_file_limits'][1]})
+ZH.update({_reason_texts['attendance_file_limits'][0]: _reason_texts['attendance_file_limits'][2]})

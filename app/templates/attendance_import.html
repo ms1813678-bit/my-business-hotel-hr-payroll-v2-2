@@ -32,7 +32,8 @@
           <option value="fingerprint">تقرير جهاز البصمة (استكمال النواقص)</option>
         </select>
         <label for="file">ملف الحضور</label>
-        <span class="field-hint">{{ field_hint('attendance_import','file') }}</span><span class="file-picker">
+        <span class="field-hint">{{ field_hint('attendance_import','file') }}</span>
+        <span class="field-hint"><span>{{ upload_limit.label }}</span> <bdi>{{ upload_limit.megabytes }}</bdi> <span>{{ upload_limit.unit }}</span></span><span class="file-picker">
           <input id="file" class="file-picker-input" type="file" name="file" accept=".csv,.xls,.xlsx" required>
           <label for="file" class="file-picker-btn">اختر الملف</label>
           <span class="file-picker-name">لم يُختر ملف بعد</span>

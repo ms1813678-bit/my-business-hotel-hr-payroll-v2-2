@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 
 from app.attendance_reasons import attendance_reason
+from app.upload_limits import upload_limit_parts
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.attendance_import import parse_attendance_workbook
 from app.attendance_punch_review import build_punch_review
@@ -17,14 +18,6 @@ from app.models import AdminAccount, Employee
 
 MAX_BYTES = 5 * 1024 * 1024
 NEEDS_REVIEW = ('duplicate_needs_hr_review', 'unreadable_needs_hr_review')
-ERRORS = {
-    'unsupported_extension': 'صيغة الملف غير مدعومة. استخدم XLS أو XLSX.',
-    'empty_file': 'الملف فارغ.',
-    'file_too_large': 'حجم الملف يجب ألا يتجاوز 5 ميجابايت.',
-    'no_employees': 'لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.',
-    'ambiguous_employees': 'أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.',
-    'unreadable_file': 'تعذر قراءة الملف كتقرير بصمات. راجع الملف الأصلي.',
-}
 
 
 def _aliases(db):
@@ -77,7 +70,8 @@ def punch_review_router(templates):
         response = templates.TemplateResponse(
             request=request, name='attendance_punch_review.html', status_code=status_code,
             context={'admin': admin.display_name or admin.username, 'csrf_token': get_csrf_token(request),
-                     'error': error, 'view': view})
+                     'error': error, 'view': view,
+                     'upload_limit': upload_limit_parts(MAX_BYTES)})
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -89,12 +83,13 @@ def punch_review_router(templates):
     @router.post('/attendance/punch-review', response_class=HTMLResponse, dependencies=[Depends(csrf_protect)])
     def review(request: Request, file: UploadFile = File(None), admin: AdminAccount = Depends(require_attendance_write)):
         if file is None:
-            return render(request, admin, 400, ERRORS['empty_file'])
+            return render(request, admin, 400, attendance_reason(ValueError('empty_file'), getattr(request.state, 'language', 'ar')))
         raw = file.file.read(MAX_BYTES + 1)
         try:
             with SessionLocal() as db:           # read-only: no commit, rolled back on close
                 view = build_review_view(raw, file.filename or '', db)
         except ValueError as exc:
-            return render(request, admin, 400, attendance_reason(exc, getattr(request.state, 'language', 'ar')) or ERRORS.get(str(exc), ERRORS['unreadable_file']))
+            language = getattr(request.state, 'language', 'ar')
+            return render(request, admin, 400, attendance_reason(exc, language) or attendance_reason(ValueError('unreadable_file'), language))
         return render(request, admin, view=view)
     return router

@@ -36,6 +36,7 @@
   <h2>{{ t.return_heading }}</h2>
   <form method="post" action="/schedules/return" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <span class="field-hint"><span>{{ upload_limit.label }}</span> <bdi>{{ upload_limit.megabytes }}</bdi> <span>{{ upload_limit.unit }}</span></span>
     <span class="file-picker"><input id="schedule-week-file" class="file-picker-input" type="file" name="workbook" accept=".xlsx" required><label for="schedule-week-file" class="file-picker-btn">اختر الملف</label><span class="file-picker-name">لم يُختر ملف بعد</span></span>
     <button type="submit">{{ t.upload }}</button>
   </form>

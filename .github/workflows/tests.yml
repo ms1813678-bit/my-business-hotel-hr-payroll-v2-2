@@ -122,6 +122,11 @@ jobs:
         # pages that way. This renders the 28 pages that need no parameter in en and zh and reads what the browser gets.
         # Measured cost: about one second for both languages.
         run: python scripts/i18n_runtime_gate.py --check
+      - name: Check one reason sentence does not read differently in the two catalogs
+        # The security-department refusal was fixed in the copy the screen reads and left stale in the other two
+        # while 67 tests stayed green (reviewer, 11 Dec 2026). The attendance reason table and the i18n catalog are
+        # compared sentence by sentence, in English and in Chinese.
+        run: python scripts/i18n_catalog_drift.py --check
       - name: Run complete test suite
         run: python -m scripts.run_ci_suite
 
@@ -257,6 +262,11 @@ jobs:
       - name: Check no English or Chinese page renders Arabic
         # Renders the pages in en and zh and reads what the browser gets, on Windows too. Same reason as above.
         run: python scripts/i18n_runtime_gate.py --check
+      - name: Check one reason sentence does not read differently in the two catalogs
+        # The security-department refusal was fixed in the copy the screen reads and left stale in the other two
+        # while 67 tests stayed green (reviewer, 11 Dec 2026). The attendance reason table and the i18n catalog are
+        # compared sentence by sentence, in English and in Chinese.
+        run: python scripts/i18n_catalog_drift.py --check
       - name: Early probe, return-register cycle tests alone (diagnostic, not a gate)
         # The item 4 Windows run once stopped logging after the last alphabetical tests and never printed why. This runs the
         # cycle file on its own first, with a stack dump if one test stalls, so a hang names its test.

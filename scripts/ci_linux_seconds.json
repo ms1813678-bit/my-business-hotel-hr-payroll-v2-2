@@ -319,6 +319,7 @@
     "tests/test_i18n_attribute_quote_escape.py": 1,
     "tests/test_i18n_backend_gate.py": 3,
     "tests/test_i18n_catalog_has_one_value_per_key.py": 1,
+    "tests/test_i18n_catalog_drift.py": 2,
     "tests/test_i18n_error_details.py": 1,
     "tests/test_i18n_gate.py": 3,
     "tests/test_i18n_leave_names_en.py": 1,

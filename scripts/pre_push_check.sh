@@ -1,17 +1,17 @@
 #!/bin/bash
-# Six checks that must pass before a push, because each of them has failed after one.
+# Seven checks that must pass before a push, because each of them has failed after one.
 #
 # 1. Every tracked tests/test_*.py has a measured weight in scripts/ci_linux_seconds.json. The Linux plan refuses to
 #    distribute an unweighted file and the run dies in planning, so a missing weight means the push tests nothing.
 # 2. ruff on the Python files this branch changes, counting only the errors this branch adds. A lint error is cheaper to
 #    find here than in a ninety-minute run, and several of those files carry debt from before the branch, so the check
 #    compares each file at the base with the same file now instead of asking whether the file is clean.
-# 3. The three i18n gates and the migration step. An uncatalogued screen sentence kills the run in planning; the
+# 3. The four i18n gates and the migration step. An uncatalogued screen sentence kills the run in planning; the
 #    backend audit covers the refusal and action wording the screen audit does not read; the runtime gate renders the
 #    GET routes and catches a page that shows the wrong language; and initialize_database is the only thing that runs
 #    every migration, which CI does on a fresh database and this checkout never does otherwise. All four failed in CI
 #    while this script passed on 11 Dec 2026, so each one runs here and any failure is a failure of the script.
-# 4. The source pins. Two Windows jobs died in one push on 10 Dec 2026 because a pinned file changed and its pin did
+# 5. The source pins. Two Windows jobs died in one push on 10 Dec 2026 because a pinned file changed and its pin did
 #    not: the product pin for `app/attendance_import.py` and the test-candidate hash in `windows-parser-candidate.yml`.
 #    A pin that nothing reads until CI reads it is a promise, so this reads it here.
 #
@@ -52,11 +52,26 @@ if [ -n "$missing" ]; then
   echo "  measure each one and add its seconds to scripts/ci_linux_seconds.json"
 fi
 
-# 3. The i18n gate. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
+# 3. The test files that read the reason table or the comparator's wording. The reason table changed and a file that
+#    reads it was pushed without being run (11 Dec 2026), so the list is derived from the imports, never remembered.
+reason_tests=()
+while IFS= read -r file; do reason_tests+=("$file"); done < <(grep -lE "attendance_reasons|threeway_text" tests/test_*.py | sort)
+if [ "${#reason_tests[@]}" -gt 0 ]; then
+  echo "reason-table tests: ${reason_tests[*]}"
+  if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+       SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+       PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_tests[@]}"; then
+    echo "FAIL: a test file that reads the reason table did not pass"
+    status=1
+  fi
+fi
+
+# 4. The i18n gates. A screen sentence with no English or Chinese entry stops the run before a single test, and this is
 #    the third time today. If the gate cannot run at all - wrong interpreter, missing settings - that is a failure, not
 #    a pass: a check that stays silent about what it could not read is worse than no check.
 for gate in "scripts/i18n_audit.py --check" "scripts/i18n_backend_audit.py --check" \
-            "scripts/i18n_runtime_gate.py --check" "-m scripts.initialize_database"; do
+            "scripts/i18n_runtime_gate.py --check" "scripts/i18n_catalog_drift.py --check" \
+            "-m scripts.initialize_database"; do
   gate_log=$(mktemp)
   # shellcheck disable=SC2086
   if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
@@ -116,5 +131,5 @@ else
   rm -f "$pg_log"
 fi
 
-[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, three i18n gates and initialize_database green, no ruff error added, source pins match, PostgreSQL acceptance list green)"
+[ "$status" -eq 0 ] && echo "pre-push checks passed (weights cover every test file, four i18n gates and initialize_database green, no ruff error added, source pins match, PostgreSQL acceptance list green)"
 exit "$status"

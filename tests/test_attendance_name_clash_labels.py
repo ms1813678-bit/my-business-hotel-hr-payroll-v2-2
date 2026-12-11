@@ -6,7 +6,7 @@ import pytest
 from app.i18n import EN, ZH
 
 LINES = ["أسماء تطابق أكثر من موظف، لذلك لم تُطابَق البصمات المعرَّفة بالاسم فقط:",
-         "أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان."]
+         "رقم البصمة أو الكود مسجّل لأكثر من موظف. صحّح بيانات أحدهما ثم ارفع الملف من جديد."]
 
 
 @pytest.mark.parametrize("line", LINES)
@@ -16,5 +16,6 @@ def test_each_line_has_a_pure_english_and_a_pure_chinese_translation(line):
 
 
 def test_the_new_error_text_is_the_one_the_route_shows():
-    from app.attendance_punch_review_routes import ERRORS
-    assert ERRORS['ambiguous_employees'] == LINES[1]
+    """The screen reads the reason table, so the sentence the route shows is the sentence that was translated."""
+    from app.attendance_reasons import attendance_reason
+    assert attendance_reason(ValueError('ambiguous_employees'), 'ar') == LINES[1]

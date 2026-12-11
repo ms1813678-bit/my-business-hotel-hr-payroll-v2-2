@@ -144,6 +144,12 @@ def _build() -> dict[str, dict[str, str]]:
 TEXT = _build()
 
 
+def sentence_triplet(code: str) -> tuple[str, str, str] | None:
+    """The three languages for one code, or None. The attendance screens read these codes through attendance_reason,
+    so the sentence stays here once instead of being copied into the reason table."""
+    return _SENTENCES.get(code)
+
+
 def source_label(source: str) -> str:
     """The Arabic label for a source key, which is also its catalog key, so the page translates it like any other word."""
     entry = _SOURCES.get(source if isinstance(source, str) else "")

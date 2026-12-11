@@ -1,7 +1,7 @@
 import os
 from app.pay_basis_routes import pay_basis_router
 from app.payroll_math import money
-from app.attendance_reasons import attendance_reason, is_reason_text, reason_for, reason_text
+from app.attendance_reasons import REASONS, attendance_reason, is_reason_text, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.leave_balance_explanation_routes import balance_explanation_router
@@ -209,6 +209,7 @@ from app.session_maintenance import prune_sessions
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveHoliday, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import canonical_id, parse_attendance_workbook
+from app.upload_limits import megabytes_text, upload_limit_parts
 from app.hire_date_rule import HireDateInFuture, check_hire_date
 from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, bulk_month_choices, resolve_bulk_month, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
 from app.security_roster_workflow import prepare_security_roster, confirm_security_roster_day
@@ -2001,15 +2002,14 @@ def _attendance_employee_aliases(db):
     return aliases
 
 
-ATTENDANCE_UPLOAD_ERRORS = {
-    "attendance_file_limits": "الملف أكبر من الحد المسموح (20000 صف أو 128 عمودا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.",
-}
+# The sentence lives once, in the reason table, with its four limits read from the parser's own constants. This name
+# stays because the import screen's test reads it.
+ATTENDANCE_UPLOAD_ERRORS = {"attendance_file_limits": REASONS["attendance_file_limits"][0]}
 
 
 def _megabytes(size_bytes: int) -> str:
-    """A byte limit as the page states it: whole megabytes when it is whole (5, not 5.0), else one decimal."""
-    megabytes = Decimal(size_bytes) / Decimal(1024 * 1024)
-    return str(int(megabytes)) if megabytes == megabytes.to_integral_value() else f"{megabytes:.1f}"
+    """A byte limit as the page states it. The formatting lives in app.upload_limits so every screen states it alike."""
+    return megabytes_text(size_bytes)
 
 
 def _read_attendance_upload(upload: UploadFile) -> bytes:
@@ -2066,7 +2066,8 @@ def attendance_import_page(
         request=request,
         name="attendance_import.html",
         context={"admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
-                 "error": None, "batch": None, "issues": []},
+                 "error": None, "batch": None, "issues": [],
+                 "upload_limit": upload_limit_parts(ATTENDANCE_UPLOAD_MAX_BYTES)},
     )
 
 
@@ -2080,6 +2081,7 @@ def attendance_import_upload(
     context = {
         "admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
         "error": None, "batch": None, "issues": [],
+        "upload_limit": upload_limit_parts(ATTENDANCE_UPLOAD_MAX_BYTES),
     }
     try:
         if source_type not in {"program_report", "fingerprint"}:
@@ -2102,18 +2104,9 @@ def attendance_import_upload(
                 "issues": parsed["issues"],
             })
     except (ValueError, KeyError) as exc:
-        messages = {
-            **ATTENDANCE_UPLOAD_ERRORS,
-            "empty_attendance_file": "الملف فارغ.",
-            "unsupported_attendance_file_extension": "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.",
-            "csv_encoding_not_supported": "تعذر قراءة ترميز ملف CSV. احفظه بترميز UTF-8 أو UTF-8 مع BOM أو Windows-1256.",
-            "csv_delimiter_not_detected": "تعذر تحديد الفاصل بين أعمدة CSV.",
-            "invalid_csv_file": "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.",
-            "attendance_headers_not_found": "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.",
-            "attendance_date_month_first": "يوجد تاريخ مكتوب بصيغة شهر/يوم (مثل 04/13/2026). التواريخ في الملف يجب أن تكون يوم/شهر/سنة. صحّح الملف وارفعه من جديد، ولم يُحفظ شيء.",
-            "attendance_import_has_no_valid_dated_events": "لا يحتوي الملف على أحداث حضور بتاريخ صالح.",
-        }
-        context["error"] = attendance_reason(exc, getattr(request.state, "language", "ar")) or messages.get(str(exc), str(exc))
+        # The sentence lives once, in the reason table: a second copy here is the copy that goes stale.
+        language = getattr(request.state, "language", "ar")
+        context["error"] = attendance_reason(exc, language) or reason_text(str(exc), language)
         return templates.TemplateResponse(
             request=request, name="attendance_import.html", context=context, status_code=400
         )

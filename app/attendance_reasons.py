@@ -13,6 +13,29 @@ logger = logging.getLogger(__name__)
 
 _LANGS = {"ar": 0, "en": 1, "zh": 2}
 
+def _file_limits_reason() -> tuple[str, str, str]:
+    """The upload-cap sentence, with the four limits read from the constants the parser compares against.
+
+    A limit typed into the sentence goes stale the day the constant changes, and a wrong number in a refusal is worse
+    than no number (Main, 11 Dec 2026). Same rule as the screens' upload line: the number comes from the constant.
+    """
+    from app.attendance_import import ATTENDANCE_CSV_MAX_BYTES, RAW_MAX_CELLS, RAW_MAX_COLUMNS, RAW_MAX_ROWS
+    from app.upload_limits import megabytes_text
+
+    values = {"rows": RAW_MAX_ROWS, "columns": RAW_MAX_COLUMNS, "cells": RAW_MAX_CELLS,
+              "megabytes": megabytes_text(ATTENDANCE_CSV_MAX_BYTES)}
+    return tuple(text.format(**values) for text in _FILE_LIMIT_TEXTS)
+
+
+_FILE_LIMIT_TEXTS = (
+    "الملف أكبر من الحد المسموح ({rows} صف أو {columns} عمودًا أو {cells} خلية، أو {megabytes} ميجابايت لملف CSV). "
+    "قسّم الملف إلى ملفات أصغر.",
+    "The file is larger than allowed ({rows} rows, {columns} columns or {cells} cells, or {megabytes} MB for a CSV "
+    "file). Split it into smaller files.",
+    "文件超出允许大小（{rows} 行、{columns} 列或 {cells} 个单元格，CSV 文件为 {megabytes} MB）。请拆分成较小的文件。",
+)
+
+
 REASONS: dict[str, tuple[str, str, str]] = {
     # ---- backup run messages stored as English text ----
     "No external backup drive has been configured.": (
@@ -29,9 +52,9 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "尚未设置备份加密。请先设置备份口令。"),
     # ---- identities ----
     "ambiguous_employees": (
-        "أكواد أو أرقام بصمة الموظفين متكررة ولا يمكن مطابقتها بأمان.",
-        "Employee codes or fingerprint numbers repeat, so punches cannot be matched safely.",
-        "员工编号或指纹号重复，无法安全匹配打卡记录。"),
+        "رقم البصمة أو الكود مسجّل لأكثر من موظف. صحّح بيانات أحدهما ثم ارفع الملف من جديد.",
+        "The same fingerprint number or code is saved for more than one employee. Correct one of them, then upload the file again.",
+        "同一个指纹号或编号登记在多位员工名下。请更正其中一位的资料，然后重新上传文件。"),
     "ambiguous_security_employee_identity": (
         "اسم أو كود أو رقم بصمة أحد موظفي الأمن يطابق موظفًا آخر. صحّح بيانات الموظفين ثم أعد المحاولة.",
         "A security employee's name, code or fingerprint number matches another employee. Fix the employee records and try again.",
@@ -53,20 +76,19 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "There are no employee codes or fingerprint numbers to match the file against.",
         "没有可用于匹配文件的员工编号或指纹号。"),
     "no_employees": (
-        "لا يوجد موظفون مسجلون لمطابقة أكواد البصمة.",
-        "No employees are registered to match fingerprint codes against.",
-        "没有已登记的员工可用于匹配指纹编号。"),
+        "لا يوجد موظف مسجّل بكود أو رقم بصمة لمطابقة الملف. سجّل الكود أو رقم البصمة في بيانات الموظفين ثم ارفع الملف من جديد.",
+        "No employee is registered with a code or fingerprint number to match the file. Save the code or fingerprint number in the employee records, then upload the file again.",
+        "没有登记编号或指纹号的员工可用于匹配文件。请在员工资料中登记编号或指纹号，然后重新上传文件。"),
     "no_employees_in_attendance_service_period": (
         "لا يوجد موظفون على رأس العمل في فترة الحضور هذه.",
         "No employees were in service during this attendance period.",
         "本考勤期间没有在职员工。"),
     "attendance_employee_not_found": (
-        "الموظف غير موجود.", "The employee was not found.", "未找到该员工。"),
+        "الموظف المختار غير موجود في سجل الموظفين. أعد تحميل الصفحة واختر موظفًا من القائمة.",
+        "The chosen employee is not in the employee register. Reload the page and choose an employee from the list.",
+        "所选员工不在员工名册中。请刷新页面，然后从列表中选择一位员工。"),
     # ---- file and format ----
-    "attendance_file_limits": (
-        "الملف أكبر من الحد المسموح (20000 صف أو 128 عمودًا أو 300000 خلية، أو 5 ميجابايت لملف CSV). قسّم الملف إلى ملفات أصغر.",
-        "The file is larger than allowed (20000 rows, 128 columns or 300000 cells, or 5 MB for a CSV file). Split it into smaller files.",
-        "文件超出允许大小（20000 行、128 列或 300000 个单元格，CSV 文件为 5 MB）。请拆分成较小的文件。"),
+    "attendance_file_limits": _file_limits_reason(),
     "attendance_workbook_archive_limit": (
         "الملف أكبر من الحد المسموح أو مضغوط بشكل غير معتاد. قسّم الملف إلى ملفات أصغر.",
         "The file is larger than allowed or unusually compressed. Split it into smaller files.",
@@ -76,13 +98,13 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "The file is larger than the review limit. Split it into smaller files.",
         "文件超出审核上限。请拆分成较小的文件。"),
     "attendance_headers_not_found": (
-        "لم يتم العثور على عناوين أعمدة الحضور المطلوبة.",
-        "The required attendance column headings were not found.",
-        "未找到所需的考勤列标题。"),
+        "لم يُقرأ من الملف أي صف حضور: إما أن صف العناوين غير مفهوم (التاريخ والكود أو الاسم وأوقات الدخول والخروج)، أو لا توجد صفوف بيانات بعده. صحّح الملف أو نزّله من الجهاز من جديد.",
+        "No attendance row could be read from the file: either the heading row is not understood (date, code or name, and clock-in and clock-out times), or there are no data rows after it. Correct the file, or export it from the device again.",
+        "文件中没有读到任何考勤行：要么表头行无法识别（日期、编号或姓名以及上下班时间），要么表头之后没有数据行。请修正文件，或从设备重新导出。"),
     "attendance_import_has_no_valid_dated_events": (
-        "لا يحتوي الملف على أحداث حضور بتاريخ صالح.",
-        "The file has no attendance events with a valid date.",
-        "文件中没有日期有效的考勤记录。"),
+        "لم يُقرأ من الملف أي حدث حضور بتاريخ صالح. تأكد إن عمود التاريخ موجود وتواريخه صحيحة، ثم نزّل الملف من الجهاز من جديد.",
+        "No attendance event with a valid date could be read from the file. Check that the date column exists and its dates are valid, then export the file from the device again.",
+        "文件中没有读到任何带有效日期的考勤记录。请确认日期列存在且日期正确，然后从设备重新导出文件。"),
     "attendance_date_month_first": (
         "يوجد تاريخ مكتوب بصيغة شهر/يوم (مثل 04/13/2026). التواريخ في الملف يجب أن تكون يوم/شهر/سنة. صحّح الملف وارفعه من جديد.",
         "A date is written month/day (for example 04/13/2026). Dates in the file must be day/month/year. Correct the file and upload it again.",
@@ -95,7 +117,9 @@ REASONS: dict[str, tuple[str, str, str]] = {
     "empty_excel_file": ("الملف فارغ.", "The file is empty.", "文件为空。"),
     "empty_file": ("الملف فارغ.", "The file is empty.", "文件为空。"),
     "file_too_large": (
-        "حجم الملف يجب ألا يتجاوز 5 ميجابايت.", "The file must not be larger than 5 MB.", "文件不能超过 5 MB。"),
+        "حجم الملف أكبر من الحد المسموح. قسّم الملف إلى ملفات أصغر ثم ارفعه من جديد.",
+        "The file is larger than the allowed limit. Split it into smaller files, then upload it again.",
+        "文件超过允许的大小上限。请拆分成较小的文件，然后重新上传。"),
     "unsupported_attendance_file_extension": (
         "صيغة الملف غير مدعومة. استخدم CSV أو XLS أو XLSX.",
         "This file type is not supported. Use CSV, XLS or XLSX.",
@@ -109,12 +133,13 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "The CSV file encoding could not be read. Save it as UTF-8, UTF-8 with BOM or Windows-1256.",
         "无法读取 CSV 文件的编码。请另存为 UTF-8、带 BOM 的 UTF-8 或 Windows-1256。"),
     "csv_delimiter_not_detected": (
-        "تعذر تحديد الفاصل بين أعمدة CSV.", "The separator between CSV columns could not be detected.",
-        "无法识别 CSV 列之间的分隔符。"),
+        "تعذر تحديد الفاصل بين أعمدة CSV. احفظ الملف كـCSV مفصول بفاصلة أو فاصلة منقوطة، ثم ارفعه من جديد.",
+        "The separator between the CSV columns could not be detected. Save the file as CSV separated by a comma or a semicolon, then upload it again.",
+        "无法识别CSV各列之间的分隔符。请将文件保存为以逗号或分号分隔的CSV，然后重新上传。"),
     "invalid_csv_file": (
-        "ملف CSV غير سليم أو يحتوي على علامات اقتباس غير مكتملة.",
-        "The CSV file is damaged or has unclosed quotation marks.",
-        "CSV 文件已损坏或引号未闭合。"),
+        "ملف CSV غير سليم: فيه علامات اقتباس غير مكتملة أو صفوف غير متسقة. صحّحه في Excel أو نزّله من النظام من جديد.",
+        "The CSV file is malformed: it has unclosed quotation marks or inconsistent rows. Fix it in Excel, or export it from the system again.",
+        "CSV文件格式不正确：存在未闭合的引号或不一致的行。请在Excel中修正，或从系统重新导出。"),
     "invalid_or_unsupported_excel_workbook": (
         "الملف تالف أو ليس ملف Excel حقيقيًا. افتحه في Excel، احفظه من جديد بصيغة XLSX، ثم ارفعه.",
         "The file is damaged or is not a real Excel file. Open it in Excel, save it again as XLSX, then upload it.",
@@ -320,9 +345,15 @@ REASONS: dict[str, tuple[str, str, str]] = {
     "invalid_or_missing_date": ("تاريخ مفقود أو غير صالح", "Date missing or invalid", "日期缺失或无效"),
     "invalid_time_value": ("وقت بصمة غير صالح", "Invalid punch time", "打卡时间无效"),
     "duplicate_punch": ("بصمة مكررة تم استبعادها", "Duplicate punch excluded", "重复打卡已排除"),
-    "invalid_row_column_count": ("عدد أعمدة الصف لا يطابق عناوين الملف", "The number of columns in the row does not match the file headings", "该行的列数与文件标题不一致"),
+    "invalid_row_column_count": (
+        "عدد أعمدة أحد الصفوف لا يطابق عدد أعمدة العناوين. صحّح الصف أو نزّل الملف من النظام من جديد.",
+        "One row has a different number of columns than the heading row. Correct the row, or export the file from the system again.",
+        "有一行的列数与表头行不一致。请修正该行，或从系统重新导出文件。"),
     "duplicate_date": ("تاريخ مكرر", "Duplicate date", "重复日期"),
-    "missing_day_columns": ("أعمدة الأيام لا تغطي الفترة المطلوبة", "The day columns do not cover the required period", "日期列未覆盖所需期间"),
+    "missing_day_columns": (
+        "أعمدة الأيام لا تغطي كل أيام الفترة المطلوبة. تأكد إن الملف فيه عمود لكل يوم في الشهر، أو نزّله من الجهاز من جديد.",
+        "The day columns do not cover every day of the required period. Check that the file has a column for each day of the month, or export it from the device again.",
+        "日期列未覆盖所需期间的每一天。请确认文件中有该月每一天的一列，或从设备重新导出。"),
     "missing_or_invalid_shift_value": (
         "وقت بداية الوردية مفقود أو غير صالح. اكتب وقتًا مثل 08:00 أو OFF.",
         "The shift start time is missing or not valid. Write a time such as 08:00 or OFF.",
@@ -522,6 +553,10 @@ def attendance_reason(exc, language: str) -> str | None:
     head = text.split(":", 1)[0]
     code = head if head in REASONS or head in _PREFIX_CODES else text
     entry = REASONS.get(code)
+    if entry is None:
+        # The rest-day refusals are raised by the attendance workflow and worded once, in the comparator's table.
+        from app.threeway_text import sentence_triplet
+        entry = sentence_triplet(code)
     if entry is not None:
         return entry[index]
     from app.ai_error_display import known_reason

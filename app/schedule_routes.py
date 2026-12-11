@@ -43,6 +43,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.attendance_reasons import attendance_reason
+from app.upload_limits import upload_limit_parts
 from app.csrf import csrf_protect, get_csrf_token
 from app.db import get_db
 from app.dependencies import require_schedule_access
@@ -480,6 +481,7 @@ def router(templates):
             admin=admin.display_name or admin.username, csrf_token=get_csrf_token(request), t=text,
             month=target.strftime("%Y-%m"), month_label=_month_label(target, _language(request)), groups=groups,
             stored=request.query_params.get("stored") == "1",
+            upload_limit=upload_limit_parts(MAX_RETURN_BYTES),
             error=request.query_params.get("error") in ("export", "return")))
 
     @router.post("/schedules/export", dependencies=[Depends(csrf_protect)])
