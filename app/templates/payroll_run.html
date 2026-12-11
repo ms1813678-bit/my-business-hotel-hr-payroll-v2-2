@@ -34,6 +34,13 @@
   </section>
   {% endif %}
 
+  {# Mo, 11 Dec 2026: a payslip whose printed lines do not add up is a warning about the approval itself, so it stands
+     above the approval card in the warning colour instead of reading as a small grey line inside it. #}
+  {% if payslip_mismatch %}
+  <div class="alert-warning" role="alert" data-payslip-mismatch="true">
+    <p>{{ payslip_mismatch.sentence }}</p>
+  </div>
+  {% endif %}
   <section class="notice">
     <h2>مراحل اعتماد المسير</h2>
     <details class="hint"><summary>تعليمات</summary>
@@ -61,11 +68,6 @@
     <p>{{ lateness_uncharged.sentence }}</p>
     <ul>{% for line in lateness_uncharged.lines %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>
-  {% endif %}
-  {% if payslip_mismatch %}
-  <div class="alert alert-warning payroll-card-extra" role="status" data-payslip-mismatch="true">
-    <p>{{ payslip_mismatch.sentence }}</p>
-  </div>
   {% endif %}
   <form method="post" action="/payroll/runs/{{ run.id }}/approve" class="inline-form">
       {% if monthly_overtime_reason_needed %}<label>سبب تجاوز زيادة الحضور<span class="field-hint">مثال: اشتغل يوم 12 فبراير 8 ساعات زيادة بموافقة المدير، والساعات مسجلة شهريًا.</span><textarea name="reason" maxlength="2000" required></textarea></label>{% endif %}

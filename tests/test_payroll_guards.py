@@ -1426,3 +1426,26 @@ def test_the_debts_screen_fallback_is_neutral_for_a_code_nobody_wrote_a_sentence
     assert page.status_code == 200
     assert 'حدث خطأ غير متوقع' in page.text
     assert 'تعذر تسجيل السداد' not in page.text
+
+
+def test_the_payslip_mismatch_warning_stands_above_the_approval_card_in_the_warning_colour():
+    """Mo, 11 Dec 2026, option 2: the warning is about the approval, so it stands above the card, not inside it.
+
+    It used to be a `payroll-card-extra` line at 0.85rem inside the approval block, which read as a grey note. The
+    colours come from the palette (`--warning`, `--warning-soft`), not from new hex values.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "app" / "templates" / "payroll_run.html").read_text(encoding="utf-8")
+    css = (root / "app" / "static" / "app.css").read_text(encoding="utf-8")
+    marker = template.index("data-payslip-mismatch")
+    card = template.index("مراحل اعتماد المسير")
+    assert marker < card, "the payslip warning is back inside the approval card"
+    warning_block = template[template.rindex("<div", 0, marker):template.index("{% endif %}", marker)]
+    assert "payroll-card-extra" not in warning_block, "the small grey class is back on the warning"
+    assert "alert-warning" in warning_block
+    rule = css.split(".alert-warning {", 1)[1].split("}", 1)[0]
+    assert "var(--warning" in rule and "var(--warning-soft" in rule, (
+        "the warning banner stopped using the palette's warning colours")
+    assert "font-size: 0.85rem" not in rule
