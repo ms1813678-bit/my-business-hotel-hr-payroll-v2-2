@@ -3990,6 +3990,11 @@ def payroll_run_page(
             .where(PayrollPayment.payroll_item_id.in_([item.id for item in items] or {-1}))
             .order_by(PayrollPayment.paid_at.desc(), PayrollPayment.id.desc())
         ).all()
+        # The page states a payment only when a payment row exists: the approval sentence used to say the salaries
+        # were disbursed on the approval date, on a page whose own figures showed 0 paid and the whole net still due
+        # (11 Dec 2026). A superseded row is not a payment, so it cannot supply the date.
+        live_payments = [row for row in payments if row.superseded_by_payment_id is None]
+        last_paid_at = live_payments[0].paid_at if live_payments else None
         # Protection 1: absence deduction vs confirmed paid leave (review gate).
         conflict_map = {}
         if run.status in {"draft", "reopened"}:
@@ -4181,6 +4186,9 @@ def payroll_run_page(
                     lambda employee: _name_label(employee, getattr(request.state, "language", "ar"))),
                 "printed_lines": _printed_payslip_lines(items),
                 "totals": totals,
+                # The date the last payment was recorded, or None: the register block prints it instead of dating
+                # a disbursement on the approval line (11 Dec 2026).
+                "paid_at": last_paid_at,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
                 # The register approval step names the rule that refused it, not one word for four different reasons.

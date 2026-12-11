@@ -89,7 +89,14 @@
   <section class="notice">
     <h2>كشف الرواتب والاعتماد المالي</h2>
     {% if run.register_approved_at %}
-    <p><span>تم اعتماد الكشف وصرف الرواتب بتاريخ</span> {{ run.register_approved_at|fmt_d }}</p>
+    <p><span>تم اعتماد الكشف بتاريخ</span> {{ run.register_approved_at|fmt_d }}</p>
+    {# Approval is not payment: the sentence said the salaries were disbursed on the approval date while the same
+       block showed 0 paid and the whole net still due (11 Dec 2026). Payment is stated only from a recorded one. #}
+    {% if paid_at and totals.paid and totals.net and totals.paid >= totals.net %}
+    <p><span>تم صرف الرواتب بالكامل بتاريخ</span> {{ paid_at|fmt_d }}</p>
+    {% elif paid_at and totals.paid %}
+    <p><span>صُرف جزء من الرواتب بتاريخ</span> {{ paid_at|fmt_d }}</p>
+    {% endif %}
     <p><a class="button-link" href="/payroll/runs/{{ run.id }}/register.pdf" target="_blank">طباعة كشف الرواتب</a> <a class="button-link" href="/payroll/runs/{{ run.id }}/register.xlsx">Excel</a></p>
     {% elif run.finance_ready_at %}
     <p><span>أُرسل الكشف إلى المالية بتاريخ</span> {{ run.finance_ready_at|fmt_d }}. <span>الكشف جاهز للطباعة والتوقيع.</span></p>

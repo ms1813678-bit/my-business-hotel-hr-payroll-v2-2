@@ -575,8 +575,10 @@ def test_run_totals_rendered_on_page(guard_client):
     assert "عدد الموظفين" in page.text
     assert "إجمالي الصافي" in page.text
     assert "إجمالي المتبقي" in page.text
-    # single synthetic employee: 6000.00 net + 100.00 bonus
-    assert "6,100.00" in page.text
+    # single synthetic employee: 6000.00 net + 100.00 bonus. The page prints whole pounds (item 4, 11 Dec 2026),
+    # so the total is 6,100 and never 6,100.00.
+    assert "6,100" in page.text
+    assert "6,100.00" not in page.text
 
 
 def test_edit_rows_collapsed_and_conflict_row_stays_open(guard_client):
@@ -965,3 +967,68 @@ def test_a_closed_item_with_absence_and_no_day_rates_is_refused(monkeypatch):
 
     with _pytest.raises(ValueError, match="no stored day rates"):
         workflow._absence_deduction_from_stored_rates(item, run)
+
+
+def _mark_register_approved(client, run_id):
+    """The finance register approval the block reads; the approval flow itself is covered in tests/test_payroll_routes."""
+    from datetime import datetime, timezone
+
+    with client.test_session_factory() as db:
+        run = db.get(PayrollRun, run_id)
+        run.register_approved_at = datetime.now(timezone.utc)
+        db.commit()
+
+
+def test_the_register_block_dates_the_approval_and_not_a_payment(guard_client):
+    """The block said "تم اعتماد الكشف وصرف الرواتب بتاريخ" while its own figures showed 0 paid and the whole net
+    still due, and every line said «غير مدفوع» (Main, 11 Dec 2026). Approval is not payment."""
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    assert approve_run(client, run_id).status_code == 303
+    _mark_register_approved(client, run_id)
+
+    page = client.get(f"/payroll/runs/{run_id}").text
+    assert "تم اعتماد الكشف بتاريخ" in page
+    assert "صرف الرواتب" not in page
+    assert "إجمالي المدفوع" in page and "إجمالي المتبقي" in page
+    with client.test_session_factory() as db:
+        net = Decimal(str(db.scalar(select(PayrollItem.net_pay).where(PayrollItem.id == item_id))))
+    assert net > 0
+
+
+def test_a_recorded_payment_is_what_dates_the_disbursement(guard_client):
+    """Half the net paid says «صُرف جزء», the rest paid says «تم صرف الرواتب بالكامل», and neither is dated from
+    the approval."""
+    client = guard_client
+    login(client)
+    run_id, item_id = create_run(client)
+    client.test_run_id = run_id
+    assert approve_run(client, run_id).status_code == 303
+    _mark_register_approved(client, run_id)
+    close_run(client, run_id)
+    with client.test_session_factory() as db:
+        net = Decimal(str(db.scalar(select(PayrollItem.net_pay).where(PayrollItem.id == item_id))))
+
+    pay(client, item_id, net / 2)
+    page = client.get(f"/payroll/runs/{run_id}").text
+    assert "صُرف جزء من الرواتب بتاريخ" in page
+    assert "تم صرف الرواتب بالكامل بتاريخ" not in page
+
+    pay(client, item_id, net / 2)
+    page = client.get(f"/payroll/runs/{run_id}").text
+    assert "تم صرف الرواتب بالكامل بتاريخ" in page
+    assert "صُرف جزء من الرواتب بتاريخ" not in page
+
+
+def test_the_approval_line_cannot_grow_the_words_of_a_payment_again():
+    """A source guard, because the rendering tests above only cover the states they build."""
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1].joinpath("app/templates/payroll_run.html").read_text(encoding="utf-8")
+    assert "تم اعتماد الكشف وصرف الرواتب" not in source
+    from app import i18n
+
+    assert "تم اعتماد الكشف وصرف الرواتب بتاريخ" not in i18n.EN
+    assert "تم اعتماد الكشف وصرف الرواتب بتاريخ" not in i18n.ZH

@@ -145,16 +145,22 @@ def test_the_card_earnings_hold_the_cash_and_read_across_to_the_net(pgapp):
     card = page[page.index("payroll-card-figures"):page.index("payroll-card-actions")]
     # The deductions figure is a link to the deduction detail page (10 Dec 2026), so the value sits inside an
     # anchor on that one row: the pattern accepts the wrapper instead of losing the row it has to add up.
-    figures = dict(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>(?:<strong>)?(?:<a[^>]*>)?<bdi>([^<]+)</bdi>", card))
+    # `<bdi>` carries a data-printed marker on the rows the printed sheet also has, so the pattern allows attributes.
+    figures = dict(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>(?:<strong>)?(?:<a[^>]*>)?<bdi[^>]*>([^<]+)</bdi>", card))
 
     def money(text):
         return D(text.replace(",", ""))
 
-    assert figures["بدل رصيد الإجازات"] == "500.00"
-    assert money(figures["الصافي"]) == stored_net                       # the card's net is the stored net
-    assert money(figures["المستحقات"]) - money(figures["الخصومات"]) == stored_net   # and it reads across
+    # An approved, closed run prints whole pounds (the printed rule), so the card's figures are read through the
+    # same rounding the screen uses instead of comparing against the stored piastres (11 Dec 2026).
+    from app.print_amounts import printed_total
+
+    printed_net = printed_total([stored_net])
+    assert figures["بدل رصيد الإجازات"] == "500"
+    assert money(figures["الصافي"]) == printed_net                      # the card's net is the stored net
+    assert money(figures["المستحقات"]) - money(figures["الخصومات"]) == printed_net   # and it reads across
     # And the cash is inside the earnings, not beside them: take it out and the card falls exactly 500 short.
-    assert money(figures["المستحقات"]) - money(figures["بدل رصيد الإجازات"]) - money(figures["الخصومات"]) == stored_net - D("500.00")
+    assert money(figures["المستحقات"]) - money(figures["بدل رصيد الإجازات"]) - money(figures["الخصومات"]) == printed_net - D("500")
 
 
 def test_the_report_prints_the_stored_net_with_the_carry_beside_it(pgapp):

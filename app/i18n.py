@@ -7183,7 +7183,9 @@ ZH.update({"توقيع الموظف بالاستلام": "员工签收签名"})
 _REGISTER_FLOW = {
     "طباعة البطاقة": ("Print card", "打印信息卡"),
     "كشف الرواتب والاعتماد المالي": ("Payroll register and finance approval", "工资总表与财务批准"),
-    "تم اعتماد الكشف وصرف الرواتب بتاريخ": ("Register approved and salaries disbursed on", "总表已批准并发放工资，日期"),
+    "تم اعتماد الكشف بتاريخ": ("Register approved on", "总表已批准，日期"),
+    "تم صرف الرواتب بالكامل بتاريخ": ("Salaries paid in full on", "工资已全额发放，日期"),
+    "صُرف جزء من الرواتب بتاريخ": ("Part of the salaries paid on", "部分工资已发放，日期"),
     "طباعة كشف الرواتب": ("Print payroll register", "打印工资总表"),
     "أُرسل الكشف إلى المالية بتاريخ": ("Register sent to finance on", "总表已发送至财务，日期"),
     "الكشف جاهز للطباعة والتوقيع.": ("The register is ready to print and sign.", "总表可打印并签字。"),
