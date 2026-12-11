@@ -69,7 +69,7 @@ def test_stalled_endpoint_beyond_the_queue_drops_only_the_newest_and_never_raise
 def test_refused_connection_loses_those_alerts_with_no_retry_but_recovers_after(endpoint):
     state, _ = endpoint
     state["mode"] = "down"
-    assert all(send_login_alert_async("login_lockout", f"d{i}", failed_attempts=3) for i in range(10))
+    assert all(send_login_alert_async("login_repeated_failures", f"d{i}", failed_attempts=3) for i in range(10))
     assert wait_for_webhook_alerts(10)
     assert state["attempts"] == 10 and state["got"] == []  # one attempt each, nothing retried, no crash
     state["mode"] = "up"
@@ -124,7 +124,7 @@ def test_login_response_is_not_slowed_when_both_alert_channels_hang(pg_alerts, e
     wait_for_webhook_alerts(10)
 
 
-def test_login_still_works_and_lockout_still_applies_when_alerts_raise(pg_alerts, endpoint, monkeypatch):  # noqa: F811
+def test_login_still_works_and_the_failure_count_still_applies_when_alerts_raise(pg_alerts, endpoint, monkeypatch):  # noqa: F811
     state, _ = endpoint
     state["mode"] = "down"
 
@@ -136,6 +136,7 @@ def test_login_still_works_and_lockout_still_applies_when_alerts_raise(pg_alerts
     with TestClient(main.app) as client:
         for _ in range(ls.FAILED_ATTEMPTS_LIMIT):
             _post(client, "tg-admin", WRONG)
-        locked, _t = _post(client, "tg-admin", PASSWORD)
-        assert locked.status_code != 303 and "/dashboard" not in locked.headers.get("location", "")
+        # An alert layer that raises must not cost the owner the sign-in: the count is recorded, nothing locks.
+        signed_in, _t = _post(client, "tg-admin", PASSWORD)
+        assert signed_in.status_code in (200, 303)
     assert wait_for_webhook_alerts(10)

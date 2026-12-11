@@ -47,6 +47,11 @@ _MESSAGES = {
         "en": "Security alert - {app}: sign-in locked for {minutes} minutes after {attempts} consecutive failed attempts for user \"{username}\" at {at}. If this was not you, watch the system and change the password.",
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败,已锁定 {minutes} 分钟。如果不是本人操作,请关注系统并更改密码。",
     },
+    "login_repeated_failures": {
+        "ar": "تنبيه أمني - {app}: {attempts} محاولة دخول فاشلة متتالية لاسم المستخدم «{username}» في {at}. الحساب غير مقفول، لكن الدخول من نفس الجهاز أصبح أبطأ بعد كل محاولة. إذا لم تكن أنت، غيّر كلمة المرور.",
+        "en": "Security alert - {app}: {attempts} consecutive failed sign-in attempts for user \"{username}\" at {at}. The account is not locked; sign-in from the same address is slower after each attempt. If this was not you, change the password.",
+        "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败。账户未被锁定,但同一地址的登录会逐次变慢。如果不是本人操作,请更改密码。",
+    },
     "backup_stale": {
         "ar": "تنبيه نسخ احتياطي - {app}: لا توجد نسخة احتياطية ناجحة منذ {days} {days_unit}. تأكد من توصيل القرص الخارجي وافتح صفحة النسخ الاحتياطي.",
         "en": "Backup alert - {app}: no successful backup for {days} days. Check that the external drive is connected and open the Backup page.",

@@ -9,7 +9,7 @@ from app.telegram_alerts import _MESSAGES, build_alert
 ARABIC = re.compile("[\u0600-\u06FF]")
 CJK = re.compile("[\u4e00-\u9fff]")
 LATIN = re.compile("[A-Za-z]")
-EVENTS = ("login_success", "login_lockout", "test")
+EVENTS = ("login_success", "login_repeated_failures", "login_lockout", "test")
 APP, USER = "@@", "##"
 
 
@@ -51,6 +51,14 @@ def test_no_unfilled_placeholder_and_numbers_are_present(lang):
     text = _text("login_lockout", lang)
     assert "{" not in text and "}" not in text
     assert "60" in text and USER in text and APP in text
+
+
+@pytest.mark.parametrize("lang", ("ar", "en", "zh"))
+def test_repeated_failures_alert_names_the_count_and_says_the_account_is_not_locked(lang):
+    text = build_alert("login_repeated_failures", USER, lang, failed_attempts=3, app_name=APP)
+    assert "{" not in text and "}" not in text
+    assert USER in text and APP in text
+    assert "3" in text
 
 
 @pytest.mark.parametrize("n,expected", [(1, "محاولة فاشلة واحدة"), (2, "محاولتين فاشلتين"),

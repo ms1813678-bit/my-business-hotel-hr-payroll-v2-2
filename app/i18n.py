@@ -3753,6 +3753,12 @@ ZH.update({
 
 EN.update({"{n} محاولة دخول فاشلة": "{n} failed login attempts"})
 ZH.update({"{n} محاولة دخول فاشلة": "{n} 次登录尝试失败"})
+# The audit row for repeated failures says the count and that the account was not locked; it needs the same two
+# languages as the row it replaced, or the English page prints Arabic (12 Dec 2026).
+EN.update({"{n} محاولة دخول فاشلة متكررة": "{n} repeated failed login attempts"})
+ZH.update({"{n} محاولة دخول فاشلة متكررة": "{n} 次重复登录失败"})
+EN.update({"محاولات دخول فاشلة متكررة": "Repeated failed login attempts"})
+ZH.update({"محاولات دخول فاشلة متكررة": "重复登录失败"})
 
 # Exact official seed labels (alembic 0016 bulk_insert) for ZH rendering.
 ZH.update({

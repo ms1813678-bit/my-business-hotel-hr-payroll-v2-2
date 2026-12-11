@@ -67,7 +67,6 @@ from app.dependencies import (
 )
 from app.login_security import (
     FAILED_ATTEMPTS_LIMIT,
-    LOCKOUT_MINUTES,
     clear_attempts,
     clear_recovery_attempts,
     record_failed_recovery,
@@ -76,7 +75,6 @@ from app.login_security import (
     clear_reauth_attempts,
     recovery_lockout_remaining,
     is_real_account,
-    lockout_remaining,
     record_failed_attempt,
     ip_delay_seconds,
     record_failed_login_ip,
@@ -1319,20 +1317,6 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                 },
                 status_code=401,
             )
-        remaining = lockout_remaining(db, username)
-        if remaining is not None:
-            minutes = max(1, math.ceil(remaining.total_seconds() / 60))
-            return templates.TemplateResponse(
-                request=request, name="login.html",
-                context={
-                    "error": "تم إيقاف الدخول مؤقتًا بعد كثرة المحاولات غير الصحيحة. حاول مرة أخرى بعد",
-                    "lockout_minutes": minutes,
-                    "lockout_unit": "دقيقة.",
-                    "backup_passphrase_required": _post_restore_passphrase_armed(db),
-                    "csrf_token": get_csrf_token(request),
-                },
-                status_code=429,
-            )
         address = request.client.host if request.client else "unknown"
         admin = authenticate(db, username.strip(), password)
         if admin is None:
@@ -1345,23 +1329,10 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
                 time.sleep(delay)
             # Owner alerts only for real accounts: the guesser sees the same HTTP answer either way.
             if engaged and is_real_account(db, username):
-                send_login_alert("login_lockout", username.strip(), failed_attempts=FAILED_ATTEMPTS_LIMIT)
+                send_login_alert("login_repeated_failures", username.strip(), failed_attempts=FAILED_ATTEMPTS_LIMIT)
                 send_telegram_login_event(
-                    "login_lockout", username.strip(),
-                    failed_attempts=FAILED_ATTEMPTS_LIMIT, locked_minutes=LOCKOUT_MINUTES,
-                    app_name=settings.app_name,
-                )
-            if engaged:
-                return templates.TemplateResponse(
-                    request=request, name="login.html",
-                    context={
-                        "error": "تم إيقاف الدخول مؤقتًا بعد كثرة المحاولات غير الصحيحة. حاول مرة أخرى بعد",
-                        "lockout_minutes": LOCKOUT_MINUTES,
-                        "lockout_unit": "دقيقة.",
-                        "backup_passphrase_required": _post_restore_passphrase_armed(db),
-                        "csrf_token": get_csrf_token(request),
-                    },
-                    status_code=429,
+                    "login_repeated_failures", username.strip(),
+                    failed_attempts=FAILED_ATTEMPTS_LIMIT, app_name=settings.app_name,
                 )
             return templates.TemplateResponse(
                 request=request, name="login.html",

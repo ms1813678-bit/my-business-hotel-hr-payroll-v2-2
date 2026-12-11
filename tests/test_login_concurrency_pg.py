@@ -1,6 +1,5 @@
 """Actual HTTP/CSRF login counter serialization through the existing restore gate."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime,timezone,timedelta
 import json,re,threading,time,uuid
 from pathlib import Path
 import pytest
@@ -13,7 +12,7 @@ from app import main
 from app.db import engine as configured
 from app.models import AdminAccount,AuditLog,SystemSetting,AdminSession
 from app.security import hash_password
-from app.login_security import LOCKOUT_DURATION,login_key,lockout_remaining
+from app.login_security import login_key,lockout_remaining
 
 PASSWORD='Synthetic-Login-Qualification-1698!'
 
@@ -44,7 +43,7 @@ def _post(client,token,password='Wrong-synthetic-password-1698!'):
     return client.post('/login',data={'username':'synthetic-admin','password':password,'csrf_token':token},follow_redirects=False)
 
 @pytest.mark.parametrize('existing_failures',[1,2])
-def test_actual_http_failures_serialize_before_auth_and_lock_once(pg_login,monkeypatch,existing_failures):
+def test_actual_http_failures_serialize_before_auth_and_count_once(pg_login,monkeypatch,existing_failures):
     factory,engine=pg_login
     if existing_failures:
         with factory.begin() as db:db.add(SystemSetting(key=login_key('synthetic-admin'),value=json.dumps({'failed_attempts':existing_failures,'locked_until':None}),updated_by='test'))
@@ -80,20 +79,20 @@ def test_actual_http_failures_serialize_before_auth_and_lock_once(pg_login,monke
                 assert len(calls)==1 and not b.done()
             finally:release.set()
             responses=[a.result(timeout=10),b.result(timeout=10)]
-        assert [r.status_code for r in responses]==([401,429] if existing_failures==1 else [429,429])
-        assert len(calls)==(2 if existing_failures==1 else 1)
+        # Two failures in flight count exactly once each and neither answers 429: the account is never locked.
+        assert [r.status_code for r in responses]==[401,401]
+        assert len(calls)==2
         with factory() as db:
             state=json.loads(db.get(SystemSetting,login_key('synthetic-admin')).value)
-            assert state['failed_attempts']==3
-            assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action=='login_lockout'))==1
+            assert state['failed_attempts']==existing_failures+2
+            assert state.get('locked_until') is None
+            assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action=='login_repeated_failures'))==1
             assert db.scalar(select(func.count(AdminSession.id)))==0
-            until=datetime.fromisoformat(state['locked_until'])
-            assert timedelta(minutes=59)<until-datetime.now(timezone.utc)<=LOCKOUT_DURATION
-            # New sessions observe persisted lockout, not a Python-process counter.
-            assert lockout_remaining(db,'synthetic-admin') is not None
-        blocked=_post(one,tokens[0],PASSWORD)
-        assert blocked.status_code==429 and '60' in blocked.text
+            # New sessions observe the persisted count, not a Python-process counter - and no lock.
+            assert lockout_remaining(db,'synthetic-admin') is None
+        signed_in=_post(one,tokens[0],PASSWORD)
+        assert signed_in.status_code==303
         with factory() as db:
-            assert json.loads(db.get(SystemSetting,login_key('synthetic-admin')).value)==state
-            assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action=='login_lockout'))==1
+            assert db.scalar(select(func.count(AdminSession.id)))==1
+            assert json.loads(db.get(SystemSetting,login_key('synthetic-admin')).value)['failed_attempts']==0
     finally:release.set();one.close();two.close()

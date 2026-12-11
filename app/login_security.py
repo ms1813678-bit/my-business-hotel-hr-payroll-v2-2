@@ -237,24 +237,30 @@ def _prune_ip_counters(db: Session, now: datetime, *, keep: str) -> None:
 
 
 def record_failed_attempt(db: Session, username: str, *, actor: str = "system", now: datetime | None = None) -> bool:
-    """Count one failed login for this account name. Returns True exactly when it engages the lockout.
+    """Count one failed login for this account name. Returns True exactly when the count reaches the alert threshold.
 
-    Known and unknown names are treated identically. A counter whose lock has already expired starts again from zero,
-    so after the lock the user gets a full set of fresh attempts."""
+    Counting never refuses a later sign-in. A name lock punished the person whose name was typed - anyone on the
+    network could shut the HR account out with three requests - so the counter now only decides when the owner is
+    alerted, and the slowing is done per address in the login route. Known and unknown names are counted alike."""
     now = now or _now()
     key = login_key(username)
     state = _read_state(db, key)
-    if _lock_expired(state, now):
+    seen = _parse_ts(state.get("seen")) if isinstance(state, dict) else None
+    # A legacy row may still carry a lock from an older build; a row that has been quiet for the window starts again,
+    # so "three failures" always means three in a row, not three since the hotel opened.
+    if _lock_expired(state, now) or (seen is not None and now - seen > LOCKOUT_DURATION):
         state = {"failed_attempts": 0, "locked_until": None}
     state["failed_attempts"] += 1
     engaged = False
-    if state["failed_attempts"] >= FAILED_ATTEMPTS_LIMIT:
-        state["locked_until"] = (now + LOCKOUT_DURATION).isoformat()
+    # Alert on every third failure, not on each one after the third: the account is not locked any more, so a flood
+    # would otherwise send one alert per attempt and teach the owner to ignore them.
+    if (state["failed_attempts"] >= FAILED_ATTEMPTS_LIMIT
+            and state["failed_attempts"] % FAILED_ATTEMPTS_LIMIT == 0):
         engaged = True
         if is_real_account(db, username):
             db.add(AuditLog(
                 actor=actor,
-                action="login_lockout",
+                action="login_repeated_failures",
                 entity_type="admin_account",
                 entity_id=str(username or "").strip()[:_NAME_LIMIT] or "unknown",
                 reason=f"{state['failed_attempts']} failed login attempts",
@@ -289,9 +295,8 @@ def _webhook_request(event: str, username: str, failed_attempts: int | None) -> 
         "at": _now().isoformat(),
         "app": settings.app_name,
     }
-    if event == "login_lockout":
+    if failed_attempts is not None:
         payload["failed_attempts"] = failed_attempts
-        payload["locked_minutes"] = LOCKOUT_MINUTES
     return urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),

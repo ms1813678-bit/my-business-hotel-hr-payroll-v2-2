@@ -1,4 +1,9 @@
-"""Login lockout after repeated failures and login event alerts."""
+"""Repeated failed sign-ins: counted, alerted, and slowed by address - never a lock.
+
+A name lock punished the person whose name was typed: anyone on the network could shut the HR account out with three
+requests, and there was no unlock. The count now only decides when the owner is told, and the slowing is per address
+(12 Dec 2026)."""
+import json
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -11,7 +16,8 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.login_security import (
     FAILED_ATTEMPTS_LIMIT,
-    LOCKOUT_DURATION,
+    IP_DELAY_STEPS,
+    IP_MAX_DELAY_SECONDS,
     clear_attempts,
     lockout_remaining,
     login_key,
@@ -47,6 +53,12 @@ def factory(monkeypatch):
         engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def _no_real_delay(monkeypatch):
+    """The address delay is real seconds. A test that measures it records the calls; every other test must not wait."""
+    monkeypatch.setattr("app.main.time.sleep", lambda seconds: None)
+
+
 @pytest.fixture()
 def client(factory):
     with TestClient(app) as test_client:
@@ -69,17 +81,17 @@ def post_login(client, password):
     )
 
 
-def test_three_failures_lock_login_for_one_hour(factory):
+def test_three_failures_are_counted_and_alert_the_owner_without_locking(factory):
     with factory() as db:
         for _ in range(FAILED_ATTEMPTS_LIMIT - 1):
             assert record_failed_attempt(db, "lock-admin", actor="test") is False
         assert record_failed_attempt(db, "lock-admin", actor="test") is True
-        remaining = lockout_remaining(db, "lock-admin")
-        assert remaining is not None
-        assert timedelta(minutes=59) < remaining <= LOCKOUT_DURATION
-        assert FAILED_ATTEMPTS_LIMIT == 3 and LOCKOUT_DURATION == timedelta(hours=1)
-        lock_event = db.scalar(select(AuditLog).where(AuditLog.action == "login_lockout"))
+        # The count decides when the owner hears about it; it never refuses the next sign-in.
+        assert lockout_remaining(db, "lock-admin") is None
+        assert FAILED_ATTEMPTS_LIMIT == 3
+        lock_event = db.scalar(select(AuditLog).where(AuditLog.action == "login_repeated_failures"))
         assert lock_event is not None
+        assert lock_event.reason == "3 failed login attempts"
 
 
 def test_successful_login_clears_counter(factory):
@@ -93,7 +105,7 @@ def test_successful_login_clears_counter(factory):
         assert lockout_remaining(db, "lock-admin") is None
 
 
-def test_expired_lockout_allows_login(factory):
+def test_failures_from_the_past_leave_no_lock_behind(factory):
     with factory() as db:
         past = datetime.now(timezone.utc) - timedelta(hours=3)
         for _ in range(FAILED_ATTEMPTS_LIMIT):
@@ -101,16 +113,13 @@ def test_expired_lockout_allows_login(factory):
         assert lockout_remaining(db, "lock-admin") is None
 
 
-def test_route_locks_after_reaching_failure_limit_and_blocks_even_correct_password(client):
-    for attempt in range(FAILED_ATTEMPTS_LIMIT - 1):
+def test_route_counts_failures_and_the_right_password_still_signs_in(client):
+    for attempt in range(FAILED_ATTEMPTS_LIMIT):
         response = post_login(client, WRONG)
         assert response.status_code == 401, f"attempt {attempt + 1} should be 401"
-    final_attempt = post_login(client, WRONG)
-    assert final_attempt.status_code == 429
-    assert "تم إيقاف الدخول مؤقتًا" in final_attempt.text
-    assert "60" in final_attempt.text
-    blocked = post_login(client, PASSWORD)
-    assert blocked.status_code == 429
+        assert "تم إيقاف الدخول" not in response.text
+    signed_in = post_login(client, PASSWORD)
+    assert signed_in.status_code == 303
 
 
 def test_route_success_clears_prior_failures(client):
@@ -120,7 +129,7 @@ def test_route_success_clears_prior_failures(client):
     assert post_login(client, WRONG).status_code == 401
 
 
-def test_lockout_and_success_emit_webhook_alerts(client, monkeypatch):
+def test_repeated_failures_and_success_emit_webhook_alerts(client, monkeypatch):
     sent = []
 
     class FakeResponse:
@@ -140,19 +149,17 @@ def test_lockout_and_success_emit_webhook_alerts(client, monkeypatch):
 
     for _ in range(FAILED_ATTEMPTS_LIMIT):
         post_login(client, WRONG)
-    assert post_login(client, PASSWORD).status_code == 429
-    with client.test_session_factory() as db:
-        clear_attempts(db, "lock-admin", actor="test")
     assert post_login(client, PASSWORD).status_code == 303
 
     from app.login_security import wait_for_webhook_alerts
     assert wait_for_webhook_alerts(10)  # delivery is in the background
     events = [payload["event"] for payload in sent]
-    assert "login_lockout" in events
+    assert "login_repeated_failures" in events
     assert "login_success" in events
-    lockout_payload = next(p for p in sent if p["event"] == "login_lockout")
-    assert lockout_payload["failed_attempts"] == FAILED_ATTEMPTS_LIMIT
-    assert lockout_payload["locked_minutes"] == 60
+    failure_payload = next(p for p in sent if p["event"] == "login_repeated_failures")
+    assert failure_payload["failed_attempts"] == FAILED_ATTEMPTS_LIMIT
+    # The alert no longer claims a lock it does not apply.
+    assert "locked_minutes" not in failure_payload
 
 
 def test_alert_failure_does_not_break_login(client, monkeypatch):
@@ -170,14 +177,14 @@ def _post_as(client, username, password):
                        follow_redirects=False)
 
 
-def test_lock_is_per_account_not_global(client, factory):
+def test_failures_on_one_name_never_block_it_or_another(client, factory):
     with factory() as db:
         db.add(AdminAccount(username="other-user", password_hash=hash_password(PASSWORD), active=True))
         db.commit()
     for _ in range(FAILED_ATTEMPTS_LIMIT):
         post_login(client, WRONG)
-    assert post_login(client, PASSWORD).status_code == 429          # lock-admin is locked
-    assert _post_as(client, "other-user", PASSWORD).status_code == 303   # another account is not
+    assert post_login(client, PASSWORD).status_code == 303          # lock-admin is not locked
+    assert _post_as(client, "other-user", PASSWORD).status_code == 303   # and neither is another account
 
 
 def test_failures_on_two_names_do_not_add_up(client, factory):
@@ -196,14 +203,15 @@ def test_name_case_and_padding_share_one_counter(factory):
         record_failed_attempt(db, "LOCK-ADMIN", actor="t")
         record_failed_attempt(db, " lock-admin", actor="t")
         assert record_failed_attempt(db, "Lock-Admin", actor="t") is True
-        assert lockout_remaining(db, "lock-admin") is not None
+        assert lockout_remaining(db, "lock-admin") is None
+        assert json.loads(db.get(SystemSetting, login_key("lock-admin")).value)["failed_attempts"] == 3
 
 
 def test_known_and_unknown_names_get_identical_responses(client):
     seen = {}
     for name in ("lock-admin", "no-such-user"):
         seen[name] = [(_post_as(client, name, WRONG).status_code) for _ in range(FAILED_ATTEMPTS_LIMIT + 1)]
-    assert seen["lock-admin"] == seen["no-such-user"] == [401, 401, 429, 429]
+    assert seen["lock-admin"] == seen["no-such-user"] == [401, 401, 401, 401]
     texts = set()
     for name in ("lock-admin", "no-such-user"):
         texts.add(_post_as(client, name, PASSWORD + "x").text.replace(name, "N"))
@@ -220,13 +228,13 @@ def test_counter_table_stays_bounded_after_many_random_names(factory, monkeypatc
             record_failed_attempt(db, f"guess-{n}", actor="t", now=t0 + timedelta(seconds=n))
         count = db.query(SystemSetting).filter(SystemSetting.key.like("login_security:%")).count()
         assert count <= 50
-        # an actively locked name is never evicted by the cap
-        for _ in range(FAILED_ATTEMPTS_LIMIT):
-            record_failed_attempt(db, "locked-one", actor="t", now=t0 + timedelta(seconds=600))
+        # The newest counter is the one the cap keeps; nothing is pinned any more, because nothing locks.
+        keys = {r.key for r in db.query(SystemSetting).filter(SystemSetting.key.like("login_security:%"))}
+        assert login_key("guess-499") in keys
+        assert login_key("guess-0") not in keys
         for n in range(500, 700):
             record_failed_attempt(db, f"guess-{n}", actor="t", now=t0 + timedelta(seconds=700 + n))
-        assert lockout_remaining(db, "locked-one", now=t0 + timedelta(seconds=1000)) is not None
-        assert db.query(SystemSetting).filter(SystemSetting.key.like("login_security:%")).count() <= 51
+        assert db.query(SystemSetting).filter(SystemSetting.key.like("login_security:%")).count() <= 50
 
 
 def test_idle_rows_are_purged_after_the_lock_window(factory):
@@ -244,7 +252,7 @@ def ls_key(name):
     return login_key(name)
 
 
-def test_expired_lock_gives_three_fresh_attempts(factory):
+def test_after_the_window_the_count_starts_again(factory):
     with factory() as db:
         t0 = datetime.now(timezone.utc)
         for _ in range(FAILED_ATTEMPTS_LIMIT):
@@ -253,16 +261,18 @@ def test_expired_lock_gives_three_fresh_attempts(factory):
         assert lockout_remaining(db, "lock-admin", now=later) is None
         assert record_failed_attempt(db, "lock-admin", actor="t", now=later) is False   # 1st fresh failure, not the 4th
         assert record_failed_attempt(db, "lock-admin", actor="t", now=later) is False
-        assert record_failed_attempt(db, "lock-admin", actor="t", now=later) is True    # 3rd fresh failure locks again
+        assert record_failed_attempt(db, "lock-admin", actor="t", now=later) is True    # 3rd fresh failure alerts again
 
 
-def test_lock_expires_after_one_hour_only(factory):
+def test_no_lock_is_ever_recorded(factory):
     with factory() as db:
         t0 = datetime.now(timezone.utc)
         for _ in range(FAILED_ATTEMPTS_LIMIT):
             record_failed_attempt(db, "lock-admin", actor="t", now=t0)
-        assert lockout_remaining(db, "lock-admin", now=t0 + timedelta(minutes=59)) is not None
+        assert lockout_remaining(db, "lock-admin", now=t0 + timedelta(minutes=59)) is None
         assert lockout_remaining(db, "lock-admin", now=t0 + timedelta(minutes=61)) is None
+        stored = json.loads(db.get(SystemSetting, login_key("lock-admin")).value)
+        assert stored.get("locked_until") is None and stored["failed_attempts"] == 3
 
 
 def test_old_global_counter_row_is_ignored(factory):
@@ -289,11 +299,41 @@ def test_unknown_name_flood_writes_no_audit_and_sends_no_alerts_but_answers_iden
         _post_as(client, f"ghost-flood-{n}", WRONG)
     assert sent == []
     with factory() as db:
-        assert db.query(AuditLog).filter(AuditLog.action == "login_lockout").count() == 0
+        assert db.query(AuditLog).filter(AuditLog.action == "login_repeated_failures").count() == 0
     real = [_post_as(client, "lock-admin", WRONG) for _ in range(FAILED_ATTEMPTS_LIMIT)]
-    # same status sequence for a known name as for an unknown name (401, 401, 429)
-    assert [r.status_code for r in real] == [r.status_code for r in unknown] == [401, 401, 429]
-    assert real[-1].text.replace("lock-admin", "N") == unknown[2].text.replace("ghost-0", "N")
+    # same status sequence for a known name as for an unknown name (401 every time, never 429)
+    assert [r.status_code for r in real] == [r.status_code for r in unknown] == [401, 401, 401]
+    assert real[-1].text.replace("lock-admin", "N") == unknown[-1].text.replace("ghost-2", "N")
     assert {s[0] for s in sent} == {"webhook", "telegram"}
     with factory() as db:
-        assert db.query(AuditLog).filter(AuditLog.action == "login_lockout").count() == 1
+        assert db.query(AuditLog).filter(AuditLog.action == "login_repeated_failures").count() == 1
+
+
+def test_fifty_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
+    """The guard against guessing is the address, and it is measurable: the last attempt does not answer like the first.
+
+    A guesser rotating names met nothing before; the address counter sees it, and the wait grows to the cap."""
+    slept = []
+    monkeypatch.setattr("app.main.time.sleep", lambda seconds: slept.append(seconds))
+    statuses = [_post_as(client, f"rotating-{n}", WRONG).status_code for n in range(50)]
+    assert set(statuses) == {401}                     # slowed, never refused: no 429 for a rotating guesser
+    assert slept[0] == 1                              # the first three failures carry no wait, the fourth carries 1s
+    assert slept[:3] == [step for step in IP_DELAY_STEPS if step][:3]
+    assert slept == sorted(slept)                     # the wait never shrinks while the guessing continues
+    assert slept[-1] == IP_MAX_DELAY_SECONDS          # and it holds at the cap
+    # The count at which the wait first appears comes from the steps the code uses: the first two failures are free.
+    first_wait_at = next(i for i, step in enumerate(IP_DELAY_STEPS) if step)
+    assert len(slept) == 50 - (first_wait_at - 1)
+
+
+def test_no_one_on_the_network_can_lock_an_account_out(client, factory, monkeypatch):
+    """An outsider who pounds one name slows that address down and tells the owner; the account still signs in."""
+    monkeypatch.setattr("app.main.time.sleep", lambda seconds: None)
+    with factory() as db:
+        db.add(AdminAccount(username="hr-manager", password_hash=hash_password(PASSWORD), active=True))
+        db.commit()
+    for _ in range(12):
+        assert _post_as(client, "hr-manager", WRONG).status_code == 401
+    assert _post_as(client, "hr-manager", PASSWORD).status_code == 303
+    with factory() as db:
+        assert lockout_remaining(db, "hr-manager") is None

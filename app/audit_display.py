@@ -60,6 +60,7 @@ ACTION_LABELS = {
     "direct_print": "طباعة مباشرة لمستند",
     "sync_device_rebaseline_asked": "طلب جهاز المزامنة إعادة تأسيس بعد استرجاع",
     "login_lockout": "قفل الدخول بعد محاولات غير صحيحة",
+    "login_repeated_failures": "محاولات دخول فاشلة متكررة",
     "experience_certificate_issued": "إصدار شهادة خبرة",
     "salary_certificate_issued": "إصدار شهادة راتب",
     "advance_approved": "اعتماد سلفة",
@@ -284,6 +285,8 @@ REASON_LABELS_AR = {
 # Pattern reasons carry a runtime value, so exact match cannot cover them.
 _REASON_PATTERNS = [
     ("login_lockout", _re.compile(r"^(?P<n>\d+) failed login attempts$"), "{n} محاولة دخول فاشلة"),
+    ("login_repeated_failures", _re.compile(r"^(?P<n>\d+) failed login attempts$"),
+     "{n} محاولة دخول فاشلة متكررة"),
     ("backup_restore_rolled_back",
      _re.compile(r"^Restore failed and previous database was restored: (?P<suffix>.*)$"),
      "فشلت الاستعادة وأُعيدت قاعدة البيانات السابقة: {suffix}"),

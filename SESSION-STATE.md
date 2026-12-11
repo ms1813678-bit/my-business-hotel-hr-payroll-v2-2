@@ -357,3 +357,34 @@ cleanup campaign.
 production code raises: the only references are tests. The order of 11 Dec 2026 is to leave them until after the freeze - the
 freeze is closer than the cleanup, and deleting a refusal is a change to a money screen's vocabulary, not a tidy-up.
 Recorded here so the next reader knows they are known, not missed.
+
+## In the working tree: the per-name lockout is being removed (12 Dec 2026, after `d90224cf`)
+
+Measured on `d90224cf` with the real client: three wrong passwords for one name answered 401, 401, 429; the correct
+password on the fourth answered 429 with `lockout_remaining` 0:59:59. Anyone on the network could shut the HR account
+out for an hour with three requests, and there was no unlock button. The order is to remove the name lockout, keep the
+per-address delay, and keep the owner alert.
+
+Done in the tree, not yet committed: `app/main.py` no longer refuses a sign-in on `lockout_remaining` and no longer
+returns 429 on the threshold attempt (the failed attempt answers 401 like any other, and the telegram event keeps its
+`login_lockout` name without a `locked_minutes` it can no longer honour); `app/login_security.py:record_failed_attempt`
+no longer writes `locked_until`, and its docstring says the count only decides when the owner is alerted.
+
+Still to do before this can be committed: `tests/test_login_security.py` is built on the lockout and asserts 429 in
+`test_lockout_*`, `test_expired_lockout_allows_login`, the webhook payload (`locked_minutes == 60`), the eviction of
+"actively locked" counters and the seen-sequence `[401, 401, 429, 429]`; `tests/test_login_concurrency_pg.py` and
+`tests/test_restore_reconciliation.py` also read `locked_until`. Rewrite those to the new rule and add the two tests the
+order names: three wrong then the right password signs in after the delay, and no one on the network can lock an
+account out. Then gate and push.
+
+Two conditions on that removal (order, 12 Dec 2026):
+
+1. The nine tests that expect 429 are rewritten, never deleted - a failed attempt answers 401, the right password signs
+   in after the delay, the counter is recorded and the owner alert still fires. Deleting a test deletes the evidence.
+2. The guessing guard stays measurable: the per-address delay must stay live and tested, so fifty wrong passwords from
+   one address slow down and attempt 50 is not the same as attempt 1. A removal that makes guessing free trades one
+   defect for another.
+
+The `login_lockout` event is renamed - a name that says lockout on an event that is not a lockout is the same defect as
+the label this change fixes. Use `login_repeated_failures` and update everything that reads the old name (telegram
+`_prepare_login_event`, the webhook payload, tests, docs).

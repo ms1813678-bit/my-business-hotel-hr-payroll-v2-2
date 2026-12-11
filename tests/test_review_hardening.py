@@ -98,6 +98,8 @@ def test_extra_leave_type_names_have_zh_translations():
 
 def test_audit_reason_pattern_with_runtime_value():
     from app.audit_display import reason_label
+    assert reason_label("login_repeated_failures", "2 failed login attempts", "ar") == "2 محاولة دخول فاشلة متكررة"
+    assert reason_label("login_repeated_failures", "2 failed login attempts", "en") == "2 repeated failed login attempts"
     assert reason_label("login_lockout", "2 failed login attempts", "ar") == "2 محاولة دخول فاشلة"
     assert reason_label("login_lockout", "2 failed login attempts", "en") == "2 failed login attempts"
     assert reason_label("login_lockout", "2 failed login attempts", "zh") == "2 次登录尝试失败"

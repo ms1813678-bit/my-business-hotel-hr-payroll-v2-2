@@ -55,14 +55,15 @@ def test_async_returns_at_once_and_content_is_unchanged(hook):
     sent, gate = hook
     gate.clear()
     t0 = time.monotonic()
-    assert send_login_alert_async("login_lockout", "u1", failed_attempts=3) is True
+    assert send_login_alert_async("login_repeated_failures", "u1", failed_attempts=3) is True
     assert time.monotonic() - t0 < 1
     assert sent == []
     gate.set()
     assert wait_for_webhook_alerts(10)
     assert len(sent) == 1
     p = sent[0]
-    assert (p["event"], p["username"], p["failed_attempts"], p["locked_minutes"]) == ("login_lockout", "u1", 3, 60)
+    assert (p["event"], p["username"], p["failed_attempts"]) == ("login_repeated_failures", "u1", 3)
+    assert "locked_minutes" not in p   # nothing is locked any more, so the payload must not say so
     assert p["app"] == ls.settings.app_name and "at" in p
 
 
@@ -116,7 +117,7 @@ def test_lockout_webhook_goes_out_once_per_real_account(pg_alerts, hook, monkeyp
                                         "csrf_token": _csrf(client)}, follow_redirects=False)
     assert wait_for_webhook_alerts(10)
     hooks = [p for p in sent if "event" in p]
-    assert [(p["event"], p["username"]) for p in hooks] == [("login_lockout", "tg-admin")]
+    assert [(p["event"], p["username"]) for p in hooks] == [("login_repeated_failures", "tg-admin")]
 
 
 def _run(script, timeout):
@@ -140,7 +141,7 @@ def test_exit_drains_a_just_queued_alert(tmp_path):
             return R()
         ls.urllib.request.urlopen = slow
         ls.settings.login_alert_webhook_url = "https://alerts.example.test/hook"
-        ls.send_login_alert_async("login_lockout", "exit-user", failed_attempts=3)
+        ls.send_login_alert_async("login_repeated_failures", "exit-user", failed_attempts=3)
     """, 30)
     assert json.loads(out.read_text())["username"] == "exit-user"
 
