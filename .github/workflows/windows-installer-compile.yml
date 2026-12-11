@@ -424,11 +424,14 @@ jobs:
           $target = Join-Path $env:HONY_INSTALL_DIR "scripts"
           New-Item -ItemType Directory -Force -Path $target | Out-Null
           $probe = Join-Path $target "windows_install_proof.py"
-          # The log says whether the package shipped it, in words. Reading a compressed package listing to
-          # conclude it was absent is an inference; this is a measurement, and it fails with the reason if the
-          # .iss ever ships it again (Main, 11 Dec 2026).
-          Write-Host "Probe present before copy: $(Test-Path -LiteralPath $probe)"
-          if (Test-Path -LiteralPath $probe) { throw "The verification probe shipped in the package." }
+          # After the reinstall the copy from the first step is still in scripts/ - the uninstaller intentionally leaves
+          # scripts/ in place - so measuring "did the package ship it" here would report True while the package never
+          # contained it, and a correct package would fail with a message pointing at the .iss (11 Dec 2026).
+          # This step measures what it can actually prove: that the copy works.
+          Remove-Item -LiteralPath $probe -ErrorAction SilentlyContinue
+          Write-Host "Probe removed before the reinstall copy: $(-not (Test-Path -LiteralPath $probe))"
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "scripts\windows_install_proof.py") -Destination $target -Force
+          if (-not (Test-Path -LiteralPath $probe)) { throw "The verification probe was not copied into the install after the reinstall." }
           Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE "scripts\windows_install_proof.py") -Destination $target -Force
           if (-not (Test-Path -LiteralPath $probe)) { throw "The verification probe was not copied into the install." }
 

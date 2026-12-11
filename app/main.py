@@ -3471,8 +3471,14 @@ def create_advance_request(
     except WindowExceptionError:
         return RedirectResponse("/advances?error=window_exception", status_code=303)
     except (ValueError, SQLAlchemyError) as exc:
-        # Each refusal carries its own code instead of one code for every failure, and no message text is matched
-        return RedirectResponse("/advances?error=" + getattr(exc, "code", "request"), status_code=303)
+        # Each refusal carries its own code instead of one code for every failure, and no message text is matched.
+        # The fallback used to be "request", whose sentence tells the employee to check that the request date is
+        # between the 15th and the 22nd - so a locked table or a dropped connection sent him to check a date
+        # (reviewer, 11 Dec 2026). A failure that is not the engine's own refusal gets the neutral code instead.
+        from app.refusal_messages import owner_message
+        code = 'failed' if isinstance(exc, SQLAlchemyError) else owner_message(exc)[0]
+        logging.getLogger(__name__).warning("advance request refused: %s", exc)
+        return RedirectResponse(f"/advances?error={code}", status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 
@@ -3515,7 +3521,12 @@ def reject_advance_request(
                 return RedirectResponse("/advances?error=record", status_code=303)
             reject_advance(db, request, admin.username, reason)
     except (ValueError, SQLAlchemyError) as exc:
-        return RedirectResponse("/advances?error=" + getattr(exc, "code", "reject"), status_code=303)
+        # Same hole as the request route: "reject" prints "a rejection reason is required", which is not what a
+        # database failure means (reviewer, 11 Dec 2026).
+        from app.refusal_messages import owner_message
+        code = 'failed' if isinstance(exc, SQLAlchemyError) else owner_message(exc)[0]
+        logging.getLogger(__name__).warning("advance rejection refused: %s", exc)
+        return RedirectResponse(f"/advances?error={code}", status_code=303)
     return RedirectResponse("/advances", status_code=303)
 
 

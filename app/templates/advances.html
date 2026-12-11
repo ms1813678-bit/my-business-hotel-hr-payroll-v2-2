@@ -15,16 +15,14 @@
   {% endif %}
   {% if error %}
   <section class="notice error">
-    {% if error == "request" %}تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.
+    {% if error == "failed" %}حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر كلّم مسؤول التشغيل.
     {% elif error == "request_amount_invalid" %}تعذر تسجيل السلفة: أدخل المبلغ بالجنيه أكبر من صفر، بمنزلتين عشريتين على الأكثر (مثال: 100 أو 1500.50)، وبحد أقصى 9,999,999,999.99.
     {% elif error in ("request_window", "request_future", "request_month", "request_type", "request_amount", "employee_inactive", "request_basic", "request_key", "request_missing") %}تعذر تسجيل السلفة. تحقق من أن تاريخ الطلب بين يوم 15 و22، وأن الموظف نشط، وأن السلفة العادية ضمن الحد المسجل للسلفة إذا كانت عادية.
     {% elif error == "cap_exception" %}الاستثناء من الحد غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب، وللسلفة العادية فقط، ولا يتجاوز مجموع سلف الشهر الحد الأعلى للاستثناء.
     {% elif error == "window_exception" %}الاستثناء من فترة الطلب غير مقبول: يخص مدير الموارد البشرية ومدير المالية فقط، ويلزم سبب مكتوب.
     {% elif error == "approve" %}تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن الحد المسجل للسلفة إذا كانت عادية.
-    {% elif error in ("approve_state", "approve_inactive", "approve_cap", "approve_installments", "approve_regular_installments", "approve_schedule_conflict") %}تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن الحد المسجل للسلفة إذا كانت عادية.
-    {% elif error == "reject" %}تعذر رفض الطلب. يجب إدخال سبب الرفض وأن تكون الحالة معلقة.
+    {% elif error in ("approve_state", "approve_cap", "approve_installments", "approve_regular_installments", "approve_schedule_conflict") %}تعذر اعتماد السلفة. تحقق من حالتها، ومن عدد الأقساط للسلفة المقسطة، ومن الحد المسجل للسلفة إذا كانت عادية.
     {% elif error in ("reject_state", "reject_reason") %}تعذر رفض الطلب. يجب إدخال سبب الرفض وأن تكون الحالة معلقة.
-    {% elif error == "paid_blocked" %}لا يمكن تأكيد الصرف: سيتجاوز مبلغ السلفة الحد الشهري في شهر الخصم الفعلي، أو أن جدول أقساطها استُخدم بالفعل.
     {% elif error in ("paid_schedule_used", "paid_no_schedule", "paid_cap", "paid_state") %}لا يمكن تأكيد الصرف: سيتجاوز مبلغ السلفة الحد الشهري في شهر الخصم الفعلي، أو أن جدول أقساطها استُخدم بالفعل.
     {% elif error == "paid_date" %}تاريخ الصرف غير صحيح: لا يمكن أن يكون في المستقبل أو قبل تاريخ الطلب.
     {% elif error in ("paid_date_future", "paid_date_before_request", "paid_start_delay", "paid_installment_only") %}تاريخ الصرف غير صحيح: لا يمكن أن يكون في المستقبل أو قبل تاريخ الطلب.

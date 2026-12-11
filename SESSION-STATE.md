@@ -256,3 +256,14 @@ lines against the register's net and the payslip nets - independent figures - no
 
 Not started on 11 Dec 2026: the run reached its limit, and a money equation is not something to change in the last
 fifteen minutes with a test that closes by construction. First item next run.
+
+
+## RULE (Main, 11 Dec 2026): a guard's message must be true at the moment it fires
+
+The second probe-copy step fired with "The verification probe shipped in the package." after a reinstall. The package
+never shipped it: the uninstaller intentionally leaves `scripts/` in place (`installer/MYBusinessHotelHR.iss`), so the
+file the first step had copied was still there. The step measured the wrong thing and said the opposite of the truth.
+
+A guard that fires at the right moment with the wrong message sends the person fixing it to the wrong place - here it
+would have sent them into the .iss, which was correct. So: a step measures only what it can prove, and its message says
+exactly that. The second step now removes the probe, copies it, and asserts the copy worked.

@@ -49,13 +49,11 @@ def test_something_that_only_looks_like_a_send_is_not_counted(description, sourc
 # out of the same measurement - `reject` and `request` - and nothing in the app produces them either, so they are
 # pinned as unexplained rather than quietly dropped: either they are dead too, or they are produced by a mechanism
 # nobody has named yet, and that is a question for the reviewer, not a wider net.
-PINNED_ORPHANS = {
-    'allowance_carry': 'payroll_allowances.html:17 - split into allowance_carry_draft (:79) and _committed (:84)',
-    'approve_inactive': 'advances.html:24 - the real refusal became employee_inactive (advance_workflow.py:206)',
-    'overdraft': 'leave.html:16 - the state goes to /leave?overdraft={record_id}, not to an error code',
-    'paid_blocked': 'advances.html:27 - split into paid_cap (:533) and paid_schedule_used (:484)',
-    'reject': 'advances.html - unexplained: no position or declared source produces it',
-    'request': 'advances.html - unexplained: no position or declared source produces it',
+PINNED_ORPHANS: dict[str, str] = {
+    # Empty on purpose. On 11 Dec 2026 the reviewer's four dead codes were removed from the templates
+    # (allowance_carry, approve_inactive, overdraft, paid_blocked), and the two that looked dead were proved live:
+    # `request` and `reject` are the third argument of getattr(exc, "code", ...) in the two advance routes, which
+    # the matcher now reads. An entry here is a code with a branch and no sender, and it has to carry its reason.
 }
 
 
@@ -70,8 +68,10 @@ def test_every_code_a_template_handles_is_a_code_the_app_sends():
 
     root = pathlib.Path(__file__).resolve().parents[1]
     handled = codes_handled(root / 'app/templates')
-    assert sum(len(codes) for codes in handled.values()) >= 154, (
-        'the branch count is below the reviewer\'s 154, so the template scan is missing a shape: '
+    # A floor, not a guard: it catches a scanner that stopped reading a shape (the count collapses), and it is low
+    # enough that removing dead branches - which is the point - does not trip it. The guard is the orphan set below.
+    assert sum(len(codes) for codes in handled.values()) >= 150, (
+        'the branch count collapsed, so the template scan is missing a shape: '
         + str({name: len(codes) for name, codes in handled.items()}))
     sent = all_sent(root)
 

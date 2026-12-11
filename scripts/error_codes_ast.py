@@ -68,6 +68,15 @@ def codes_in_tree(tree: ast.AST) -> set[str]:
             for target in node.targets:
                 if isinstance(target, ast.Name) and target.id in CODE_NAMES:
                     found |= _code_like(_constants(node.value))
+        # 6. getattr(exc, "code", "request"): the default is the code the route falls back to, so it is a code the
+        #    application can send. Missing it made `request` and `reject` look dead while two routes were sending them.
+        if isinstance(node, ast.Call) and len(node.args) >= 3:
+            func = node.func
+            called = getattr(func, 'id', None) or getattr(func, 'attr', None)
+            if called == 'getattr':
+                last = node.args[2]
+                if isinstance(last, ast.Constant) and isinstance(last.value, str) and CODE.match(last.value):
+                    found.add(last.value)
         # 5. render("wrong_current", status_code=400)
         if isinstance(node, ast.Call) and node.args:
             func = node.func
