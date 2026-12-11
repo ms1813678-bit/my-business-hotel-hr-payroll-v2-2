@@ -817,3 +817,21 @@ def test_every_green_session_prints_its_own_totals():
     assert line == "  session 3/7 totals: 4 file(s), 40 passed, 1 skipped, 0 failed, 0 error(s)"
     assert session_totals("===== 2 failed, 10 passed in 4.00s =====")["failed"] == 2
     assert session_totals("===== no tests ran in 0.01s =====")["passed"] == 0
+
+
+def test_the_certificate_wording_runs_only_when_the_money_wording_changes():
+    """The PostgreSQL file that carries the certificate wording is conditional, and the condition is the point.
+
+    It caught a real mismatch on 11 Dec 2026, so it must run when the money words or the papers that print them move.
+    On a commit that only touches a template it costs two minutes and proves nothing, so it is skipped - and a gate
+    that cannot see the diff runs it rather than skipping it.
+    """
+    from scripts import prepush_pg_run
+
+    target = 'tests/test_payroll_allowances_pg.py'
+    for money in ('app/salary_words.py', 'app/salary_certificate.py', 'app/salary_certificate_text.py',
+                  'app/payslip.py', 'app/forms_advance.py'):
+        assert target in prepush_pg_run.files([money]), money
+    assert target not in prepush_pg_run.files(['app/templates/payroll.html'])
+    assert target in prepush_pg_run.files(None), (
+        'without the changed list the conditional file must run, not vanish')

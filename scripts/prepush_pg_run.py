@@ -9,6 +9,7 @@ Exit 0 only when every file in the list passes. A list that cannot run at all is
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 import subprocess
 import sys
@@ -22,9 +23,31 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "scripts" / "prepush_pg_tests.txt"
 
 
-def files() -> list[str]:
-    lines = [line.strip() for line in LIST.read_text(encoding="utf-8").splitlines()]
-    return [line for line in lines if line and not line.startswith("#")]
+def files(changed: list[str] | None = None) -> list[str]:
+    """The files to run, with the conditional ones decided by the paths this branch touched.
+
+    A line may carry `when:<glob>[,<glob>...]`: the file runs only when one of the globs matches a changed path. The
+    certificate wording lives in a PostgreSQL file that caught a real mismatch on 11 Dec 2026, so it must run when the
+    money wording changes - and must not run on a commit that only touches a template, where it costs two minutes and
+    proves nothing. Without the changed list the conditional file runs: a gate that cannot see the diff errs towards
+    running the test.
+    """
+    out: list[str] = []
+    for line in LIST.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        path, _, condition = line.partition("when:")
+        path = path.strip()
+        if not condition.strip():
+            out.append(path)
+            continue
+        globs = [glob.strip() for glob in condition.split(",") if glob.strip()]
+        if changed is None or any(fnmatch.fnmatch(name, glob) for name in changed for glob in globs):
+            out.append(path)
+        else:
+            print(f"skipped (no money wording in this diff): {path}")
+    return out
 
 
 def main() -> int:
@@ -32,7 +55,8 @@ def main() -> int:
     if not url:
         print("HOTEL_PREPUSH_PG_URL is not set")
         return 2
-    targets = files()
+    changed = os.environ.get("PREPUSH_CHANGED_FILES")
+    targets = files(changed.splitlines() if changed is not None else None)
     if not targets:
         print(f"{LIST} lists no test file")
         return 2

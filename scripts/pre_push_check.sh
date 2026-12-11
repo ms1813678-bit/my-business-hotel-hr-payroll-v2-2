@@ -275,7 +275,8 @@ if [ -z "${HOTEL_PREPUSH_PG_URL:-}" ]; then
 else
   pg_log=$(mktemp)
   if ! PYTHONPATH="$(pwd)" APP_ENV=test SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" \
-       HOTEL_PREPUSH_PG_URL="$HOTEL_PREPUSH_PG_URL" "${PYTHON:-python3}" scripts/prepush_pg_run.py >"$pg_log" 2>&1; then
+       HOTEL_PREPUSH_PG_URL="$HOTEL_PREPUSH_PG_URL" PREPUSH_CHANGED_FILES="$(git diff --name-only "$base"...HEAD)" \
+       "${PYTHON:-python3}" scripts/prepush_pg_run.py >"$pg_log" 2>&1; then
     echo "FAIL: the PostgreSQL acceptance list did not pass. Its own output follows:"
     sed 's/^/  /' "$pg_log"
     status=1

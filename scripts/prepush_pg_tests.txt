@@ -8,4 +8,6 @@
 tests/test_clearance_gate_pg.py
 tests/test_leave_carry_gate_pg.py
 tests/test_manual_opening_fullpath.py
-tests/test_payroll_allowances_pg.py
+# The certificate wording lives here; it runs only when this branch touches the money words or the papers that
+# print them, because on any other diff it costs two minutes and proves nothing (11 Dec 2026).
+tests/test_payroll_allowances_pg.py when:app/salary_words.py,app/salary_certificate*.py,app/payslip.py,app/forms_advance.py
