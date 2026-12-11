@@ -222,3 +222,37 @@ indirectly by posting `/login` (line 354) into `app/main.py:1369-1376`, which ad
 there would put a "CI Marker Row" employee and a session row into a real payroll database. Hence: excluded from the
 installer, copied by the workflow from the repository tree into `C:\HotelHR\program\scripts\` after the install and
 before each of the four probe calls, and the package content test asserts it is not shipped.
+
+## Item 4, the summary sheet: where the code actually is (11 Dec 2026, head a6da6351)
+
+`app/report_builder.py`:
+
+- `totals()` inside `_payroll_month_summary` computes `allowances = earnings - base` (line ~2434-2436). Both
+  `earnings` and `base` are `printed_total(...)` over the rows, so the difference absorbs each row's whole-pound
+  rounding: the summary says allowances 452 where the details sheet prints 450, and the summary then does not close
+  (base 19,900 + 452 = 20,352 against a printed net of 20,351).
+- The details sheet already has the line: `PAYROLL_BREAKDOWN_DEFS` carries `("rounding_gap", "فرق التقريب", False)`
+  (line 861), and `_breakdown_rows` computes it with `app.print_amounts.rounding_gap` (line 914).
+- `_item_earnings(item)` is at line 492; the allowance components are what the details sheet prints, so the summary's
+  allowance figure must be the printed sum of those, not a subtraction.
+
+The fix, in Main's words: the summary takes the details sheet's structure - allowances as the sum of the printed
+allowance figures, a visible rounding-difference line, and the net as the sum of the printed lines (20,351). Never
+`earnings - base` in the summary. The previous-month column inherits the same defect and is measured over two months.
+
+Tests: the summary closes (sum of printed rows = printed net) and its net equals the register and the payslips, on a
+fixture with more than one row and rounding that does not cancel, plus a month with a rounding difference in the
+deductions and more than one row at the same time.
+
+The equation the summary must satisfy, from `app/print_amounts.rounding_gap`: `earnings - deductions + carried + gap
+= net`, per row, with `gap = printed(net) - printed(earnings) + printed(deductions) - printed(carried)`. For the
+summary the components are `_item_earnings` (line 492: allowance catalog total + base + attendance/performance/
+occupancy/other bonuses + overtime + staff reward + leave cash) and `_item_deductions` (line 512, with
+`include_advances`).
+
+Trap to avoid: computing the summary's gap as `net - (base + allowances - deductions - advances)` makes the closing
+assertion true by construction, which is a test that cannot fail. The assertion has to compare the summary's printed
+lines against the register's net and the payslip nets - independent figures - not against a gap derived from them.
+
+Not started on 11 Dec 2026: the run reached its limit, and a money equation is not something to change in the last
+fifteen minutes with a test that closes by construction. First item next run.
