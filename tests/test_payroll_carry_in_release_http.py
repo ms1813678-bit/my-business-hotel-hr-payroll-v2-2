@@ -205,3 +205,32 @@ def test_the_release_route_refuses_after_approval_and_changes_nothing(client, st
         assert db.get(PayrollItem, client.carry_ids["item"]).carried_in_deduction == before
     assert _audit(client, "payroll_carry_in_released") is None
     assert _audit(client, "payroll_carry_in_released_after_approval") is None
+
+
+@pytest.mark.parametrize("status", ["draft", "reopened"])
+def test_a_release_before_approval_takes_the_money_off_and_clears_the_source(client, status):
+    """Reopened is editable, so the release must work there too: it used to mark the carry released and keep the money.
+
+    Measured shape (Grok review, 11 Dec 2026): November carried 150, December took it and was approved, closed and
+    paid, December was reopened, and the release left `carried_in` at 150 with the carry marked released - so the
+    employee stayed 150 short with no debt and no second chance to release it.
+    """
+    token = _login(client)
+    _set_run_status(client, status)
+    with client.test_session_factory() as db:
+        dec_item = db.get(PayrollItem, client.carry_ids["item"])
+        assert dec_item.carried_in_deduction == D("150.00")
+        # The measured shape: the later month paid its net with the carry already taken out of it.
+        dec_item.net_pay = D("5850.00")
+        db.commit()
+    response = client.post(f"/payroll/items/{client.carry_ids['item']}/carry-in/release",
+                           data={"reason": REASON, "csrf_token": token}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/payroll/runs/{client.carry_ids['run']}"
+    with client.test_session_factory() as db:
+        dec_item = db.get(PayrollItem, client.carry_ids["item"])
+        assert dec_item.carried_in_deduction == D("0.00")
+        assert dec_item.net_pay == D("6000.00"), "the money the carry took must come back to the month"
+        source = db.get(PayrollItem, db.get(PayrollCarryIn, client.carry_ids["carry"]).source_item_id)
+        assert source.carried_out_amount == D("0.00"), 'the source month must stop claiming a carry that was released'
+    assert _carry(client).state == RELEASED

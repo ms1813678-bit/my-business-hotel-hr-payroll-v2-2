@@ -72,6 +72,11 @@ def release_carry_in(db, *, source_item_id: int, reason: str, actor: str):
     A later month that is already approved keeps the figure it paid, and the release says so: the money is owed back,
     which is a refund HR acts on, not a number that silently changes in a closed month. Either way the carry is
     released, so a rebuild of the later month never re-applies it.
+
+    A reopened month is not an approved one: it is editable again, which is why the route offers the release on it. It
+    used to fall through to the approved branch and only mark the carry released, so the deduction stayed on a month
+    the owner was still allowed to change and the employee stayed short with no debt recorded (Grok review, 11 Dec
+    2026). Reopened takes the draft path.
     """
     reason = (reason or "").strip()
     if not reason:
@@ -82,12 +87,18 @@ def release_carry_in(db, *, source_item_id: int, reason: str, actor: str):
             PayrollCarryIn.source_item_id == source_item_id, PayrollCarryIn.state == APPLIED)).all():
         target = db.get(PayrollItem, row.target_item_id)
         run = db.get(PayrollRun, target.payroll_run_id) if target is not None else None
-        if target is not None and run is not None and run.status == "draft":
+        if target is not None and run is not None and run.status in {"draft", "reopened"}:
             target.carried_in_deduction = money(Decimal("0.00"))
             recompute_payroll_item(target, run)
             action = "payroll_carry_in_released"
         else:
             action = "payroll_carry_in_released_after_approval"
+        # The source month's own paper said "carried to the next month 150" while the next month now says 0: a figure
+        # that leaves one month and never arrives at the other (Grok review, 11 Dec 2026). The source carries nothing
+        # once what it carried is released.
+        source = db.get(PayrollItem, row.source_item_id)
+        if source is not None and money(Decimal(source.carried_out_amount or 0)) > 0:
+            source.carried_out_amount = money(Decimal("0.00"))
         row.state = RELEASED
         row.released_at = utcnow()
         row.released_by = actor

@@ -429,6 +429,12 @@ def build_hr_workbook(
     )
 
     for sheet in workbook.worksheets:
+        # Which columns hold a stored code is read from the AUTHORED headers, before they are translated: the names in
+        # _ENUM_COLUMNS are English, so reading them after the pass found nothing in the Arabic and Chinese files and
+        # the payroll run status printed `closed` / `approved` / `draft` raw beside translated headers (Claude/ChatGPT
+        # print review, 11 Dec 2026).
+        enum_columns = {index for index, header in enumerate(sheet[_TITLE_BLOCK_ROWS + 1], start=1)
+                        if isinstance(header.value, str) and header.value in _ENUM_COLUMNS}
         if language != "en":
             sheet.title = _legacy_L(sheet.title, language)[:31]
             sheet.sheet_view.rightToLeft = language == "ar"
@@ -442,8 +448,6 @@ def build_hr_workbook(
         # Only a column that holds a stored status or type code is translated. The pass used to run on every string
         # cell, so a note or a name that happened to read "closed" came out as the translated status word (reviewer,
         # 9 Dec 2026, REP-3).
-        enum_columns = {index for index, header in enumerate(sheet[_TITLE_BLOCK_ROWS + 1], start=1)
-                        if isinstance(header.value, str) and header.value in _ENUM_COLUMNS}
         for data_row in sheet.iter_rows(min_row=_TITLE_BLOCK_ROWS + 2):
             for data_cell in data_row:
                 if data_cell.column in enum_columns and isinstance(data_cell.value, str):
@@ -612,6 +616,9 @@ _LEGACY_LABELS = {
     "Month": ("الشهر", "月份"),
     "Period": ("الفترة", "期间"),
     "Pay date": ("تاريخ الصرف", "发放日期"),
+    # «Allowances» was the one Payroll header with no entry here, so the Arabic and Chinese exports carried the English
+    # word in the middle of 27 translated ones (Claude/ChatGPT print review, 11 Dec 2026).
+    "Allowances": ("البدلات", "津贴"),
     "Run status": ("حالة المسير", "工资批次状态"),
     "Basic": ("الأساسي", "基本工资"),
     "Base after proration": ("الأساسي بعد التناسب", "按比例折算后基本工资"),
