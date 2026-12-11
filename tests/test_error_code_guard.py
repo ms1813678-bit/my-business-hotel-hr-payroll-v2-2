@@ -16,6 +16,11 @@ SENT = [
     ('a code under the error key of a dict', 'q = {"error": "reverse_reason"}', {'reverse_reason'}),
     ('a code assigned to a name called code', 'code = "overtime_hours"', {'overtime_hours'}),
     ('a code as the first argument of render', 'render("wrong_current", status_code=400)', {'wrong_current'}),
+    ('a code assigned to a name called error', 'error = "name"', {'name'}),
+    ('a code assigned to a name that is interpolated into the URL',
+     'def route(text):\n    reason = ("create_exists" if "already exists" in text else "create")\n'
+     '    return f"/payroll?error={reason}"',
+     {'create_exists', 'create'}),
 ]
 
 NOT_SENT = [
@@ -23,6 +28,7 @@ NOT_SENT = [
     ('a comment that mentions a code', '# ?error=ghost_code\nvalue = 1', set()),
     ('a code as a log argument', 'logging.warning("deduction")', set()),
     ('a code in a dict under another key', 'q = {"reason": "overtime_hours"}', set()),
+    ('a code assigned to an unrelated name', 'label = "deduction_reason"', set()),
 ]
 
 
@@ -35,3 +41,56 @@ def test_a_code_being_sent_is_seen(description, source, expected):
 def test_something_that_only_looks_like_a_send_is_not_counted(description, source, expected):
     """If any of these counts, the matcher is too wide and the guard passes without looking."""
     assert codes_in_source(source) == expected, description
+
+
+# --- the guard itself: every code a template handles is a code the application sends -----------------------------
+
+# The reviewer's independent count on 11 Dec 2026: 154 branch codes across 13 templates, 4 dead. Two more codes come
+# out of the same measurement - `reject` and `request` - and nothing in the app produces them either, so they are
+# pinned as unexplained rather than quietly dropped: either they are dead too, or they are produced by a mechanism
+# nobody has named yet, and that is a question for the reviewer, not a wider net.
+PINNED_ORPHANS = {
+    'allowance_carry': 'payroll_allowances.html:17 - split into allowance_carry_draft (:79) and _committed (:84)',
+    'approve_inactive': 'advances.html:24 - the real refusal became employee_inactive (advance_workflow.py:206)',
+    'overdraft': 'leave.html:16 - the state goes to /leave?overdraft={record_id}, not to an error code',
+    'paid_blocked': 'advances.html:27 - split into paid_cap (:533) and paid_schedule_used (:484)',
+    'reject': 'advances.html - unexplained: no position or declared source produces it',
+    'request': 'advances.html - unexplained: no position or declared source produces it',
+}
+
+
+def test_every_code_a_template_handles_is_a_code_the_app_sends():
+    """Two independent sources have to agree: the codes the templates branch on and the codes the app can send. A code
+    with a branch and no sender is a sentence nobody can read, and a place the next reader believes is wired
+    (reviewer, 11 Dec 2026). The branch count reads both shapes, `error == "x"` and `error in (...)`, because reading
+    only the first undercounted the tree by 25."""
+    import pathlib
+
+    from scripts.error_codes_ast import all_sent, codes_handled
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    handled = codes_handled(root / 'app/templates')
+    assert sum(len(codes) for codes in handled.values()) >= 154, (
+        'the branch count is below the reviewer\'s 154, so the template scan is missing a shape: '
+        + str({name: len(codes) for name, codes in handled.items()}))
+    sent = all_sent(root)
+
+    orphans = sorted(code for code in set().union(*handled.values()) if code not in sent)
+    new = sorted(set(orphans) - set(PINNED_ORPHANS))
+    gone = sorted(set(PINNED_ORPHANS) - set(orphans))
+    assert not new, ('these codes have a branch on a template and nothing sends them: ' + ', '.join(new))
+    assert not gone, ('these codes are no longer orphans, so the pinned list is out of date: ' + ', '.join(gone))
+
+
+def test_every_declared_external_source_proves_itself():
+    """The external-source list is the dangerous part: an entry nobody checks becomes a place to hide a dead code.
+    Each entry names a mechanism, a file and a symbol, and must produce at least one code."""
+    import pathlib
+
+    from scripts.error_codes_ast import EXTERNAL_SOURCES, external_codes
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    found = external_codes(root)
+    assert set(found) == {label for label, _file, _symbol in EXTERNAL_SOURCES}
+    for label, codes in found.items():
+        assert codes, label
