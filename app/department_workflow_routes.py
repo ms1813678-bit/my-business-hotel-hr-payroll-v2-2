@@ -268,12 +268,14 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?receipt='+str(receipt_id),status_code=303)
         except ValueError as refusal:
             # The reason the return was refused is the only thing that tells the manager what to fix, and it used to be
-            # dropped: every refusal read the same generic sentence. The code travels in the URL, the screen looks up
-            # its own sentence, and the log keeps the code even when the screen has no sentence for it (11 Dec 2026).
+            # dropped: every refusal read the same generic sentence. The message becomes its code, the code travels in
+            # the URL, and the screen prints its own sentence in the page's language; the log keeps the message itself
+            # even when the screen has no sentence for it (11 Dec 2026).
             reason=str(refusal)
             _log.warning('department return refused: %s', reason)
             from urllib.parse import quote
-            query='&reason='+quote(reason) if sentence_for_code(reason, RECEIPT_SENTENCES) else ''
+            code=owner_message(refusal)[0]
+            query='&reason='+quote(code) if sentence_for_code(code, RECEIPT_SENTENCES) else ''
             return RedirectResponse('/leave/departments?error=return'+query,status_code=303)
         except (SQLAlchemyError,BadZipFile,OSError) as failure:
             _log.warning('department return failed: %s', type(failure).__name__)

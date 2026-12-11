@@ -154,5 +154,9 @@ def test_a_refused_department_return_keeps_its_reason(payroll_client, monkeypatc
     assert response.status_code == 303
     assert response.headers["location"].startswith("/leave/departments?error=return")
     assert "department return refused: Exact export reference required." in caplog.text
-    # No sentence is invented for a message the screen has no code for: the generic line stays.
-    assert "reason=" not in response.headers["location"]
+    # The reason now reaches the screen in its own words: the message becomes its code, the code travels in the URL,
+    # and the page prints its sentence. Before this the manager read one generic line and the cause stayed in the log.
+    from app.refusal_messages import RECEIPT_SENTENCES
+
+    assert "reason=reference" in response.headers["location"]
+    assert RECEIPT_SENTENCES["reference"] in c.get(response.headers["location"]).text

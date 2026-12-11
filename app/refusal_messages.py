@@ -231,6 +231,27 @@ _RECEIPT = {
         'approve_done', 'الكشف ده معتمد خلاص، ومفيش اعتماد تاني عليه. افتح المسير لو محتاج تشوف الدفعات المسجلة.'),
     'The payroll run is not in an approvable state.': (
         'approve_state', 'المسير مش في حالة تسمح باعتماد الكشف. لازم المسير يكون معتمد أو مقفول قبل اعتماد الكشف.'),
+    # The refusals of the department return step. They were English sentences, so the manager who uploaded the file
+    # read one generic line while the cause sat in the log. Each now has a code, and the screen prints its own sentence
+    # in the page's language (batch 2, 11 Dec 2026).
+    'Exact export reference required.': (
+        'reference', 'مرجع التصدير مش معروف للنظام. افتح شاشة ملفات الأقسام من جديد واختار التصدير من القائمة، وبعدها ارفع الملف المرتجع.'),
+    'Bounded return required.': (
+        'return_size', 'الملف المرتجع فاضي أو أكبر من الحجم المسموح. ارفع ملف القسم المرتجع زي ما استلمته من غير إضافات.'),
+    'Stored source contract required.': (
+        'export_contract', 'التصدير ده مش مسجل في النظام أو سجله اتغير. اعمل تصدير جديد للملف، وبعدها ارفع المرتجع عليه.'),
+    'Workbook export unavailable.': (
+        'export_missing', 'ملف التصدير الأصلي مش موجود. اعمل تصدير جديد للملف قبل ما ترفع المرتجع.'),
+    'Workbook belongs to an earlier restore epoch.': (
+        'export_epoch', 'الملف المصدَّر من نسخة استعادة قديمة. اعمل تصدير جديد بعد آخر استعادة، وبعدها ارفع المرتجع.'),
+    'Workbook source changed; regenerate and review.': (
+        'export_source_changed', 'بيانات المصدر اتغيرت بعد التصدير. اعمل تصدير جديد للملف وراجعه، وبعدها ارفع المرتجع.'),
+    'Stored workbook manifest integrity mismatch.': (
+        'export_manifest', 'سجل الملف المصدَّر مش مطابق. اعمل تصدير جديد للملف قبل ما ترفع المرتجع.'),
+    'Workbook has unresolved global or day issues.': (
+        'return_unresolved', 'الملف المرتجع فيه مشاكل عامة أو مشاكل في أيام لسه ما اتحلتش. حل المشاكل الظاهرة على الشاشة، وبعدها ارفع الملف تاني.'),
+    'Invalid workbook container.': (
+        'return_container', 'الملف اللي اترفع مش ملف Excel صالح. ارفع نفس الملف المرتجع اللي استلمته من القسم.'),
 }
 
 # The device-side refusals. The engine raises the code itself as its refusal text (app.leave_preview_segments), so the
