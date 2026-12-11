@@ -87,10 +87,13 @@ def _security_department(db) -> Department:
     here while the roster, the coverage check and the adapters resolved it (reviewer, 11 Dec 2026). is_security_name is
     the one rule, and it writes nothing.
     """
-    from app.security_department import is_security_name
+    from app.security_department import resolve_security_department
 
-    rows = db.scalars(select(Department).where(Department.active.is_(True)).order_by(Department.id)).all()
-    department = next((row for row in rows if is_security_name(row.name)), None)
+    # The same resolver the roster, the coverage check, the adapters and payroll use, so the sheet exported for the
+    # security department is built on the department payroll counts on. Matching the name here and skipping the
+    # remembered id built the sheet on «الأمن» (id 2) while everything else used the recorded Security (id 3)
+    # (reviewer, 11 Dec 2026).
+    department = resolve_security_department(db)
     if department is None:
         raise ValueError('Security department is not configured.')
     return department

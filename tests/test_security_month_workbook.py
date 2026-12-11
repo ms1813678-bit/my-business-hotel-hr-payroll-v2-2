@@ -175,3 +175,32 @@ def test_full_cycle_export_in_each_language_then_upload(ctx, language, sheet, da
     parsed = parse_security_roster_xlsx(out.getvalue(), aliases)
     assert parsed['status'] == 'parsed_for_review' and not parsed['issues']
     assert len(parsed['records']) == 31 and parsed['records'][0]['work_date'] == date(2026, 12, 1)
+
+
+def test_the_month_sheet_is_built_on_the_department_payroll_counts_on():
+    """A database with «الأمن» (id 2) and Security (id 3), with 3 recorded as the security department.
+
+    The sheet used to take the first active department whose name matched, which is «الأمن», while the roster, the
+    coverage check, the adapters and payroll all resolved the recorded id 3. The security month sheet is the one the
+    guards fill in, so it has to be the department the payroll counts on (reviewer, 11 Dec 2026).
+    """
+    from app.models import Base, Department, Employee, SystemSetting
+    from app.security_department import SETTING_KEY
+    from app.security_month_workbook import _security_department
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine, expire_on_commit=False)() as db:
+        arabic = Department(name="الأمن", active=True)
+        english = Department(name="Security", active=True)
+        db.add_all([arabic, english])
+        db.flush()
+        db.add(SystemSetting(key=SETTING_KEY, value=str(english.id), updated_by="test"))
+        db.flush()
+        assert arabic.id < english.id
+        assert _security_department(db).id == english.id
+    Base.metadata.drop_all(engine)
+    engine.dispose()
