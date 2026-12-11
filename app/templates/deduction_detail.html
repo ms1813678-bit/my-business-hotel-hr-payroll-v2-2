@@ -16,6 +16,9 @@
   {% else %}<p>لا يوجد تفصيل محفوظ لهذا النوع في هذا البند.</p>{% endif %}
 </section>
 {% endfor %}
-<section class="notice"><p><span>إجمالي الخصومات على الكارت</span>: <bdi>{{ (kinds.lateness_and_early.stored + kinds.absence.stored)|fmt_money }}</bdi> <span>ج.م</span></p>
+<section class="notice" id="card-deductions">
+<h2>إجمالي الخصومات على الكارت</h2>
+{% if deduction_components %}<ul>{% for row in deduction_components %}<li><span data-no-translate>{{ row.label }}</span>: <bdi>{{ row.amount|printed_pounds }}</bdi> <span>ج.م</span></li>{% endfor %}</ul>{% endif %}
+<p><span>الإجمالي</span>: <bdi>{{ card_deductions|printed_pounds }}</bdi> <span>ج.م</span></p>
 <p><a href="/payroll/runs/{{ run.id }}">رجوع إلى المسير</a> · <a href="/payroll/items/{{ item.id }}/basis-preview">أساس الأجر المحفوظ</a></p></section>
 {% endblock %}

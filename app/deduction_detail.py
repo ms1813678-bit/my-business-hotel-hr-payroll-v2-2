@@ -119,6 +119,17 @@ def deduction_router(templates):
                 daily_hours = Decimal(str(item.daily_hours or 8))
                 lines = deduction_lines(db, item, days_in_month=days_in_month, daily_hours=daily_hours)
                 shown = deduction_blocks(item, lines)
+                # The footer used to say "the card's total deductions" and add up lateness and absence only, so it
+                # named a figure the card never showed. It now prints every line the card adds, each with its own
+                # name, and the total is the card's own: the same deduction_line_amounts the card sums, printed
+                # whole-pound row by row so the rows above the total add up to it exactly (11 Dec 2026).
+                from app.payroll_workflow import deduction_line_amounts
+                from app.payslip import deduction_entries
+                from app.print_amounts import printed_pounds, printed_total
+
+                amounts = deduction_line_amounts(item)
+                components = [{"label": row["label"], "amount": printed_pounds(row["amount"])}
+                              for row in deduction_entries(item, lambda text: text)]
                 context = {
                     "admin": admin.username,
                     "csrf_token": get_csrf_token(request),
@@ -129,6 +140,8 @@ def deduction_router(templates):
                     "minutes_rate": (Decimal(str(item.salary_basis)) / (Decimal(30) * daily_hours * 60))
                     if daily_hours else Decimal(0),
                     "kinds": shown,
+                    "deduction_components": components,
+                    "card_deductions": printed_total(amounts.values()),
                     "late_minutes": item.late_minutes,
                     "early_minutes": item.early_minutes,
                 }

@@ -849,31 +849,32 @@ def test_a_refused_register_approval_says_which_rule_refused(payroll_client):
         assert owner_message(RegisterFlowError(text)) == (code, RECEIPT_SENTENCES[code])
 
 
+def _card_rows(item):
+    """The card's own gross and deductions for one item: whole-pound rows, summed."""
+    from app.allowance_catalog import total as allowance_total
+    from app.payroll_workflow import deduction_line_amounts
+    from app.print_amounts import printed_total
+
+    earnings = [item.base_salary] + [
+        amount for amount in (item.attendance_bonus, item.performance_bonus, item.occupancy_bonus,
+                              item.other_bonus, item.staff_reward_amount, item.overtime_amount,
+                              allowance_total(item), item.leave_cash_amount)
+        if amount is not None and float(amount) != 0.0]
+    return printed_total(earnings), printed_total(deduction_line_amounts(item).values())
+
+
 def test_the_run_screen_adds_up_like_the_printed_payslip(payroll_client):
     """A prorated month printed piastres beside a whole-pound net, so half a pound hung unexplained (11 Dec 2026).
 
     The card now carries the payslip's own whole-pound figures and its own gap line, and the stored net is untouched.
     """
-    from app.allowance_catalog import total as allowance_total
-    from app.payslip import deduction_entries
-    from app.print_amounts import printed_total
-
-    def printed_rows(item):
-        earnings = [item.base_salary] + [
-            amount for amount in (item.attendance_bonus, item.performance_bonus, item.occupancy_bonus,
-                                  item.other_bonus, item.staff_reward_amount, item.overtime_amount,
-                                  allowance_total(item), item.leave_cash_amount)
-            if amount is not None and float(amount) != 0.0]
-        deductions = [entry["amount"] for entry in deduction_entries(item, lambda text: text)]
-        return printed_total(earnings), printed_total(deductions)
-
     client = payroll_client
     login(client)
     run_id = create_test_payroll_run(client)
     with client.test_session_factory.begin() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
         item.base_salary = Decimal("6633.33")  # a basic salary prorated by calendar days
-        gross, deductions = printed_rows(item)
+        gross, deductions = _card_rows(item)
         item.net_pay = gross - deductions + 1  # one pound the printed rows cannot reach
         stored_net = item.net_pay
     page = client.get(f"/payroll/runs/{run_id}")
@@ -898,9 +899,44 @@ def test_the_run_screen_adds_up_like_the_printed_payslip(payroll_client):
     # A month whose rows reach the net exactly prints no gap line.
     with client.test_session_factory.begin() as db:
         item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
-        gross, deductions = printed_rows(item)
+        gross, deductions = _card_rows(item)
         item.net_pay = gross - deductions
         exact_net = item.net_pay
     exact = client.get(f"/payroll/runs/{run_id}")
     assert 'data-printed="gap"' not in exact.text
     assert f'data-printed="net">{exact_net:,.0f}<' in exact.text
+
+
+def test_the_deduction_detail_total_is_the_card_total(payroll_client, monkeypatch):
+    """The page said "the card's total deductions" and added up lateness and absence only (11 Dec 2026).
+
+    A line that says total must be the card's total: every component the card adds, named, and the sum the card shows.
+    """
+    client = payroll_client
+    login(client)
+    # The deduction page opens its own session; point it at this test's database, as the run page already is.
+    import app.deduction_detail as deduction_detail_module
+    monkeypatch.setattr(deduction_detail_module, "SessionLocal", client.test_session_factory)
+    run_id = create_test_payroll_run(client)
+    with client.test_session_factory.begin() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        item.lateness_deduction = Decimal("21.88")
+        item.advance_deduction = Decimal("250.00")
+        item.staff_sanction_amount = Decimal("75.50")
+        gross, deductions = _card_rows(item)
+        item.net_pay = gross - deductions  # a card that prints its lines at all, so the two screens can be compared
+        item_id = item.id
+    card = client.get(f"/payroll/runs/{run_id}")
+    card_total = re.search(r'data-printed="deductions">([^<]+)<', card.text).group(1)
+
+    page = client.get(f"/payroll/items/{item_id}/deduction-detail")
+    assert page.status_code == 200
+    footer = page.text[page.text.index('id="card-deductions"'):]
+    total = re.search(r'<span>الإجمالي</span>: <bdi>([^<]+)<', footer).group(1)
+    assert total == card_total
+    lines = [Decimal(amount.replace(",", ""))
+             for amount in re.findall(r'<li><span data-no-translate>[^<]*</span>: <bdi>([^<]+)<', footer)]
+    assert len(lines) >= 3
+    assert sum(lines) == Decimal(total.replace(",", ""))
+    for label in ("خصم السلف", "خصم الجزاءات", "خصم تأخير/انصراف مبكر"):
+        assert label in footer

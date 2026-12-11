@@ -115,5 +115,8 @@ def test_the_page_prints_the_difference_line_and_the_merged_total():
     import pathlib
     page = pathlib.Path("app/templates/deduction_detail.html").read_text(encoding="utf-8")
     assert "فرق التقريب" in page and "data.difference" in page
-    assert "kinds.lateness_and_early.stored" in page
+    # Every block prints the figure stored for it, the merged lateness + early-departure block included, and there is
+    # no separate early-leave stored figure to print a phantom zero from (11 Dec 2026: the footer that named the
+    # merged figure is gone, the block still prints it).
+    assert "data.stored" in page
     assert "kinds.early_leave.stored" not in page
