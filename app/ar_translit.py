@@ -47,6 +47,53 @@ NAMES.update({
     "صابر": "Saber", "ايه": "Aya", "آية": "Aya", "اية": "Aya", "اسراء": "Esraa", "الاء": "Alaa", "هند": "Hend",
     "سلمى": "Salma", "مادونا": "Madonna", "مارينا": "Marina", "كيرلس": "Kirollos", "امجد": "Amgad", "اياد": "Iyad",
 })
+# Widened again on 11 Dec 2026 for the names that reach a bank on an English or Chinese sheet. Each line was measured
+# on the generator first: the comment beside it is what the letter rules printed before the entry existed, and a name
+# whose rules already spelled it right was left out rather than listed for nothing. A name that is not here still goes
+# through the rules - the rules are approximate by design, and the stored Latin name is what HR overrides them with.
+NAMES.update({
+    "شروق": "Shorouk",        # Sharuq
+    "نعمة": "Neama",          # Nama
+    "صبري": "Sabry",          # Sabary
+    "قنديل": "Qandil",        # Qanadil
+    "هلال": "Helal",          # Halal (a different word altogether)
+    "سليمان": "Soliman",      # Saliman
+    "عبدالرحيم": "Abdelrahim",  # Abadalarahim
+    "سيف": "Seif",            # Sif
+    "ياسين": "Yassin",        # Iasin
+    "حاتم": "Hatem",          # Hatam
+    "معتز": "Moataz",         # Mataz
+    "بدر": "Badr",            # Badar
+    "وجدي": "Wagdy",          # Wagady
+    "منير": "Mounir",         # Manir
+    "حلمي": "Helmy",          # Halamy
+    "عزمي": "Azmy",           # Azamy
+    "طلعت": "Talaat",         # Talat
+    "مروان": "Marwan",        # Maruan
+    "ميرنا": "Mirna",         # Mirana
+    "امنية": "Omnia",         # Amania
+    "رقية": "Rokia",          # Raqia
+    "هاجر": "Hager",          # Hagar
+    "وسام": "Wessam",         # Wasam
+    "ادهم": "Adham",          # Adaham
+    "تيمور": "Taimour",       # Timur
+    "يعقوب": "Yacoub",        # Iaqub
+    "عبدالغني": "Abdelghany",  # Abadalaghany
+    "عبدالوهاب": "Abdelwahab",  # Abadaluhab
+    "سنية": "Saneya",         # Sania
+    "فتحية": "Fathia",        # Fatahia
+    "نوال": "Nawal",          # Nual
+    "سعدية": "Saadia",        # Sadia
+    "زكي": "Zaki",            # Zaky
+    "شاكر": "Shaker",         # Shakar
+    "علياء": "Aliaa",         # Alia
+    "سامح": "Sameh",          # Samah
+    "حازم": "Hazem",          # Hazam
+    "حسام": "Hossam",         # Hasam
+    "نادر": "Nader",          # Nadar
+    "ممدوح": "Mamdouh",       # Mamaduh
+    "سامر": "Samer",          # Samar
+})
 _CONS = {
     "ب": "b", "ت": "t", "ث": "th", "ج": "g", "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z",
     "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q",
