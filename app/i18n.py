@@ -2581,8 +2581,8 @@ class _Translator(HTMLParser):
         if tag == "html" and not any(name.lower() == "data-fixed-direction" for name, _ in attrs):
             lang = "ar" if self.language == "ar" else "en" if self.language == "en" else "zh-CN"
             direction = "rtl" if self.language == "ar" else "ltr"
-            raw = re.sub(r'\blang\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'lang="{lang}"', raw, count=1, flags=re.I)
-            raw = re.sub(r'\bdir\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'dir="{direction}"', raw, count=1, flags=re.I)
+            raw = re.sub(r'\blang\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'lang="{lang}"', raw, count=1, flags=re.IGNORECASE)
+            raw = re.sub(r'\bdir\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)', f'dir="{direction}"', raw, count=1, flags=re.IGNORECASE)
         # Translate only authored presentation attributes. Never touch value/name/action/href.
         for name, value in attrs:
             if value is None or name.lower() not in {"placeholder", "title", "aria-label", "label", "data-label"}:
@@ -2591,7 +2591,7 @@ class _Translator(HTMLParser):
             if translated == value:
                 continue
             pattern = rf'(\b{re.escape(name)}\s*=\s*)(["\']){re.escape(value)}\2'
-            raw = re.sub(pattern, lambda m: m.group(1) + m.group(2) + escape(translated, quote=True) + m.group(2), raw, count=1, flags=re.I)
+            raw = re.sub(pattern, lambda m: m.group(1) + m.group(2) + escape(translated, quote=True) + m.group(2), raw, count=1, flags=re.IGNORECASE)
         self.parts.append(raw)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
