@@ -8,19 +8,18 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal
-
-from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 from io import BytesIO
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
-from app.xlsx_safety import neutralize_formula_cells
 from app.localized_names import item_department, item_employee_name
 from app.models import PayrollItem, PayrollRun
 from app.payroll_workflow import deduction_line_amount
+from app.print_amounts import fmt_pounds, printed_pounds, printed_total, rounding_gap
+from app.print_layout import TITLE_SEPARATOR as _TITLE_SEP
 from app.report_builder import _AR_MONTHS, _L, _NumberedCanvas
+from app.xlsx_safety import neutralize_formula_cells
 
 CREAM = "#FAF8F4"
 PAGE_BACKGROUND = "#FFFFFF"   # Mo, 4 Dec 2026 22:40: printed and exported pages are white, to save ink
@@ -198,9 +197,10 @@ class PayrollRegisterNotReadable(ValueError):
 
     def __init__(self, employees):
         self.employees = list(employees)
-        # Formal Arabic, not the Egyptian colloquial it was written in (review of 9 Dec 2026, REG-C). The English and
-        # Chinese pages still show this Arabic message; translating the refusal needs the error page's own string
-        # table, which is recorded in docs/OPEN_ITEMS.md rather than half-done here.
+        # Formal Arabic, not the Egyptian colloquial it was written in (review of 9 Dec 2026, REG-C). The message is
+        # written in Arabic because that is the source language every page translates from: `_friendly_error_page`
+        # passes it through `translate_text`, so the English and Chinese error pages read it in their own language
+        # (measured 11 Dec 2026; pinned by test_payroll_guards.test_the_register_refusal_reads_in_every_language).
         super().__init__("كشف الرواتب غير مطابق للأرقام المخزّنة للبنود. راجع البنود المذكورة قبل الطباعة. "
                          "لم يُطبع أي بند ولم يتغيّر أي شيء.")
 
@@ -286,6 +286,7 @@ def _full_width(sheet, row, columns: int = 8) -> None:
     """
     from openpyxl.styles import Alignment
     from openpyxl.utils import get_column_letter
+
     from app.print_layout import display_width
 
     sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=columns)
@@ -330,7 +331,14 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
-    from reportlab.platypus import HRFlowable, KeepTogether, LongTable, SimpleDocTemplate, Spacer, TableStyle
+    from reportlab.platypus import (
+        HRFlowable,
+        KeepTogether,
+        LongTable,
+        SimpleDocTemplate,
+        Spacer,
+        TableStyle,
+    )
 
     from app.print_layout import pdf_logo
     from app.reports import _cell_paragraph as Paragraph

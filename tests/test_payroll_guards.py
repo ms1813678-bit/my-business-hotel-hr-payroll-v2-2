@@ -16,8 +16,8 @@ from app.models import (
     AdminAccount,
     AttendanceImportBatch,
     AttendanceMonth,
-    Department,
     AuditLog,
+    Department,
     Employee,
     EmployeeChange,
     EmployeeCodeCounter,
@@ -903,6 +903,7 @@ def test_a_stored_half_pound_is_settled_by_the_printed_net(guard_client):
         item.net_pay = Decimal("6000.50")          # the legacy stored figure, as a pre-8-Dec run can hold it
         db.commit()
     from datetime import date as _date
+
     from app.payroll_workflow import add_payroll_payment
     with client.test_session_factory.begin() as db:
         add_payroll_payment(db, db.get(PayrollItem, item_id), amount=Decimal("6001"), paid_date=_date.today(),
@@ -1449,3 +1450,21 @@ def test_the_payslip_mismatch_warning_stands_above_the_approval_card_in_the_warn
     assert "var(--warning" in rule and "var(--warning-soft" in rule, (
         "the warning banner stopped using the palette's warning colours")
     assert "font-size: 0.85rem" not in rule
+
+
+def test_the_register_refusal_reads_in_every_language():
+    """The refusal is written in Arabic and must reach an English or Chinese page in that language.
+
+    The comment beside `PayrollRegisterNotReadable` claimed the opposite - that EN and ZH pages still showed the
+    Arabic sentence - and sent a fixer to translate a message that was already translated (Muse, 11 Dec 2026).
+    """
+    from app.i18n import translate_text
+    from app.payroll_register import PayrollRegisterNotReadable
+    message = str(PayrollRegisterNotReadable(["Mona"]))
+    assert re.search(r"[\u0600-\u06ff]", message), "the source sentence stopped being Arabic"
+    for language, expected in (("en", "The payroll register does not match"),
+                               ("zh", "工资明细表与这些项目的存储数据不一致")):
+        shown = translate_text(message, language)
+        assert not re.search(r"[\u0600-\u06ff]", shown), (language, shown)
+        assert shown.startswith(expected), (language, shown[:80])
+    assert translate_text(message, "ar") == message, "the Arabic page stopped showing the sentence itself"
