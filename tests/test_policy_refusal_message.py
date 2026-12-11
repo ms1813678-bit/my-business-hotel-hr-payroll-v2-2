@@ -160,8 +160,12 @@ def test_the_department_screen_prints_the_compare_sentence(code, expected, absen
     from app.refusal_messages import COMPARE_SENTENCES, sentence_for_code
     request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
         restore_epoch=None), url=types.SimpleNamespace(path='/leave/departments'), session={}, query_params={})
+    from app.department_workflow_routes import MAX_COMPARE_BYTES
+    from app.upload_limits import upload_limit_parts
+
     html = main.templates.env.get_template('leave_departments.html').render(request=request, admin='a',
-        csrf_token='t', error='compare', compare_text=sentence_for_code(code, COMPARE_SENTENCES),
+        csrf_token='t', error='compare', upload_limit=upload_limit_parts(MAX_COMPARE_BYTES),
+        compare_text=sentence_for_code(code, COMPARE_SENTENCES),
         export_reason=None, export_employees=[], export_more=None, export_basis_text='', months=[], choices=[],
         receipt=None, comparison=None, receipt_history=[], receipt_history_next=None, history=[], history_next=None,
         selected_export=None, department_id=None, month=None)

@@ -216,6 +216,12 @@ _BALANCE = {
 }
 
 _RECEIPT = {
+    # The two refusals of the returned-workbook store that had no sentence: the route looked up a text nobody had
+    # written, so the owner read the blanket line and the real reason only reached the log (11 Dec 2026).
+    'Stored returned evidence integrity mismatch.': (
+        'evidence', 'الأدلة المحفوظة لهذا الملف مش سليمة، فمش هنستخدمها في المراجعة. ارفع الملف من جديد، ولو الرسالة اتكررت بلّغ مسؤول النظام.'),
+    'Unverified receipt does not match original returned evidence.': (
+        'unverified', 'الملف اللي رجعته مش مطابق للأدلة الأصلية المحفوظة له، فمش هيتسجل. ارفع نفس الملف اللي نزّلته من غير تعديل، أو نزّل نسخة جديدة من الشاشة.'),
     'Invalid receipt method.': ('method', 'طريقة الدفع اللي مختارة مش معروفة. اختر طريقة من القائمة.'),
     'Nothing remains to record.': ('nothing_due', 'مفيش مبلغ متبقي على القسيمة دي. راجع المدفوع قبل ما تسجّل استلام.'),
     'The register is not approved yet.': (
