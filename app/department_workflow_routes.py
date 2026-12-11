@@ -369,6 +369,7 @@ def department_workflow_router(templates):
         the other codes need none.
         """
         from app.department_file_auto import resolve_review_day
+        from app.open_day_refusal import resolve_refusal_code
         target='/attendance/review' if back=='attendance' else '/leave/departments'
         try:
             entered_in=datetime.fromisoformat(clock_in) if clock_in.strip() else None
@@ -377,6 +378,11 @@ def department_workflow_router(templates):
                 resolve_review_day(db,record_id=record_id,code=code,actor=admin.username,reason=reason,
                                    clock_in=entered_in,clock_out=entered_out)
             return RedirectResponse(target+'?resolved='+str(record_id),status_code=303)
-        except (ValueError,SQLAlchemyError,BadZipFile,OSError):
-            return RedirectResponse(target+'?error=resolve',status_code=303)
+        except (ValueError,SQLAlchemyError,BadZipFile,OSError) as exc:
+            # The reason used to be swallowed: the page said "could not save the decision" with no code and the log
+            # said nothing, so nobody could tell a missing reason from a closed month (Claude/ChatGPT review,
+            # 11 Dec 2026). The exception is logged, and the known refusals each reach the page with their own code.
+            logging.getLogger(__name__).warning(
+                "open day %s was not resolved: %s", record_id, exc)
+            return RedirectResponse(target+'?error='+resolve_refusal_code(exc),status_code=303)
     return router
