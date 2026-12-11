@@ -3220,3 +3220,22 @@ def test_the_date_this_module_uses_is_read_at_use_not_at_import(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(module)
+
+
+def test_a_refused_roster_preview_writes_its_reason_to_the_log(client, caplog):
+    """A 400 on this screen shows a sentence; the log has to keep the rule that refused the file.
+
+    A gate failure on this route was undiagnosable because the log said only "400" and the test printed only the
+    status code (12 Dec 2026)."""
+    import logging
+
+    assert login(client).status_code == 303
+    token = csrf_from(client.get("/security-roster"))
+    # Not a workbook at all: the parser raises, the route refuses, and the reason has to reach the log.
+    with caplog.at_level(logging.WARNING, logger="app.main"):
+        refused = client.post("/security-roster/preview", data={"csrf_token": token},
+                              files={"file": ("security.xlsx", b"this is not a workbook",
+                                              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert refused.status_code == 400, refused.text[-800:]
+    assert any("security roster preview refused" in record.message for record in caplog.records), (
+        [record.message for record in caplog.records])

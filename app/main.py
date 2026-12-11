@@ -2680,6 +2680,11 @@ def security_roster_preview(
             },
         )
     except (ValueError, KeyError) as exc:
+        # The screen shows a sentence; the log keeps the rule that refused the file. A refusal nobody can read from
+        # the log turns every later failure into a guess (12 Dec 2026).
+        logging.getLogger(__name__).warning(
+            "security roster preview refused: %s (file %s, %d bytes)",
+            exc, file.filename, len(raw) if "raw" in locals() else -1)
         return templates.TemplateResponse(
             request=request,
             name="security_roster.html",
