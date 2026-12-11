@@ -1712,3 +1712,80 @@ def test_a_month_with_no_schedule_weeks_at_all_still_approves(db_session):
     approved = approve_attendance_month(db_session, month_id=month.id, actor="hr-admin", reason="Reviewed the month",
                                         coverage_confirmed=True)
     assert approved.status == "approved"
+
+
+# Sentences that already read differently in the two catalogs before this rule existed. They are named, not counted:
+# a new difference fails, and an entry that stops differing fails too, so the record cannot go stale. The security
+# department refusal is deliberately NOT here - it is the sentence that was fixed in one copy and left stale in the
+# other two while 67 tests stayed green (reviewer, 11 Dec 2026).
+KNOWN_CATALOG_DRIFT = frozenset({
+    ('ambiguous_employees', 'EN'),
+    ('ambiguous_employees', 'ZH'),
+    ('attendance_employee_not_found', 'EN'),
+    ('attendance_employee_not_found', 'ZH'),
+    ('attendance_headers_not_found', 'EN'),
+    ('attendance_import_has_no_valid_dated_events', 'ZH'),
+    ('csv_delimiter_not_detected', 'EN'),
+    ('csv_delimiter_not_detected', 'ZH'),
+    ('csv_encoding_not_supported', 'EN'),
+    ('csv_encoding_not_supported', 'ZH'),
+    ('file_too_large', 'EN'),
+    ('file_too_large', 'ZH'),
+    ('invalid_csv_file', 'EN'),
+    ('invalid_csv_file', 'ZH'),
+    ('invalid_row_column_count', 'EN'),
+    ('invalid_row_column_count', 'ZH'),
+    ('missing_day_columns', 'EN'),
+    ('no_employees', 'EN'),
+    ('no_employees', 'ZH'),
+    ('unreadable_file', 'EN'),
+    ('unreadable_file', 'ZH'),
+    ('unsupported_attendance_file_extension', 'EN'),
+    ('unsupported_attendance_file_extension', 'ZH'),
+    ('unsupported_extension', 'EN'),
+    ('unsupported_extension', 'ZH'),
+})
+
+
+def _catalog_drift():
+    from app import i18n
+    from app.attendance_reasons import REASONS
+    from app.refusal_messages import OWNER_MESSAGES
+
+    english, chinese = dict(i18n.EN), dict(i18n.ZH)
+    drifted = set()
+    for code, (arabic, english_text, chinese_text) in REASONS.items():
+        if arabic in english and english[arabic] != english_text:
+            drifted.add((code, 'EN'))
+        if arabic in chinese and chinese[arabic] != chinese_text:
+            drifted.add((code, 'ZH'))
+    for code, arabic in OWNER_MESSAGES.items():
+        if not isinstance(arabic, str) or arabic not in REASONS:
+            continue
+        for catalog, index, name in ((english, 1, 'EN'), (chinese, 2, 'ZH')):
+            if arabic in catalog and catalog[arabic] != REASONS[arabic][index]:
+                drifted.add((code, name))
+    return drifted
+
+
+def test_no_new_sentence_reads_differently_in_two_catalogs():
+    """One sentence, three copies, and only one of them was fixed (reviewer, 11 Dec 2026).
+
+    The security-department refusal lives in the attendance catalog, in the i18n catalog and in OWNER_MESSAGES - the
+    copy the screen actually reads. Restoring the stale i18n copy passed 67 green tests, so the copies are compared
+    here as copies. The rule is about every sentence that lives twice, not this one.
+    """
+    drifted = _catalog_drift()
+    assert not (drifted - KNOWN_CATALOG_DRIFT), (
+        f"a sentence reads differently in two catalogs: {sorted(drifted - KNOWN_CATALOG_DRIFT)}")
+    assert not (KNOWN_CATALOG_DRIFT - drifted), (
+        f"a recorded difference is gone, so the record is stale: {sorted(KNOWN_CATALOG_DRIFT - drifted)}")
+
+
+def test_the_security_department_refusal_is_the_same_sentence_in_every_copy():
+    """The sentence the reviewer mutated: it must not appear in the recorded differences at all."""
+    from app.attendance_reasons import REASONS
+
+    drifted = {code for code, _language in _catalog_drift()}
+    assert 'security_department_not_configured' not in drifted
+    assert 'Security Dept' in REASONS['security_department_not_configured'][0]
