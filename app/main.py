@@ -2287,7 +2287,7 @@ def attendance_review_page(
             ).all()
         )
         records = []
-        from app.department_mismatch_review import notes_payload, rest_day_decisions_apply
+        from app.department_mismatch_review import notes_payload, rest_day_decisions_apply, rest_day_state
 
         _day_dates = {record.work_date for record, _ in rows}
         _holiday_dates = set(db.scalars(select(LeaveHoliday.holiday_date).where(
@@ -2318,6 +2318,11 @@ def attendance_review_page(
                 # The three rest-day decisions are offered on a rest day only, never on a leave day (Main, 11 Dec 2026).
                 "rest_day": rest_day_decisions_apply(
                     payload=notes_payload(record.review_notes), official_holiday=record.work_date in _holiday_dates),
+                # A day whose notes are not this app's payload cannot be called a rest day: the screen says so and
+                # links to the two sources that would settle it (Main, 11 Dec 2026).
+                "rest_day_unknown": rest_day_state(
+                    payload=notes_payload(record.review_notes),
+                    official_holiday=record.work_date in _holiday_dates) == 'unknown',
             })
         from app.attendance_match_marks import matched_day_marks
         _marks = matched_day_marks(db, [(r.employee_id, r.work_date) for r, _ in rows])

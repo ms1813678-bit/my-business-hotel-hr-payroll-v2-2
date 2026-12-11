@@ -244,3 +244,36 @@ def test_an_official_holiday_offers_the_rest_day_decisions(payroll_client,  # no
     with c.test_session_factory() as db:
         assert db.get(AttendanceDailyRecord, record_id).status == "rejected"
         assert db.scalars(select(LeaveRegisterEntry)).all() == []
+
+
+def test_a_day_the_notes_cannot_describe_says_so_and_points_at_the_sources(payroll_client,  # noqa: F811
+             monkeypatch):
+    """The guard used to answer "rest day" for notes it could not read, so a row with no readable source could take a
+    rest-day decision and close with the leave unspent and the day unpaid (Main, 11 Dec 2026).
+
+    It now answers "I cannot tell", refuses the decision, and the screen says which source would settle the day instead
+    of staying silent.
+    """
+    c = payroll_client
+    login(c)
+    monkeypatch.setattr("app.department_workflow_routes.SessionLocal", c.test_session_factory)
+    with c.test_session_factory.begin() as db:
+        record = AttendanceDailyRecord(employee_id=c.test_employee_id, work_date=date(2026, 11, 13),
+                                       status="needs_review",
+                                       review_notes="schedule_off_or_leave_but_punched")
+        db.add(record)
+        db.flush()
+        record_id = record.id
+    page = c.get("/attendance/review")
+    assert "data-rest-day-unknown" in page.text
+    assert "ناقص الجدول أو ملف القسم" in page.text
+    assert 'href="/schedules"' in page.text and 'href="/leave/departments"' in page.text
+    assert 'value="REST_COMP"' not in page.text
+    refused = c.post(f"/leave/departments/review/{record_id}/resolve",
+                     data={"csrf_token": csrf(page), "code": "REST_IGNORE", "reason": "مش عارفين اليوم ده إيه",
+                           "back": "attendance"}, follow_redirects=False)
+    assert refused.status_code == 303
+    assert refused.headers["location"] == "/attendance/review?error=resolve"
+    with c.test_session_factory() as db:
+        assert db.get(AttendanceDailyRecord, record_id).status == "needs_review"
+        assert db.scalars(select(LeaveRegisterEntry)).all() == []

@@ -109,20 +109,20 @@ def notes_payload(raw):
     return value if type(value) is dict else {}
 
 
-def rest_day_decisions_apply(*, payload, official_holiday=False):
-    """Whether the three rest-day decisions belong to this day.
+REST, LEAVE, UNKNOWN, WORK = 'rest', 'leave', 'unknown', 'work'
 
-    A rest day is a day the schedule calls OFF or W, a day the department file writes W, or a date HR recorded as an
-    official holiday - and it is never a day the department file names a leave for. The two halves were read as one
-    list of values, so a day with a W on the schedule and an A in the department file offered the decisions on a leave
-    day, and REST_IGNORE then closed that row with no leave spent and no work recorded (reviewer, 11 Dec 2026).
 
-    A day whose notes are not the payload this app writes says nothing about a leave, so the decisions stay available
-    there: the guard refuses only what it can read, and a leave day always carries its own payload.
+def rest_day_state(*, payload, official_holiday=False):
+    """What this day is: a rest day, a leave day, a work day, or a day the notes cannot describe.
+
+    'unknown' is the case the guard used to answer "rest" for: notes this app did not write. Answering "rest" there let
+    a row with no readable source accept a rest-day decision, and REST_IGNORE then closed a day with no leave spent and
+    no work recorded. Saying "unknown" keeps the row open and lets the screen ask for the missing source
+    (Main, 11 Dec 2026).
     """
     payload = payload or {}
     if not payload:
-        return True
+        return UNKNOWN
     department_code = str(payload.get('code') or '').strip().upper()
     schedule_rest = False
     for issue in payload.get('issues') or []:
@@ -136,8 +136,15 @@ def rest_day_decisions_apply(*, payload, official_holiday=False):
         if not department_code:
             department_code = str(difference.get('department') or '').strip().upper()
     if department_code in LEAVE_CODES:
-        return False
-    return bool(official_holiday or schedule_rest or department_code == 'W')
+        return LEAVE
+    if official_holiday or schedule_rest or department_code == 'W':
+        return REST
+    return WORK
+
+
+def rest_day_decisions_apply(*, payload, official_holiday=False):
+    """Whether the three rest-day decisions belong to this day."""
+    return rest_day_state(payload=payload, official_holiday=official_holiday) == REST
 
 
 def listed_review_days(db, *, comparison_sha, limit=200):
@@ -184,7 +191,9 @@ def listed_review_days(db, *, comparison_sha, limit=200):
                          kind=(notes or {}).get('kind'), code=(notes or {}).get('code'),
                          detail=(notes or {}).get('detail', ''), balance=(notes or {}).get('balance'),
                          rest_day=rest_day_decisions_apply(payload=notes,
-                                                           official_holiday=record.work_date in holidays)))
+                                                           official_holiday=record.work_date in holidays),
+                         rest_day_unknown=rest_day_state(payload=notes,
+                                                         official_holiday=record.work_date in holidays) == UNKNOWN))
     days.sort(key=lambda item: (item['date'], item['employee_id']))
     return days[:limit]
 

@@ -733,7 +733,12 @@ def test_work_on_a_rest_day_records_the_decision_and_computes_no_money(db):
 
     for index, (code, meaning) in enumerate(sorted(REST_DAY_DECISIONS.items())):
         day = D + timedelta(days=index)
-        record = _record(db, day, first=(8, 0), last=(16, 0), notes="schedule_off_or_leave_but_punched")
+        # The row carries the payload this app writes: the schedule called the day a rest day and the fingerprint has
+        # punches. Notes it cannot read are no longer accepted as a rest day (Main, 11 Dec 2026).
+        record = _record(db, day, first=(8, 0), last=(16, 0), notes=json.dumps({
+            'source': 'department_mismatch_review', 'code': 'W',
+            'issues': [{'code': 'schedule_off_or_leave_but_punched',
+                        'difference': {'schedule': 'W', 'fingerprint': '08:00-16:00'}}]}))
         record.schedule_source = "schedule_off_conflict"
         db.flush()
         resolve_review_day(db, record_id=record.id, code=code, actor="hr",
@@ -770,7 +775,8 @@ REST_DAY_CASES = [
     ({'code': None, 'issues': [{'code': 'official_holiday_but_punched',
                                 'difference': {'fingerprint': '08:02-16:05'}}]}, False, True,
      'a punch on a recorded official holiday is a rest-day item'),
-    ({}, False, True, 'notes this app did not write say nothing about a leave, so the guard refuses only what it reads'),
+    ({}, False, False, 'notes this app did not write cannot make the day a rest day: the row stays open and the screen '
+                       'asks for the missing source'),
     ({'code': 'A'}, True, False, 'the holiday flag and the leave code together are still a leave day'),
 ]
 

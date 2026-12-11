@@ -168,6 +168,7 @@
           <option value="REST_SUBSTITUTE">راحة بديلة</option>
           <option value="REST_IGNORE">تجاهل</option>{% endif %}
         </select>
+        {% if record.rest_day_unknown %}<p class="muted small" data-rest-day-unknown>مش قادر أحدد إن اليوم راحة — ناقص الجدول أو ملف القسم. <a href="/schedules">جدول الورديات</a> · <a href="/leave/departments">ملف القسم</a></p>{% endif %}
         <label for="rin-{{ record.id }}">وقت الدخول (لازم مع «حاضر»)</label>
         <input id="rin-{{ record.id }}" name="clock_in" type="datetime-local"
           value="{{ record.suggested_clock_in.strftime('%Y-%m-%dT%H:%M') if record.suggested_clock_in else '' }}">
