@@ -8490,3 +8490,24 @@ ZH.update({
 "الدفعة دي ملغاة بالفعل، فمينفعش تتلغي تاني.": "该付款已被撤销，不能再次撤销。",
 "المديونية المرتبطة بالدفعة دي مش موجودة. أعد تحميل الصفحة.": "该付款对应的债务不存在。请重新加载页面。",
 })
+
+# The payroll list screen refused with the run sentence for every unknown code, so a missing item read as a
+# missing run (reviewer, 11 Dec 2026). Each code that reaches it has its own sentence, and the fallback is
+# neutral, so a code nobody wrote a sentence for does not borrow one that means something else.
+EN.update({
+"المسير المطلوب غير موجود. افتح قائمة المسيرات واختار المسير من جديد.":
+    "The run you asked for is not there. Open the runs list and pick it again.",
+"بند الراتب المطلوب مش موجود في المسير. أعد تحميل صفحة المسير، ولو البند لسه مش ظاهر كلّم مسؤول التشغيل.":
+    "The payroll item you asked for is not in the run. Reload the run page; if the item is still missing, tell whoever runs the system.",
+"تعذر تصحيح الدفعة: بند الراتب اللي الدفعة بتاعته مش موجود. أعد تحميل صفحة المسير واختار الموظف من جديد.":
+    "The payment could not be corrected: the payroll item it belongs to is not there. Reload the run page and pick the employee again.",
+})
+
+ZH.update({
+"المسير المطلوب غير موجود. افتح قائمة المسيرات واختار المسير من جديد.":
+    "该工资批次不存在。请打开批次列表重新选择。",
+"بند الراتب المطلوب مش موجود في المسير. أعد تحميل صفحة المسير، ولو البند لسه مش ظاهر كلّم مسؤول التشغيل.":
+    "您要的工资项目不在本批次中。请重新加载批次页面；若仍看不到，请联系系统管理员。",
+"تعذر تصحيح الدفعة: بند الراتب اللي الدفعة بتاعته مش موجود. أعد تحميل صفحة المسير واختار الموظف من جديد.":
+    "无法更正该付款：其对应的工资项目不存在。请重新加载批次页面并重新选择员工。",
+})

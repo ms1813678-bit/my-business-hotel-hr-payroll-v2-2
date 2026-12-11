@@ -1308,3 +1308,89 @@ def test_every_error_code_the_run_page_handles_is_a_code_a_route_really_sends():
     orphans = sorted(handled - sent)
     assert not orphans, ('these codes have a branch on the run page but no route sends them, so the branch is dead: '
                          + ', '.join(orphans))
+
+
+# --- the payroll list screen: a missing item must not read as a missing run (reviewer, 11 Dec 2026) ---------------
+
+RUN_SENTENCE = 'المسير المطلوب غير موجود'
+ITEM_SENTENCE = 'بند الراتب المطلوب مش موجود'
+PAYMENT_SENTENCE = 'تعذر تصحيح الدفعة'
+GENERIC_SENTENCE = 'حدث خطأ غير متوقع'
+
+
+def test_a_missing_payroll_item_says_the_item_is_missing_not_the_run(guard_client):
+    """`?error=item` and `?error=payment` both printed the run sentence, because the list screen had no branch for
+    either and its fallback was "the requested run does not exist". A clerk pressing an item that had gone read that
+    the month itself was gone, and doubted the data (reviewer, 11 Dec 2026)."""
+    client = guard_client
+    login(client)
+    create_run(client)
+    token = csrf(client.get('/payroll'))
+
+    response = client.post('/payroll/items/999999/deductions/advance/cancel',
+                           data={'csrf_token': token, 'reason': 'سبب'}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers['location'] == '/payroll?error=item', response.headers['location']
+
+    expected = {'ar': ITEM_SENTENCE, 'en': 'payroll item you asked for', 'zh': '工资项目不在本批次中'}
+    for language, phrase in expected.items():
+        client.cookies.set('my_hr_language', language)
+        page = client.get('/payroll?error=item')
+        assert page.status_code == 200, language
+        assert phrase in page.text, (language, 'the item sentence is missing')
+        assert RUN_SENTENCE not in page.text, (language, 'the run sentence is printed for a missing item')
+
+
+def test_a_missing_payment_says_the_item_is_missing_not_the_run(guard_client):
+    """The correction route sends `?error=payment` when the payment is not there; the screen printed the run sentence."""
+    client = guard_client
+    login(client)
+    create_run(client)
+    token = csrf(client.get('/payroll'))
+
+    response = client.post('/payroll/payments/999999/correct',
+                           data={'csrf_token': token, 'corrected_amount': '100', 'reason': 'سبب'},
+                           follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers['location'] == '/payroll?error=payment', response.headers['location']
+
+    expected = {'ar': PAYMENT_SENTENCE, 'en': 'The payment could not be corrected', 'zh': '无法更正该付款'}
+    for language, phrase in expected.items():
+        client.cookies.set('my_hr_language', language)
+        page = client.get('/payroll?error=payment')
+        assert page.status_code == 200, language
+        assert phrase in page.text, (language, 'the payment sentence is missing')
+        assert RUN_SENTENCE not in page.text, (language, 'the run sentence is printed for a missing payment')
+
+
+def test_the_list_screen_fallback_is_neutral_for_a_code_nobody_wrote_a_sentence_for(guard_client):
+    """The fallback is a safety net, not a sentence for a real refusal: an unknown code must not borrow the run
+    sentence, which would tell the clerk the month is gone when it is not."""
+    client = guard_client
+    login(client)
+    client.cookies.set('my_hr_language', 'ar')
+    page = client.get('/payroll?error=failed')
+    assert page.status_code == 200
+    assert GENERIC_SENTENCE in page.text
+    assert RUN_SENTENCE not in page.text
+
+
+def test_the_run_page_prints_the_item_sentence_for_its_own_item_code():
+    """`payroll_run.html` has a branch for `error == "item"` and no test rendered it: a branch nobody renders is a
+    sentence nobody has read (reviewer, 11 Dec 2026). Rendered with the variables the GET route passes."""
+    import types
+
+    from app import main
+
+    request = types.SimpleNamespace(state=types.SimpleNamespace(language='ar', admin_role='system_admin',
+        restore_epoch=None), url=types.SimpleNamespace(path='/payroll/runs/1'), session={}, query_params={})
+    html = main.templates.env.get_template('payroll_run.html').render(
+        request=request, run=types.SimpleNamespace(id=1, status='draft', period_start=None, pay_date=None),
+        items=[], summaries={}, financials={}, payments={}, payments_by_item={}, conflict_map={}, stale_codes=[],
+        employee_names={}, employee_codes={}, totals=types.SimpleNamespace(count=0, gross=0, deductions=0, net=0,
+        paid=0, due=0, gap=0, leave_cash=0), printed_lines={}, debt_item_ids=set(), carried_in_sources={},
+        source_months={}, monthly_overtime_reason_needed=False, allowance_gap_names=[], missing_employees=[],
+        lateness_uncharged=None, payslip_mismatch=None, deduction_cards=[], sim_fields=[], sim_field_labels={},
+        sim_params={}, allowance_label='', simulation=None, simulation_error='', error='item', error_text='',
+        blocker_message='', missing_departments=[], admin='a', csrf_token='t')
+    assert 'تعذر تعديل بند الراتب' in html

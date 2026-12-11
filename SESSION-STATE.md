@@ -23,6 +23,9 @@ Last updated: 11 Dec 2026, head `fc2c7995`.
 - **The matcher widens when a position is proved by mutation, not when a number annoys us.** The error-code matcher's
   variable-name list is closed: `error` and `code`. A third name needs a written reason and a must-see/must-not-count
   test with it.
+- **A screen's `{% else %}` for an unmapped error code is a deliberate safety net, not a path a real refusal should
+  take.** If it shows, a code reached the screen with no branch and no sentence: that is a missing branch, not a
+  template bug.
 - **Guards are pinned sets by name, not counts or allowlists** - except where a count is the only way to catch a
   deletion, and then it is an exact `==`, never `>=`.
 - **A number the owner reads in a sentence is read from the constant the code compares against**; label, number and
