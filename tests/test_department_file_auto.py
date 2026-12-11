@@ -593,3 +593,45 @@ def test_a_day_hr_closed_is_not_counted_as_missing_coverage(db):
     after = summarize_attendance_month_coverage(db, month)
     assert all(day["work_date"] != D for day in after["coverage_examples"])
     assert after["unrepresented_employee_days"] == before["unrepresented_employee_days"] - 1
+
+
+def test_a_day_that_already_carries_a_rest_value_reaches_hr_and_takes_the_new_decision(db):
+    """The register holds one row per employee-day, so a day that already carries a value must be replaced (11 Dec 2026).
+
+    Insert-only refused every open day that had been written before: measured on df60bbe9, 279 of 279 open days were
+    refused, so the month could never be approved. A file value that differs from the register still reaches HR
+    instead of overwriting it silently, and HR's decision then replaces the row; the replaced value stays as
+    provenance.
+    """
+    _balance(db, 5)
+    db.add(LeaveRegisterEntry(employee_id=db.emp_id, work_date=D, code="W", source="department file",
+                              recorded_by="hr", notes="rest day agreed with the department"))
+    db.flush()
+    result, reason = _results(_run(db, [(D, "A")]))[D]
+    assert (result, reason) == ("review", "register_differs")
+    row = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == D))
+    assert row is not None and row.status == "needs_review"
+    resolve_review_day(db, record_id=row.id, code="A", actor="hr", reason="القسم رصد إجازة والراحة كانت مسجلة")
+    rows = db.scalars(select(LeaveRegisterEntry).where(LeaveRegisterEntry.work_date == D)).all()
+    assert len(rows) == 1
+    assert (rows[0].code, rows[0].source, rows[0].recorded_by) == ("A", "department file", "hr")
+    assert rows[0].notes.startswith("rest day agreed with the department")
+    assert "W (department file)" in rows[0].notes
+    assert rows[0].revision == 2
+
+
+def test_a_day_that_already_carries_a_value_takes_hr_present_with_the_two_times(db):
+    """The same for HR's own decision on the screen: a present day with two times replaces the value already there."""
+    db.add(LeaveRegisterEntry(employee_id=db.emp_id, work_date=D, code="U", source="department file",
+                              recorded_by="hr"))
+    db.flush()
+    _run(db, [(D, "P")])                      # no punch at all: listed as presence_without_punch
+    row = db.scalar(select(AttendanceDailyRecord).where(AttendanceDailyRecord.work_date == D))
+    resolve_review_day(db, record_id=row.id, code="PRESENT", actor="hr", reason="الموظف حضر والبصمة مش مقروءة",
+                       clock_in=datetime(2026, 11, 10, 9, 0), clock_out=datetime(2026, 11, 10, 17, 0))
+    rows = db.scalars(select(LeaveRegisterEntry).where(LeaveRegisterEntry.work_date == D)).all()
+    assert len(rows) == 1
+    assert (rows[0].code, rows[0].source) == ("", "department file")
+    assert "U (department file)" in (rows[0].notes or "")
+    assert row.status == "approved"
+    assert (row.approved_clock_in, row.approved_clock_out) == (datetime(2026, 11, 10, 9, 0), datetime(2026, 11, 10, 17, 0))

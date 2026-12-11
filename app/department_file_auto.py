@@ -148,17 +148,42 @@ def _list(db, prep_sha, row, kind, actor, detail='', balance=None):
 
 
 def _write_register(db, employee_id, day, code, actor, note=None):
+    """Write the day's register value, replacing the value already there instead of refusing it.
+
+    HR's job is to review the difference between the department file and the punch and to decide. The register holds
+    one row per employee-day, so an insert-only write refused every decision on a day that already carried an entry:
+    measured on df60bbe9, 279 of 279 open days were refused and the month could never be approved. The decision now
+    replaces the effective value, and the value it replaced stays as provenance in the notes and in the audit line
+    (11 Dec 2026).
+    """
     first, last = _month_bounds(day)
     review = prepare_register_edit(db, RegisterEdit(employee_id, day, code, None, note, REGISTER_SOURCE, first, last))
     if review.issues:
         return review.issues
-    entry = LeaveRegisterEntry(employee_id=employee_id, work_date=day, code=code, certificate_attached=None,
-                               notes=note, source=REGISTER_SOURCE, recorded_by=actor)
-    db.add(entry)
-    db.flush()
+    existing = db.scalar(select(LeaveRegisterEntry).where(
+        LeaveRegisterEntry.employee_id == employee_id, LeaveRegisterEntry.work_date == day))
+    previous = None
+    if existing is None:
+        entry = LeaveRegisterEntry(employee_id=employee_id, work_date=day, code=code, certificate_attached=None,
+                                   notes=note, source=REGISTER_SOURCE, recorded_by=actor)
+        db.add(entry)
+        db.flush()
+    else:
+        # '' is explicit present and NULL is unknown, so the replaced value is spelled, not formatted away.
+        spelled = 'NULL' if existing.code is None else (existing.code or "''")
+        previous = f'{spelled} ({existing.source})'
+        replaced = f'HR decision replaced the register value {previous}'
+        notes = ' · '.join(part for part in (existing.notes, replaced, note) if part)
+        existing.code = code
+        existing.notes = notes[:4000]
+        existing.source = REGISTER_SOURCE
+        existing.recorded_by = actor
+        existing.revision = (existing.revision or 1) + 1
+        entry = existing
+        db.flush()
     db.add(AuditLog(actor=actor, action=AUTO_AUDIT_ACTION, entity_type='leave_register_entry',
-                    entity_id=str(entry.id), new_value='%s|%s|%s' % (employee_id, day.isoformat(), code),
-                    reason=AUDIT_REASON))
+                    entity_id=str(entry.id), new_value=f'{employee_id}|{day.isoformat()}|{code}',
+                    old_value=previous, reason=AUDIT_REASON))
     db.flush()
     return ()
 
@@ -307,12 +332,11 @@ def resolve_review_day(db, *, record_id, code, actor, reason, clock_in=None, clo
         # The register still records the day as worked, as the department file flow expects; an entry that is
         # already there is the same statement and is left alone.
         note = ('HR manual present: ' + reason.strip())[:400]
-        if db.scalar(select(LeaveRegisterEntry.id).where(
-                LeaveRegisterEntry.employee_id == record.employee_id,
-                LeaveRegisterEntry.work_date == record.work_date)) is None:
-            issues = _write_register(db, record.employee_id, record.work_date, '', actor, note=note)
-            if issues:
-                raise ValueError('Register blocked: ' + ','.join(issues))
+        # One path for a present day and a coded day: the register holds one row per employee-day, so a value already
+        # there is replaced by the decision instead of refusing it (11 Dec 2026).
+        issues = _write_register(db, record.employee_id, record.work_date, '', actor, note=note)
+        if issues:
+            raise ValueError('Register blocked: ' + ','.join(issues))
     else:
         issues = _write_register(db, record.employee_id, record.work_date, code, actor, note=reason.strip()[:400])
         if issues:
