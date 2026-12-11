@@ -38,6 +38,17 @@ MISSING_LABELS = {'age_years': 'ينقصه تاريخ الميلاد (العمر
                   'leave_register': 'ينقصه سجل إجازة ليوم عمل.'}
 
 
+class MissingAgeEvaluationDate(ValueError):
+    """The export form arrived without the age evaluation date for one or more months.
+
+    The screen has to name the months: "the export was refused" tells the manager nothing about what to fill in.
+    """
+
+    def __init__(self, months):
+        self.months = tuple(months)
+        super().__init__('age_evaluation_date_missing:' + ','.join(self.months))
+
+
 def department_workflow_router(templates):
     router=APIRouter()
     def identity(request,admin):
@@ -215,6 +226,11 @@ def department_workflow_router(templates):
             month_value=str(form['month'])
             department_id=int(form['department_id'])
             months=[date(target.year,m,1) for m in range(1,target.month+1)]
+            # A form that arrives without one age evaluation date used to raise a bare KeyError and read as the
+            # generic refusal; the screen could not say which month was missing (11 Dec 2026).
+            missing_age=[m.isoformat() for m in months if not str(form.get('age_'+m.isoformat()) or '').strip()]
+            if missing_age:
+                raise MissingAgeEvaluationDate(missing_age)
             ages={m:date.fromisoformat(str(form['age_'+m.isoformat()])) for m in months}
             insurance={}
             with SessionLocal() as db,db.begin():
@@ -250,6 +266,10 @@ def department_workflow_router(templates):
             return RedirectResponse('/leave/departments?error=export&reason='+reason+'&unresolved='
                 +','.join(str(i) for i in exc.employees[:40])+'&missing='+missing+'&more=0'
                 +('&basis='+basis.isoformat() if basis else '')
+                +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
+        except MissingAgeEvaluationDate as exc:
+            logger.warning('department export refused: no age evaluation date for %s', list(exc.months))
+            return RedirectResponse('/leave/departments?error=export&reason=age&missing='+','.join(exc.months)
                 +'&department_id='+str(department_id or '')+'&month='+month_value,status_code=303)
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:
             # Keep the reason instead of discarding it: the log holds the cause, the page says the export was
