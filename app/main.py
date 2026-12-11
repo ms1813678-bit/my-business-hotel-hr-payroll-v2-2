@@ -1126,8 +1126,15 @@ from sqlalchemy.exc import IntegrityError as _IntegrityError, OperationalError a
 @app.exception_handler(_OperationalError)
 async def database_unavailable_handler(request: Request, exc: _OperationalError):
     """A database that cannot be reached is said in words; other operational faults keep the generic error."""
+    from app.database_busy import busy_response
     from app.database_down import database_down_response
     message = str(getattr(exc, "orig", exc)).lower()
+    original = getattr(exc, "orig", None)
+    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    # A lock timeout is the system being busy for a few seconds, not a fault: the employee is told to try again, not
+    # sent to the operator. Without this branch the global handler answered "unexpected error, call the operator".
+    if sqlstate == "55P03" or "lock timeout" in message or "locknotavailable" in message or "could not obtain lock" in message:
+        return busy_response(request)
     if any(part in message for part in ("connection refused", "could not connect", "connection failed", "server closed the connection", "terminating connection", "the database system is")):
         return database_down_response(request)
     raise exc
