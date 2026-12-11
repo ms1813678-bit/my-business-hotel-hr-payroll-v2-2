@@ -142,11 +142,12 @@ def paragraphs(values, blank=False):
     if not blank and not latin:
         raise LatinNameRequired()
     named = latin or BLANK
-    # The Chinese block carries the Latin spelling and the Arabic name beside it (Mo delegated the choice, 10 Dec 2026
-    # 9:01 pm: «انت اختار»; Instinct chose option 2). The Latin spelling is generated from the Arabic and the generator gets
-    # it wrong - Marwa came out as Marua - so the Arabic on the same line lets whoever prints the certificate catch it
-    # before it reaches the bank. The English block keeps the Latin spelling alone.
-    named_zh = f"{latin} ({v['employee_name']})" if (latin and v.get('employee_name')) else named
+    # The Chinese block carries the Latin spelling alone. It used to print the Arabic name in brackets beside it, which
+    # put Arabic letters inside the Chinese sentence and broke the rule that each block is pure in its own language
+    # (review, 11 Dec 2026). The Arabic name stays in the Arabic block on the same sheet, so a reader comparing the two
+    # still sees it; what the Latin generator gets wrong is caught by whoever reads the Arabic block, not by mixing it
+    # into the Chinese one.
+    named_zh = named
     ar = [
         f"التاريخ: {ad(issued)}",
         f"السادة / {v['bank_ar']}",

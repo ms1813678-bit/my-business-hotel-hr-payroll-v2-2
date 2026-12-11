@@ -49,7 +49,10 @@ BUNDLES = _bundles()
 
 def test_source_pin():
     h = hashlib.sha256(open(os.path.join(SRC, "dependencies.py"), "rb").read()).hexdigest()
-    assert h.startswith("295a533cfb3ca9ef640ef219")  # 7 Dec 2026 (item 5 of Mo's answers):
+    assert h.startswith("d0ae005700388bb94a56a674")  # 10 Dec 2026: the relay-phrasing rewrite touched three comments
+    # in this file and changed nothing else - no guard, no bundle member (test_bundles_match_owner_split is unchanged,
+    # and the golden matrix differs only where a guard changed). Was 295a533cfb3ca9ef640ef219.
+    # 295a533cfb3ca9ef640ef219 was 7 Dec 2026 (item 5 of Mo's answers):
     # require_excel_only_write added - the Excel-only attendance flag belongs to the HR manager and the HR assistant,
     # and finance cannot set it (see HR_ONLY_EXCEPTIONS). Was 98e00aaf22c06f0b4495ffe9.
     # 98e00aaf22c06f0b4495ffe9 was 7 Dec 2026 (batch 47 item C): SESSION_IDLE_TIMEOUT_SECONDS and the

@@ -1,9 +1,11 @@
-"""The Chinese block names the employee in Latin with the Arabic beside it, so a wrong spelling is caught.
+"""The Chinese block names the employee in the Latin spelling alone, and the English block does the same.
 
-The Latin spelling is generated from the Arabic name, and the generator gets it wrong (Marwa came out as Marua). Mo
-delegated the choice on 10 Dec 2026 9:01 pm («انت اختار»); Instinct chose option 2 the same evening: the Chinese block
-prints `Marwa Mohamed (مروة محمد)`. The Arabic on the same line lets whoever prints the certificate catch a bad
-spelling before it reaches the bank. The English block keeps the Latin spelling alone.
+This file used to assert the opposite. The Latin spelling is generated from the Arabic name and the generator gets it
+wrong (Marwa came out as Marua), so on 10 Dec 2026 the Chinese block printed `Marwa Mohamed (مروة محمد)` - Mo delegated
+the choice that evening («انت اختار») and option 2 was chosen to let whoever prints the certificate catch a bad spelling
+against the Arabic beside it. The 11 Dec 2026 review put the rule back: each block is pure in its own language, so Arabic
+letters do not belong inside the Chinese sentence. The Arabic block on the same sheet still carries the Arabic name, which
+is where the comparison happens now. The assertion below is inverted rather than deleted so the reversal stays visible.
 """
 from app.salary_certificate_text import paragraphs
 
@@ -25,10 +27,14 @@ def _lines():
     return arabic, chinese, english
 
 
-def test_the_chinese_block_carries_the_latin_name_and_the_arabic_beside_it():
-    _arabic, chinese, _english = _lines()
+def test_the_chinese_block_carries_the_latin_name_and_no_arabic():
+    arabic, chinese, _english = _lines()
     sentence = next(line for line in chinese if "兹证明" in line)
-    assert "Marwa Mohamed (مروة محمد)" in sentence
+    assert "Marwa Mohamed" in sentence
+    assert "مروة محمد" not in sentence
+    assert not any("\u0600" <= c <= "\u06ff" for line in chinese for c in line), chinese
+    # The Arabic name is still on the sheet, in the block that belongs to it.
+    assert any("مروة محمد" in line for line in arabic), arabic
 
 
 def test_the_english_block_keeps_the_latin_spelling_alone():

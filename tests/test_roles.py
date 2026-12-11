@@ -552,13 +552,16 @@ def test_finance_can_bulk_approve_attendance(three_clients):
     assert response.status_code in (200, 303), response.status_code
 
 
-def test_finance_reaches_the_read_only_policy_impact_preview(three_clients):
-    """The earned-impact preview computes a comparison and rolls back, so it is a read (measured 10 Dec 2026).
+def test_finance_is_refused_the_policy_impact_preview_until_the_guard_is_settled(three_clients):
+    """Finance takes the 403 on the earned-impact preview again, and this test records that as temporary.
 
-    It required the policy WRITE bundle until 10 Dec 2026, which answered Finance 403 with the role sentence on a
-    screen that writes nothing: Finance may read the policy and may not change it (Mo, 4 Dec 2026 21:47). The admin's
-    POST reached the handler on the same form, so the refusal was the role bundle and not the request. The assistant
-    manager reads no leave policy at all and stays refused, which is why both roles are measured here.
+    The preview computes a comparison and rolls back, so it writes nothing. On 10 Dec 2026 it was moved from the policy
+    WRITE bundle to the read bundle for that reason (ea0f7980): Finance may read the policy and may not change it
+    (Mo, 4 Dec 2026 21:47), and the 403 on a screen that writes nothing looked like the defect. On 11 Dec 2026 the
+    pinned guard set was held to instead - the write guard is back on this route - so Finance is refused here again.
+    Which of the two readings wins is Mo's to settle; this test states today's state, not a decision. The admin's POST
+    reaches the handler on the same form, so the refusal is the role bundle and not the request. The assistant manager
+    reads no leave policy at all and stays refused, which is why both roles are measured here.
     """
     admin, finance, assistant = three_clients
     form = {
@@ -566,7 +569,7 @@ def test_finance_reaches_the_read_only_policy_impact_preview(three_clients):
         "selection_ids": "0" * 64,
         "age_2026-01-01": "2026-01-01", "age_2026-02-01": "2026-02-01",
     }
-    for client, expected in ((finance, 303), (admin, 303)):
+    for client, expected in ((finance, 403), (admin, 303)):
         response = client.post(
             "/leave/policies/impact",
             data={"csrf_token": csrf(client.get("/")), **form},

@@ -10,7 +10,7 @@ from sqlalchemy import select,func,and_
 from sqlalchemy.exc import SQLAlchemyError
 from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
-from app.dependencies import require_leave_policy_read
+from app.dependencies import require_leave_policy_read, require_leave_policy_write
 from app.leave_policy_edit import read_policy_edit
 from app.leave_policy_store import policy_read_guard
 from app.leave_policy_impact import preview_earned_policy_impact
@@ -89,7 +89,12 @@ def policy_impact_router(templates):
     # bundle until 10 Dec 2026, which answered Finance 403 on a screen that changes nothing (measured: Finance GET
     # 404 on a missing draft, POST 403 with the role sentence, while the system administrator's POST reached the
     # handler). The confirm and the policy preview next door still require the write bundle: those write a draft.
-    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_read)):
+    # The draft preview reads nothing and writes nothing, but the pinned guard set says this route belongs to the
+    # leave-policy write bundle, and that is what the golden matrix enforces. It was changed to the read guard on
+    # 10 Dec 2026 (ea0f7980) so Finance could open the preview instead of taking a 403; that is restored here as a
+    # temporary state, not a decision: Finance takes the 403 again on this route until Mo settles whether the
+    # preview is a read. If he does, the read guard returns here and the golden entry changes with it.
+    async def preview(request:Request,admin:AdminAccount=Depends(require_leave_policy_write)):
         try:
             form=await request.form()
             fixed={'csrf_token','draft_id','reviewed_sha256','department_id','month','selection_ids'}
