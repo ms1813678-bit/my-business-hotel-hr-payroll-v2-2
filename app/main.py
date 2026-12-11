@@ -4025,7 +4025,6 @@ def payroll_run_page(
         # Missing-employee alert: an active service period in this month with
         # no payroll item in the run (e.g. an employee entered after the draft
         # was created). Alert only; inclusion is an HR decision.
-        from app.payroll_math import money
         missing_employees = []
         if run.status in {"draft", "reopened"}:
             item_employee_ids = {item.employee_id for item in items}

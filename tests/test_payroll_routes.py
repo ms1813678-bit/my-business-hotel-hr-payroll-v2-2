@@ -960,7 +960,7 @@ def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
         employee = Employee(code="MY-TEST-PAY-0002", full_name="Synthetic Payroll Employee Two",
                             department_id=first.employee_id and 1, position="Test Position",
                             hire_date=date(2026, 10, 1), status="active",
-                            basic_salary=Decimal("9000.00"), daily_hours=Decimal("8"))
+                            basic_salary=Decimal("9000.00"), daily_hours=Decimal(8))
         db.add(employee)
         db.flush()
         second = PayrollItem(payroll_run_id=run_id, employee_id=employee.id,
@@ -968,14 +968,14 @@ def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
                              employee_name_snapshot="Synthetic Payroll Employee Two",
                              department_name_snapshot="Payroll Test Department", position_snapshot="Test Position",
                              salary_basis=Decimal("9000.00"), base_salary=Decimal("6633.33"),
-                             daily_hours=Decimal("8"))
+                             daily_hours=Decimal(8))
         db.add(second)
         db.flush()
         for item in (first, second):
             item.base_salary = Decimal("6633.33")      # prorated by calendar days
             item.attendance_bonus = Decimal("300.17")
             item.absence_deduction = Decimal("150.00")
-            item.net_pay = Decimal("6933")             # stored whole pounds, as the engine stores it
+            item.net_pay = Decimal(6933)             # stored whole pounds, as the engine stores it
     page = client.get(f"/payroll/runs/{run_id}")
     assert page.status_code == 200
 
