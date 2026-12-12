@@ -117,7 +117,21 @@ def test_request_audit_row_still_exists_after_a_correction_with_derived_changes(
     with client.factory() as db:
         rows = db.scalars(select(AuditLog).where(AuditLog.action == "employee_data_change_applied",
                                                  AuditLog.entity_type == "employee_data_change_request")).all()
-        assert len(rows) == 1 and rows[0].new_value == "Chef"
+        # The audit row names the field: `position=Chef`, so a reader can tell which field changed (12 Dec 2026).
+        assert len(rows) == 1 and rows[0].new_value == "position=Chef"
+
+
+def test_an_identifier_is_recorded_as_changed_and_never_by_value():
+    """The audit log is readable by finance, so the three identifiers are stored as the word, not the number."""
+    from app.audit_values import SENSITIVE_AUDIT_FIELDS, audit_change_text, audit_value
+    assert SENSITIVE_AUDIT_FIELDS == ("national_id", "passport_number", "fingerprint_id")
+    for field in SENSITIVE_AUDIT_FIELDS:
+        assert audit_value(field, "29001011234567") == "changed"
+        assert audit_value(field, None) == "—"
+    assert audit_change_text([("national_id", "29001011234567", "29001011234568")], "new") == "national_id=changed"
+    assert audit_change_text([("national_id", "29001011234567", "29001011234568")], "old") == "national_id=changed"
+    # A field that is not one of the three still carries its value, with the field name beside it.
+    assert audit_change_text([("position", "Old", "Chef")], "new") == "position=Chef"
 
 
 def test_position_correction_with_nothing_derived_to_change_writes_no_derived_row_or_audit(client):

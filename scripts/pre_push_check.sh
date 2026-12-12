@@ -192,6 +192,24 @@ for whole_tree in tests/test_no_relay_phrasing_in_the_repo.py tests/test_error_c
                 tests/test_no_unknown_keywords.py; do
   [ -f "$whole_tree" ] && reason_tests+=("$whole_tree")
 done
+# (d) The test files that use a symbol this branch changed. The derivation above reads templates and route modules,
+#     so a plain module slipped through: app/audit_values.py changed its audit text from `Chef` to `position=Chef` and a
+#     test asserting the old shape was pushed unrun, with CI finding it (12 Dec 2026). This reads the diff, maps every
+#     changed line to its enclosing function or class, and selects the test files that name it or import its module. A
+#     name that matches most of the suite is skipped and printed: a list that selects everything selects nothing.
+mark "step 2d: tests that use a changed symbol"
+affected_log=$(mktemp)
+if ! python3 scripts/affected_tests.py "$base" >"$affected_log" 2>"$affected_log.why"; then
+  echo "FAIL: the changed-symbol derivation itself failed, so its list cannot be trusted"
+  status=1
+fi
+while IFS= read -r affected; do
+  [ -n "$affected" ] && [ -f "tests/$affected" ] && reason_tests+=("tests/$affected")
+done <"$affected_log"
+echo "affected by changed symbols: $(grep -c . "$affected_log" || true) file(s)"
+sed 's/^/  /' "$affected_log.why" | head -20
+rm -f "$affected_log" "$affected_log.why"
+
 reason_tests=($(printf '%s\n' "${reason_tests[@]}" | sed '/^$/d' | sort -u))
 
 if [ "${#reason_tests[@]}" -eq 0 ]; then
