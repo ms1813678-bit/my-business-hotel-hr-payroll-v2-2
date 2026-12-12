@@ -987,8 +987,9 @@ def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
     with client.test_session_factory() as db:
         items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)
                            .order_by(PayrollItem.employee_id)).all()
-        earn, ded, net = printed_totals(items)
+        earn, ded, net, carried = printed_totals(items)
         assert len(items) == 2
+        assert carried == Decimal(0)
     assert (total("gross"), total("deductions"), total("net")) == (earn, ded, net)
     assert total("gross") - total("deductions") == total("net")
     # Whole pounds in the header, as the cards and the register print them: the old header read 13,967.00 beside a card
@@ -996,6 +997,48 @@ def test_the_run_totals_are_the_sum_of_the_printed_figures(payroll_client):
     for name in ("gross", "deductions", "net"):
         assert "." not in re.search(rf'data-total="{name}">([^<]+)<', page.text).group(1), name
     assert "." not in re.search(r'إجمالي المتبقي</span>: <bdi>([^<]+)<', page.text).group(1)
+
+
+def test_the_run_header_calls_a_carried_amount_carried_not_a_rounding_difference(payroll_client):
+    """The header printed the amount carried to next month as «فرق التقريب» (12 Dec 2026).
+
+    A shortfall row holds its net at zero and puts the excess in the carried column, so earnings minus deductions sat
+    500 above the net and the header called the difference rounding. That header is the screen the month is approved
+    from, so the reader approved a payroll whose own header named a carry a rounding error. Measured on the H90-02
+    fixture: basic 1,000, deductions 1,500, net 0, carried 500, and the header read «فرق التقريب» 500.
+    """
+    from app.payroll_register import printed_totals
+
+    client = payroll_client
+    login(client)
+    run_id = create_test_payroll_run(client)
+    with client.test_session_factory.begin() as db:
+        item = db.scalar(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id))
+        for field in ("attendance_bonus", "performance_bonus", "occupancy_bonus", "other_bonus",
+                      "staff_reward_amount", "overtime_amount", "leave_cash_amount", "other_deductions"):
+            setattr(item, field, Decimal("0.00"))
+        item.base_salary = Decimal("1000.00")
+        item.absence_deduction = Decimal("1500.00")
+        item.net_pay = Decimal("0.00")
+        item.carried_out_amount = Decimal("500.00")
+    page = client.get(f"/payroll/runs/{run_id}")
+    assert page.status_code == 200
+    # The carry is named as a carry, in the header, with its own figure.
+    carried = re.search(r'data-total="carried">([^<]+)<', page.text)
+    assert carried, "the header names no carried amount"
+    assert Decimal(carried.group(1).replace(",", "")) == Decimal("500")
+    assert "مرحَّل إلى الشهر التالي" in page.text
+    # And it is no longer called rounding.
+    assert "فرق التقريب" not in page.text
+
+    with client.test_session_factory() as db:
+        items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)).all()
+        earn, ded, net, printed_carried = printed_totals(items)
+    assert (net, printed_carried) == (Decimal("0"), Decimal("500"))
+    # The register's own equation still closes: earnings - deductions + carried = net, so the register and the
+    # report print the same row they printed before this change. The earnings and deductions are read off the item
+    # (the fixture employee carries allowance rows of its own), so the equation is the assertion, not the totals.
+    assert earn - ded + printed_carried == net
 
 
 def test_a_figure_above_the_money_ceiling_names_the_ceiling_not_the_attendance(payroll_client, monkeypatch):

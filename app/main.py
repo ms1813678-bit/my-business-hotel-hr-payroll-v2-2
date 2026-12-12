@@ -4138,9 +4138,9 @@ def payroll_run_page(
         # The page's totals are the register's own: the sum of the printed cells, so the header, the cards and the
         # printed sheet read the same figure instead of 6,733.33 beside 6,733 beside 6,155 (11 Dec 2026).
         from app.payroll_register import printed_totals
-        from app.print_amounts import printed_total
+        from app.print_amounts import printed_total, rounding_gap
 
-        printed_gross, printed_deductions, printed_net = printed_totals(items)
+        printed_gross, printed_deductions, printed_net, printed_carried = printed_totals(items)
         totals = {
             "count": len(items),
             "gross": printed_gross,
@@ -4149,9 +4149,12 @@ def payroll_run_page(
             "leave_cash": printed_total([financials[item.id]["leave_cash"] for item in items]),
             "paid": printed_total([summaries[item.id][0] for item in items]),
             "due": printed_total([summaries[item.id][1] for item in items]),
-            # Earnings minus deductions is the net to the pound; a row that still leaves a difference says so
-            # instead of hiding it (11 Dec 2026).
-            "gap": printed_net - (printed_gross - printed_deductions),
+            # The amount carried to next month is its own figure, not rounding: a shortfall row holds its net at zero
+            # and the excess sits in the carried column, so the header read 500 of «فرق التقريب» that was 500 carried
+            # on the screen the month is approved from (12 Dec 2026). The same equation the register and the payslip
+            # print, so a difference that really is rounding still says so.
+            "carried": printed_carried,
+            "gap": rounding_gap(printed_net, printed_gross, printed_deductions, printed_carried),
         }
         # What-if simulation (GET, read-only): transient copies recomputed by
         # the payroll engine; nothing is written, approved or audited.
