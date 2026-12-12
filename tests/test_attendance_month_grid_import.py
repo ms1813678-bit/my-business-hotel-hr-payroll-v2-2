@@ -387,3 +387,46 @@ def test_the_register_screen_is_pure_in_each_language(seeded, language):
     sentences = re.sub(r'<bdi[^>]*>.*?</bdi>', '', response.text, flags=re.S)
     arabic = re.findall(r'[\u0600-\u06FF]+', sentences)
     assert not arabic, f"{language} page carries Arabic: {arabic[:5]}"
+
+
+def test_a_single_tab_named_another_month_is_refused(seeded):
+    """One tab, and its own name says January: it was read silently as December and January's numbers were counted.
+
+    The month comes from the caller, and the module's documentation says a tab that names another month is not the
+    month asked for. That rule only ran when several tabs made the reader ask which one, so the commonest case - a
+    workbook with one tab - was never checked at all (12 Dec 2026).
+    """
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(titles=('يناير 2026',)), year='2026', month='12')
+    assert response.status_code == 400
+    assert 'اسم الشيت بيقول شهر أو سنة غير اللي اخترته' in response.text
+    assert 'يناير 2026' in response.text
+    assert 'سجل الحضور الشهري' in response.text
+
+
+def test_a_single_tab_named_another_year_is_refused(seeded):
+    """January of last year is not this December either, and the year is what would slip."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(titles=('يناير 2025',)), year='2026', month='12')
+    assert response.status_code == 400
+    assert 'اسم الشيت بيقول شهر أو سنة غير اللي اخترته' in response.text
+    assert 'يناير 2025' in response.text
+
+
+def test_a_single_tab_named_the_month_asked_for_is_read(seeded):
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(titles=('ديسمبر 2026',)), year='2026', month='12')
+    assert response.status_code == 200
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+
+
+def test_a_single_tab_with_no_month_in_its_name_is_read(seeded):
+    """A tab called Sheet1 says nothing about the month, and silence is not a refusal: the caller stated it."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(titles=('Sheet1',)), year='2026', month='12')
+    assert response.status_code == 200
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text

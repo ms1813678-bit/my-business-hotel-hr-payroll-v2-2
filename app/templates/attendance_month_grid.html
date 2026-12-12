@@ -15,6 +15,7 @@
 <section class="notice">
   <h2>تعذر قراءة الشيت</h2>
   <p>{{ grid.refusal }}</p>
+  {% if grid.sheet %}<p><span>اسم الشيت:</span> <bdi data-no-translate>{{ grid.sheet }}</bdi></p>{% endif %}
   {% if grid.issues %}
   <p><span>الشيتات اللي فيها نفس أعمدة الأيام:</span> {% for name in grid.issues %}<bdi data-no-translate>{{ name }}</bdi>{% if not loop.last %}<span>،</span> {% endif %}{% endfor %}</p>
   {% endif %}

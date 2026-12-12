@@ -8625,3 +8625,13 @@ EN['قبل حفظ المخالصة لازم تأكيد إنك راجعت الت�
 ZH['قبل حفظ المخالصة لازم تأكيد إنك راجعت التنبيهات الظاهرة فوق.']='保存结算前，请确认你已复核上方显示的提醒。'
 EN['أقرّ إني راجعت التنبيهات الظاهرة فوق قبل الحساب']='I confirm I reviewed the alerts shown above before the calculation'
 ZH['أقرّ إني راجعت التنبيهات الظاهرة فوق قبل الحساب']='我确认在计算前已复核上方显示的提醒'
+
+# A single tab whose own name states another month or year is refused, not read silently (12 Dec 2026).
+EN.update({
+    'اسم الشيت:': 'Sheet name:',
+    'اسم الشيت بيقول شهر أو سنة غير اللي اخترته، والأرقام اللي جوّه بتاعة الشهر اللي اسمه. اختر الشهر اللي اسم الشيت بيقوله، أو ارفع شيت الشهر اللي انت عايزه.': "The sheet's name states a month or a year other than the one you chose, and the numbers in it are that month's. Choose the month the sheet's name states, or upload the sheet for the month you want.",
+})
+ZH.update({
+    'اسم الشيت:': '表格名称：',
+    'اسم الشيت بيقول شهر أو سنة غير اللي اخترته، والأرقام اللي جوّه بتاعة الشهر اللي اسمه. اختر الشهر اللي اسم الشيت بيقوله، أو ارفع شيت الشهر اللي انت عايزه.': '表格名称所写的月份或年份与你选择的不一致，其中的数字属于该月份。请选择表格名称所示的月份，或上传你想要月份的表格。',
+})

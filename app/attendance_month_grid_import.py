@@ -42,6 +42,11 @@ _YEAR_IN_NAME = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)')
 MONTH_NOT_NAMED = 'حدد شهر الشيت وسنته قبل الرفع: القارئ مش بيستنتج الشهر من الملف.'
 SHEET_NOT_NAMED_FOR_MONTH = ('الشيت فيه أكتر من شهر بنفس عدد أعمدة الأيام، ومفيش شيت باسم الشهر اللي اخترته. '
                              'ارفع شيت الشهر لوحده أو سمّي الشيت باسم الشهر.')
+# One sheet, and its own name states another month or another year than the one the caller chose. The register is
+# read for the month the caller states, so this is a refusal and not a warning: the numbers in the file are that
+# other month's, and counting them on this month is a payroll error, not a reading preference (12 Dec 2026).
+SHEET_NAMED_ANOTHER_MONTH = ('اسم الشيت بيقول شهر أو سنة غير اللي اخترته، والأرقام اللي جوّه بتاعة الشهر اللي اسمه. '
+                            'اختر الشهر اللي اسم الشيت بيقوله، أو ارفع شيت الشهر اللي انت عايزه.')
 
 
 def month_grid_shape(payload):
@@ -93,6 +98,27 @@ def sheet_for_month(names, year, month):
     return matched[0] if len(matched) == 1 else None
 
 
+def sheet_names(payload):
+    """Every sheet title in the upload, in order, without reading a day of it."""
+    return tuple(name for name, _length in scan_month_grid(payload))
+
+
+def named_another_month(name, year, month):
+    """Whether one sheet's own title states a month or a year other than the one the caller chose.
+
+    A title that names neither ("Sheet1") says nothing and is not a refusal. A title that names the same month and
+    year corroborates the caller. A title that names another month, or another year, is refused: the file is that
+    month's register and its numbers must not be counted on this one.
+    """
+    named_month = month_from_sheet_name(name)
+    years = {int(found.group(0)) for found in _YEAR_IN_NAME.finditer(str(name))}
+    if named_month is None and not years:
+        return False
+    if named_month is not None and named_month != month:
+        return True
+    return bool(years) and year not in years
+
+
 def _read_grid(payload, source_identity, year, month):
     """Read the month, naming the one sheet that carries it when the workbook holds several months."""
     try:
@@ -142,6 +168,13 @@ def build_grid_view(db, payload, *, source_identity, year=None, month=None):
 
     if year is None or month is None:
         return _refused('month_not_named', MONTH_NOT_NAMED, year=year, month=month)
+    try:
+        titles = sheet_names(payload)
+    except MonthGridStructureError:
+        titles = ()
+    if len(titles) == 1 and named_another_month(titles[0], year, month):
+        return _refused('sheet_named_another_month', SHEET_NAMED_ANOTHER_MONTH, year=year, month=month,
+                        sheet=titles[0])
     try:
         evidence = _read_grid(payload, source_identity, year, month)
     except MonthGridStructureError as exc:
