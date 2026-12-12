@@ -156,14 +156,23 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 والبصمة، المطابقة الشهرية، ملف القسم (تصدير ⇒ تعبئة ⇒ إرجاع ⇒ استيراد)، قرار HR في كل يوم مفتوح، اعتماد الشهر،
 إنشاء المسير واعتماده وإرساله للمالية، اعتماد الكشف بحساب finance، ثم قسيمة PDF في `/downloads/payslip.pdf`.
 
-**إمتى تشغّله:** بعد أي تغيير في الحضور أو المطابقة أو اعتماد الشهر أو مسار الرواتب، على قاعدة قبول منفصلة — مش على
+**إمتى تشغّله:** بعد أي تغيير في الحضور أو المطابقة أو اعتماد الشهر أو مسار الرواتب، وعلى قاعدة قبول منفصلة — مش على
 قاعدة الفندق.
 
-**إيه اللي محتاجه:** قاعدة اسمها فيه علامة اختبار، ومهاجرة على `head`، وموظف واحد `MY-0001` في قسم `Front Desk`،
-وقسم `Security` نشط (المطابقة بترفض من غيره)، وحسابين `hr-admin` و`finance-admin`، وبذرة البيانات المدعومة:
+**الخطوات الفعلية من قاعدة فاضية (اتأكدت على قاعدة نضيفة، مش من الذاكرة):**
 
 ```
-MYHOTEL_ACCEPTANCE_SEED=1 DATABASE_URL=postgresql+psycopg://.../myhotel_acceptance \
-    python scripts/seed_acceptance_data.py --month 2026-11
-DATABASE_URL=postgresql+psycopg://.../myhotel_acceptance python scripts/acceptance_journey.py
+createdb acc_test
+DATABASE_URL=postgresql+psycopg://.../acc_test SESSION_SECRET=<أي سر> APP_ENV=test python -m alembic upgrade head
+python scripts/acceptance_journey.py --database-url postgresql+psycopg://.../acc_test
 ```
+
+- **المهاجرة (`alembic upgrade head`) لازمة قبل السكربت.** السكربت ما بيعملش ترحيل.
+- **مش محتاج `create_admin.py`** ولا `PYTHONPATH` ولا `MYHOTEL_ACCEPTANCE_SEED` في البيئة: السكربت بيضيف مسار الريبو
+  بنفسه، وبيعمل الحسابين (`hr-admin` نظام، `finance-admin` مالية) وقسم `Front Desk` وقسم `Security` نشط والموظف
+  `MY-0001` وفترة خدمته لو مش موجودين، وبعدها بينادي السيدر المدعوم لشهر 2026-11.
+- **بيرفض** أي قاعدة اسمه ما فيهوش علامة اختبار (test / acceptance / synthetic / probe / demo)، وبيرفض قاعدة فيها مسير
+  رواتب بالفعل للشهر — يعني التشغيل التاني على نفس القاعدة بيقف برسالة، مش بيكسر.
+- **أي رد مش 200/303** بيطبع رقم الخطوة والمسار والحالة و**نص الرفض بالحرف**، وبعدها يخرج بكود فشل 1. الرفض هو الإجابة،
+  ومش بيتخطى بتزويق بيانات.
+- آخر سطر بيطبع حالة المسير، عدد الأيام المعتمدة، والصافي والأساسي، ومسار القسيمة.
