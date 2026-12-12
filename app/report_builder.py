@@ -1605,8 +1605,7 @@ def build_report(db: Session, selection: ReportSelection, today: date | None = N
         asked = (selection.start_date or start, selection.end_date or end)
         if asked != (start, end):
             raise ValueError(
-                "التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، "
-                "أو امسح التواريخ لاستخدام الفترة."
+                "التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، أو امسح التواريخ لاستخدام الفترة."
             )
     partial = partial_payroll_months(selection, start, end)
     if partial:

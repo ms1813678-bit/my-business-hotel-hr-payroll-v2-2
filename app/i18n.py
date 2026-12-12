@@ -3751,6 +3751,18 @@ ZH.update({
     "راحة أسبوعية": "每周休息",
 })
 
+# Two refusals the app raises in Arabic and the screens print: a new-year leave before the previous year's reviewed
+# close, and report dates that disagree with the chosen period. Both were Arabic only (12 Dec 2026).
+EN.update({"قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات وبعدين أكّد الطلب.":
+           "Before a leave in a new year can be confirmed, the previous year needs a reviewed close. Review the year "
+           "close on the leave screen, then confirm the request."})
+ZH.update({"قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات وبعدين أكّد الطلب.":
+           "在确认新一年的休假之前，上一年度需要先完成已复核的结账。请在休假页面复核年度结账，然后确认申请。"})
+EN.update({"التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، أو امسح التواريخ لاستخدام الفترة.":
+           "The dates asked for disagree with the chosen period. Choose a custom period to use the dates, or clear the "
+           "dates to use the period."})
+ZH.update({"التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، أو امسح التواريخ لاستخدام الفترة.":
+           "所选日期与所选期间不一致。请选择自定义期间以使用这些日期，或清除日期以使用该期间。"})
 EN.update({"{n} محاولة دخول فاشلة": "{n} failed login attempts"})
 ZH.update({"{n} محاولة دخول فاشلة": "{n} 次登录尝试失败"})
 # The audit row for repeated failures says the count and that the account was not locked; it needs the same two

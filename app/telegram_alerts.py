@@ -48,7 +48,7 @@ _MESSAGES = {
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败,已锁定 {minutes} 分钟。如果不是本人操作,请关注系统并更改密码。",
     },
     "login_repeated_failures": {
-        "ar": "تنبيه أمني - {app}: {attempts} محاولة دخول فاشلة متتالية لاسم المستخدم «{username}» في {at}. الحساب غير مقفول، لكن الدخول من نفس الجهاز أصبح أبطأ بعد كل محاولة. إذا لم تكن أنت، غيّر كلمة المرور.",
+        "ar": "تنبيه أمني - {app}: {attempts} متتالية لاسم المستخدم «{username}» في {at}. الحساب غير مقفول، لكن الدخول من نفس الجهاز أصبح أبطأ بعد كل محاولة. إذا لم تكن أنت، غيّر كلمة المرور.",
         "en": "Security alert - {app}: {attempts} consecutive failed sign-in attempts for user \"{username}\" at {at}. The account is not locked; sign-in from the same address is slower after each attempt. If this was not you, change the password.",
         "zh": "安全提醒 - {app}:用户“{username}”于 {at} 连续 {attempts} 次登录失败。账户未被锁定,但同一地址的登录会逐次变慢。如果不是本人操作,请更改密码。",
     },

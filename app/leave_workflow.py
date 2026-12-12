@@ -287,8 +287,8 @@ def confirm_leave(db: Session, record: LeaveRecord, actor: str, *, identity: dic
             if str(refusal) != 'Reviewed year-transition checkpoint required before next-year earning.':
                 raise
             raise ValueError(
-                'قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات '
-                'وبعدين أكّد الطلب.') from refusal
+                'قبل تأكيد إجازة في سنة جديدة، لازم إقفال مُراجَع للسنة السابقة. راجع إقفال السنة من شاشة الإجازات وبعدين أكّد الطلب.'
+            ) from refusal
         # A new deduction above the days available is HR's decision, not a silent negative balance. The check lives here,
         # in the service, so every entry point obeys it; the screen only asks the question (9 Dec 2026).
         needed = Decimal(record.charged_days)
