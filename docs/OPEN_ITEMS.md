@@ -948,3 +948,26 @@ error rather than interpreted, and identity is matched on the code exactly, neve
 
 Two consequences for whoever builds it: the reader needs a new day-worked-without-a-punch path in the attendance model
 (the owner's answer, not an inference), and the shape check has to accept a monthly grid instead of a punch header.
+
+## After delivery, item RPT-1: the report refuses with a generic sentence, and the specific one dies on the way to the screen
+
+Status: measured, not fixed. Recorded here on 12 Dec 2026, after delivery, so that nothing is added to the delivery head
+`05b1a37e`.
+
+`app/report_builder.py:1605-1608` raises a specific refusal when the dates a caller asked for disagree with the period
+they chose: «التواريخ المطلوبة تخالف الفترة المختارة. اختر «فترة مخصصة» لاستخدام التواريخ، أو امسح التواريخ لاستخدام
+الفترة.» `app/main.py:5287-5288` catches it as a bare `ValueError` and redirects to `/reports?error=dates`, and
+`app/templates/reports.html:14` prints the generic «تعذر إنشاء التقرير. راجع التاريخين وحاول مرة أخرى.» So the sentence
+the code went to the trouble of writing never reaches the reader, and the reader is told to check the dates without being
+told how to fix them.
+
+Measured on 12 Dec 2026: a December request sent with «هذا الشهر» answers 303 to `?error=dates`, and the page carries no
+«فترة مخصصة» at all.
+
+What it needs: carry the refusal through the redirect the way `partial_month` already carries the months it names
+(`app/main.py:5280-5286`), print that sentence instead of the generic one, and add a test that asserts the rendered page
+contains the specific phrase rather than the code. The sentence already has English and Chinese catalog entries (added
+with `05b1a37e`), so printing it needs no new translation.
+
+The same shape is worth checking in the other `except ValueError` handlers on the report routes: a refusal that is
+swallowed into a shared code loses its reason, which is the failure this entry is about.
