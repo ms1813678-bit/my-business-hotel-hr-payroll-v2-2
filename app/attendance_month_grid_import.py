@@ -41,8 +41,10 @@ _YEAR_IN_NAME = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)')
 # "10-2026", "2026-10", "11/2026", "11.2026". A tab named this way states its month as plainly as "أكتوبر" does, and
 # reading it as the chosen month counted October's numbers on November (13 Dec 2026). A number that is not 1..12 is
 # not a month, and a name with no four-digit year ("Sheet1") still says nothing about the month.
-_MONTH_THEN_YEAR = re.compile(r'(?<!\d)(\d{1,2})\s*[-/._]\s*((?:19|20)\d{2})(?!\d)')
-_YEAR_THEN_MONTH = re.compile(r'(?<!\d)((?:19|20)\d{2})\s*[-/._]\s*(\d{1,2})(?!\d)')
+# A space counts as a separator ("10 2026"), because a period is written that way too; the month digits must not be
+# glued to a word, so "Sheet1 2026" stays a name that says nothing about the month.
+_MONTH_THEN_YEAR = re.compile(r'(?<![\w])(\d{1,2})\s*[-/._\s]\s*((?:19|20)\d{2})(?!\d)')
+_YEAR_THEN_MONTH = re.compile(r'(?<![\w])((?:19|20)\d{2})\s*[-/._\s]\s*(\d{1,2})(?!\d)')
 
 # Refusals this module owns. A sentence is the whole message: the code travels beside it for the tests.
 MONTH_NOT_NAMED = 'حدد شهر الشيت وسنته قبل الرفع: القارئ مش بيستنتج الشهر من الملف.'
@@ -53,6 +55,10 @@ SHEET_NOT_NAMED_FOR_MONTH = ('الشيت فيه أكتر من شهر بنفس ع
 # other month's, and counting them on this month is a payroll error, not a reading preference (12 Dec 2026).
 SHEET_NAMED_ANOTHER_MONTH = ('اسم الشيت بيقول شهر أو سنة غير اللي اخترته، والأرقام اللي جوّه بتاعة الشهر اللي اسمه. '
                             'اختر الشهر اللي اسم الشيت بيقوله، أو ارفع شيت الشهر اللي انت عايزه.')
+# More than one tab names the month asked for. The reader cannot tell which of them is the month, and picking one is
+# the guess it exists to refuse; the sentence has to say that, not that no tab matched (13 Dec 2026).
+SHEET_NAMED_MORE_THAN_ONCE = ('أكتر من تاب اسمه الشهر اللي اخترته، ومش هينفع أختار واحد منهم. '
+                              'ارفع تاب الشهر المطلوب لوحده.')
 
 
 def month_grid_shape(payload):
@@ -87,12 +93,8 @@ def employee_directory(db):
                  for employee in employees)
 
 
-def sheet_for_month(names, year, month):
-    """The one sheet in the workbook that names the month the caller asked for, or None.
-
-    None is the answer for no match and for two matches alike: a file that names the same month twice cannot
-    say which tab is the month, and picking the first one is the guess this reader exists to refuse.
-    """
+def matching_sheets(names, year, month):
+    """Every sheet whose own name states the month and year the caller asked for, in the workbook's order."""
     matched = []
     for name in names:
         numbered = numbered_month_in_name(name)
@@ -106,6 +108,16 @@ def sheet_for_month(names, year, month):
         if years and year not in years:
             continue
         matched.append(name)
+    return matched
+
+
+def sheet_for_month(names, year, month):
+    """The one sheet in the workbook that names the month the caller asked for, or None.
+
+    None is the answer for no match and for two matches alike: a file that names the same month twice cannot
+    say which tab is the month, and picking the first one is the guess this reader exists to refuse.
+    """
+    matched = matching_sheets(names, year, month)
     return matched[0] if len(matched) == 1 else None
 
 
@@ -205,8 +217,13 @@ def build_grid_view(db, payload, *, source_identity, year=None, month=None):
         evidence = _read_grid(payload, source_identity, year, month)
     except MonthGridStructureError as exc:
         if exc.reason == 'ambiguous_month_sheet':
+            sheets = tuple(exc.details.get('sheets', ()))
+            matched = matching_sheets(sheets, year, month)
+            if len(matched) >= 2:
+                return _refused('sheet_named_more_than_once', SHEET_NAMED_MORE_THAN_ONCE, year=year, month=month,
+                                issues=tuple(matched))
             return _refused('ambiguous_month_sheet', SHEET_NOT_NAMED_FOR_MONTH, year=year, month=month,
-                            issues=tuple(exc.details.get('sheets', ())))
+                            issues=sheets)
         return _refused(exc.reason, str(exc).split(': ', 1)[-1], year=year, month=month)
     resolution = resolve_month_grid(evidence, employees=employee_directory(db))
     employees = tuple({

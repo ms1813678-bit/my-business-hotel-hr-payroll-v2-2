@@ -471,3 +471,39 @@ def test_a_workbook_with_one_tab_per_numbered_month_reads_the_month_asked_for(se
     assert response.status_code == 200
     assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
     assert '11-2026' in response.text
+
+
+def test_a_numbered_period_with_one_space_is_read_as_that_month(seeded):
+    """«10 2026» is a period written with a space, and it was read as the chosen month (13 Dec 2026)."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('10 2026',)), year='2026', month='11')
+    assert response.status_code == 400
+    assert 'اسم الشيت بيقول شهر أو سنة غير اللي اخترته' in response.text
+
+
+def test_a_numbered_period_with_one_space_for_the_month_asked_for_is_read(seeded):
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('11 2026',)), year='2026', month='11')
+    assert response.status_code == 200
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+
+
+def test_a_tab_name_that_glues_a_word_to_the_number_is_not_a_month(seeded):
+    """«Sheet1 2026» is a sheet number and a year, not January: a space must not turn a neutral name into a month."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('Sheet1 2026',)), year='2026', month='11')
+    assert response.status_code == 200
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+
+
+def test_two_tabs_that_both_name_the_month_asked_for_say_so(seeded):
+    """The refusal was right and its sentence was not: it said no tab matched while two did (13 Dec 2026)."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('11-2026', '11.2026')), year='2026', month='11')
+    assert response.status_code == 400
+    assert 'أكتر من تاب اسمه الشهر اللي اخترته' in response.text
+    assert 'مفيش شيت باسم الشهر اللي اخترته' not in response.text
