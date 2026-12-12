@@ -974,8 +974,7 @@ swallowed into a shared code loses its reason, which is the failure this entry i
 
 ## After delivery, item GRID-1: two ways the register screen's tests can pass without measuring anything
 
-Status: measured, not fixed. Recorded here on 12 Dec 2026 at the coordinator's instruction, so nothing is added to the
-delivery head `7abdc526`.
+Status: measured, not fixed. Recorded here on 12 Dec 2026, so nothing is added to the delivery head `7abdc526`.
 
 **The purity test reads `<bdi>` as data.** `test_the_register_screen_is_pure_in_each_language` strips every `<bdi>`
 element before it looks for Arabic, because the file's own names and its sheet title are Arabic in every language. That
