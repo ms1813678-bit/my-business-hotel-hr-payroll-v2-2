@@ -168,8 +168,8 @@ python scripts/acceptance_journey.py --database-url postgresql+psycopg://.../acc
 ```
 
 - **المهاجرة (`alembic upgrade head`) لازمة قبل السكربت.** السكربت ما بيعملش ترحيل.
-- **مش محتاج `create_admin.py`** ولا `PYTHONPATH` ولا `MYHOTEL_ACCEPTANCE_SEED` في البيئة: السكربت بيضيف مسار الريبو
-  بنفسه، وبيعمل الحسابين (`hr-admin` نظام، `finance-admin` مالية) وقسم `Front Desk` وقسم `Security` نشط والموظف
+- **مش محتاج `create_admin.py`** ولا `PYTHONPATH` ولا `MYHOTEL_ACCEPTANCE_SEED` في البيئة، ولا تشغيله من جذر الريبو:
+  السكربت بيضيف مسار الريبو بنفسه **وبيغيّر مجلد العمل لجذر الريبو** (ملفات `app/static` نسبية للجذر)، وبيعمل الحسابين (`hr-admin` نظام، `finance-admin` مالية) وقسم `Front Desk` وقسم `Security` نشط والموظف
   `MY-0001` وفترة خدمته لو مش موجودين، وبعدها بينادي السيدر المدعوم لشهر 2026-11.
 - **بيرفض** أي قاعدة اسمه ما فيهوش علامة اختبار (test / acceptance / synthetic / probe / demo)، وبيرفض قاعدة فيها مسير
   رواتب بالفعل للشهر — يعني التشغيل التاني على نفس القاعدة بيقف برسالة، مش بيكسر.

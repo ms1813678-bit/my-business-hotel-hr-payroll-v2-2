@@ -26,7 +26,11 @@ from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# The app is imported from this checkout whatever directory the walk is started in, and its static and media paths are
+# relative to the repository root, so both are set before anything imports the app.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+os.chdir(REPO_ROOT)
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 PASSWORD = "Acceptance-Password-123!"
