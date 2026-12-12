@@ -430,3 +430,44 @@ def test_a_single_tab_with_no_month_in_its_name_is_read(seeded):
         response = post_upload(client, build(titles=('Sheet1',)), year='2026', month='12')
     assert response.status_code == 200
     assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+
+
+def test_a_single_tab_named_by_a_numbered_month_is_refused_when_it_is_another_month(seeded):
+    """A tab called «10-2026» is October, and it was read as November (13 Dec 2026).
+
+    The refusal checked month names only, so a numbered month said nothing, the year matched, and October's numbers
+    were counted on November. The name states the month as plainly as «أكتوبر» does.
+    """
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('10-2026',)), year='2026', month='11')
+    assert response.status_code == 400
+    assert 'اسم الشيت بيقول شهر أو سنة غير اللي اخترته' in response.text
+    assert '10-2026' in response.text
+
+
+def test_a_single_tab_named_by_the_numbered_month_asked_for_is_read(seeded):
+    for title in ('11-2026', '2026-11', '11.2026'):
+        with TestClient(main.app) as client:
+            login(client)
+            response = post_upload(client, build(days=30, titles=(title,)), year='2026', month='11')
+        assert response.status_code == 200, title
+        assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text, title
+
+
+def test_a_numbered_month_in_another_year_is_refused(seeded):
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('11-2025',)), year='2026', month='11')
+    assert response.status_code == 400
+    assert 'اسم الشيت بيقول شهر أو سنة غير اللي اخترته' in response.text
+
+
+def test_a_workbook_with_one_tab_per_numbered_month_reads_the_month_asked_for(seeded):
+    """Several tabs, each named by its number: the tab for the month asked for is the one read, not the first."""
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(days=30, titles=('10-2026', '11-2026')), year='2026', month='11')
+    assert response.status_code == 200
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+    assert '11-2026' in response.text

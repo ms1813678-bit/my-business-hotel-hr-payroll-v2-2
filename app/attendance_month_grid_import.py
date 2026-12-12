@@ -37,6 +37,12 @@ from app.models import Employee, EmployeeServicePeriod
 # A year written inside a sheet name ("Jan 2025", "يناير 2026"). A tab that names a different year is not the
 # month the caller asked for, whatever its month name says: the 2026 load is exactly where that would slip.
 _YEAR_IN_NAME = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)')
+# A month written as a number beside a four-digit year, in either order and with the separators a person uses:
+# "10-2026", "2026-10", "11/2026", "11.2026". A tab named this way states its month as plainly as "أكتوبر" does, and
+# reading it as the chosen month counted October's numbers on November (13 Dec 2026). A number that is not 1..12 is
+# not a month, and a name with no four-digit year ("Sheet1") still says nothing about the month.
+_MONTH_THEN_YEAR = re.compile(r'(?<!\d)(\d{1,2})\s*[-/._]\s*((?:19|20)\d{2})(?!\d)')
+_YEAR_THEN_MONTH = re.compile(r'(?<!\d)((?:19|20)\d{2})\s*[-/._]\s*(\d{1,2})(?!\d)')
 
 # Refusals this module owns. A sentence is the whole message: the code travels beside it for the tests.
 MONTH_NOT_NAMED = 'حدد شهر الشيت وسنته قبل الرفع: القارئ مش بيستنتج الشهر من الملف.'
@@ -89,6 +95,11 @@ def sheet_for_month(names, year, month):
     """
     matched = []
     for name in names:
+        numbered = numbered_month_in_name(name)
+        if numbered is not None:
+            if numbered == (month, year):
+                matched.append(name)
+            continue
         if month_from_sheet_name(name) != month:
             continue
         years = {int(found.group(0)) for found in _YEAR_IN_NAME.finditer(str(name))}
@@ -103,6 +114,18 @@ def sheet_names(payload):
     return tuple(name for name, _length in scan_month_grid(payload))
 
 
+def numbered_month_in_name(name):
+    """(month, year) when the sheet's own name states the month as a number beside a four-digit year, else None."""
+    text = str(name)
+    for pattern, month_first in ((_MONTH_THEN_YEAR, True), (_YEAR_THEN_MONTH, False)):
+        for found in pattern.finditer(text):
+            first, second = int(found.group(1)), int(found.group(2))
+            month_number, year_number = (first, second) if month_first else (second, first)
+            if 1 <= month_number <= 12:
+                return month_number, year_number
+    return None
+
+
 def named_another_month(name, year, month):
     """Whether one sheet's own title states a month or a year other than the one the caller chose.
 
@@ -110,6 +133,9 @@ def named_another_month(name, year, month):
     year corroborates the caller. A title that names another month, or another year, is refused: the file is that
     month's register and its numbers must not be counted on this one.
     """
+    numbered = numbered_month_in_name(name)
+    if numbered is not None:
+        return numbered != (month, year)
     named_month = month_from_sheet_name(name)
     years = {int(found.group(0)) for found in _YEAR_IN_NAME.finditer(str(name))}
     if named_month is None and not years:
