@@ -507,3 +507,17 @@ def test_two_tabs_that_both_name_the_month_asked_for_say_so(seeded):
     assert response.status_code == 400
     assert 'أكتر من تاب اسمه الشهر اللي اخترته' in response.text
     assert 'مفيش شيت باسم الشهر اللي اخترته' not in response.text
+
+
+def test_a_sheet_number_and_a_year_in_the_name_are_not_a_month(seeded):
+    """«Sheet 1 2026» and «أسبوع 12 2026» are numbering, not January or December (13 Dec 2026).
+
+    The spaced period was read anywhere in the name, so a sheet number or a week number beside a year became a month
+    and the upload was refused as the wrong month. A space now counts only when the whole name is the two numbers.
+    """
+    for title in ('Sheet 1 2026', 'أسبوع 12 2026', 'Week 12 2026'):
+        with TestClient(main.app) as client:
+            login(client)
+            response = post_upload(client, build(days=30, titles=(title,)), year='2026', month='11')
+        assert response.status_code == 200, title
+        assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text, title

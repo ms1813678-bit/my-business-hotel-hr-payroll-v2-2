@@ -41,10 +41,13 @@ _YEAR_IN_NAME = re.compile(r'(?<!\d)(?:19|20)\d{2}(?!\d)')
 # "10-2026", "2026-10", "11/2026", "11.2026". A tab named this way states its month as plainly as "أكتوبر" does, and
 # reading it as the chosen month counted October's numbers on November (13 Dec 2026). A number that is not 1..12 is
 # not a month, and a name with no four-digit year ("Sheet1") still says nothing about the month.
-# A space counts as a separator ("10 2026"), because a period is written that way too; the month digits must not be
-# glued to a word, so "Sheet1 2026" stays a name that says nothing about the month.
-_MONTH_THEN_YEAR = re.compile(r'(?<![\w])(\d{1,2})\s*[-/._\s]\s*((?:19|20)\d{2})(?!\d)')
-_YEAR_THEN_MONTH = re.compile(r'(?<![\w])((?:19|20)\d{2})\s*[-/._\s]\s*(\d{1,2})(?!\d)')
+_MONTH_THEN_YEAR = re.compile(r'(?<![\w])(\d{1,2})\s*[-/._]\s*((?:19|20)\d{2})(?!\d)')
+_YEAR_THEN_MONTH = re.compile(r'(?<![\w])((?:19|20)\d{2})\s*[-/._]\s*(\d{1,2})(?!\d)')
+# A period can also be written with a space between the two numbers ("10 2026"), but a space is how a sheet's own
+# numbering reads too: "Sheet 1 2026" is a sheet number and a year, "أسبوع 12 2026" is a week, and neither is a month.
+# So the spaced form counts only when the whole name, with its edges trimmed, is the two numbers and nothing else.
+_SPACED_MONTH_FIRST = re.compile(r'^(\d{1,2})\s+((?:19|20)\d{2})$')
+_SPACED_YEAR_FIRST = re.compile(r'^((?:19|20)\d{2})\s+(\d{1,2})$')
 
 # Refusals this module owns. A sentence is the whole message: the code travels beside it for the tests.
 MONTH_NOT_NAMED = 'حدد شهر الشيت وسنته قبل الرفع: القارئ مش بيستنتج الشهر من الملف.'
@@ -129,6 +132,15 @@ def sheet_names(payload):
 def numbered_month_in_name(name):
     """(month, year) when the sheet's own name states the month as a number beside a four-digit year, else None."""
     text = str(name)
+    whole = text.strip()
+    for pattern, month_first in ((_SPACED_MONTH_FIRST, True), (_SPACED_YEAR_FIRST, False)):
+        found = pattern.match(whole)
+        if found is None:
+            continue
+        first, second = int(found.group(1)), int(found.group(2))
+        month_number, year_number = (first, second) if month_first else (second, first)
+        if 1 <= month_number <= 12:
+            return month_number, year_number
     for pattern, month_first in ((_MONTH_THEN_YEAR, True), (_YEAR_THEN_MONTH, False)):
         for found in pattern.finditer(text):
             first, second = int(found.group(1)), int(found.group(2))
