@@ -364,3 +364,26 @@ def test_a_fingerprint_report_keeps_its_own_reader_even_though_it_carries_day_nu
     assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' not in response.text
     assert counts()[0] == before[0] + 1
     _clear_import_month(2026, 10)
+
+
+@pytest.mark.parametrize('language', ('en', 'zh'))
+def test_the_register_screen_is_pure_in_each_language(seeded, language):
+    """The register's screen is new, and a new screen is where an Arabic-only sentence reaches the other two.
+
+    The page is drawn by a POST, so the GET page-purity list never sees it: every sentence on it is checked here,
+    in the language the reader chose, on the same upload the Arabic page is built from.
+    """
+    with TestClient(main.app) as client:
+        login(client)
+        client.cookies.set('my_hr_language', language)
+        page = client.get('/attendance/import')
+        response = client.post('/attendance/import',
+                               data={'csrf_token': token(page), 'source_type': 'program_report',
+                                     'grid_year': '2026', 'grid_month': '12'},
+                               files={'file': ('attendance.xlsx', build())}, follow_redirects=False)
+    assert response.status_code == 200
+    # The employee names and the sheet name are the file's own data and are Arabic whatever the page language is:
+    # they sit inside <bdi>, which is where the page keeps what it must not translate. Everything else is a sentence.
+    sentences = re.sub(r'<bdi[^>]*>.*?</bdi>', '', response.text, flags=re.S)
+    arabic = re.findall(r'[\u0600-\u06FF]+', sentences)
+    assert not arabic, f"{language} page carries Arabic: {arabic[:5]}"
