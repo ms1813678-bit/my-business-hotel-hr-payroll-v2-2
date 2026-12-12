@@ -218,9 +218,23 @@ if [ "${#reason_tests[@]}" -eq 0 ]; then
 fi
 echo "derived test files: ${#reason_tests[@]}"
 reason_log=$(mktemp)
-if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
-     SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
-     PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_tests[@]}" >"$reason_log" 2>&1; then
+# One pytest process per chunk of files. The whole list in one process needs more memory than this machine has: the
+# 198-file list was killed by the OOM killer at 1.48 GB with the run at 98%, and a killed run prints no result line, so
+# the gate read like one that did nothing (12 Dec 2026). Same files, same coverage, a fresh process per chunk.
+reason_chunk=40
+reason_failed=0
+reason_chunks=0
+for ((reason_i = 0; reason_i < ${#reason_tests[@]}; reason_i += reason_chunk)); do
+  reason_chunks=$((reason_chunks + 1))
+  reason_slice=("${reason_tests[@]:reason_i:reason_chunk}")
+  echo "  chunk ${reason_chunks}: ${#reason_slice[@]} file(s)" >>"$reason_log"
+  if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432/postgres}" \
+       SESSION_SECRET="${SESSION_SECRET:-x0123456789abcdef0123456789abcdef}" APP_ENV=test \
+       PYTHONPATH="$(pwd)" "${PYTHON:-python3}" -m pytest -q "${reason_slice[@]}" >>"$reason_log" 2>&1; then
+    reason_failed=1
+  fi
+done
+if [ "$reason_failed" -ne 0 ]; then
   echo "FAIL: a test file that reads the reason table did not pass. Its own output follows:"
   sed 's/^/  /' "$reason_log"
   # Some of these failures do not reproduce. Before rerunning anything, read docs/known-flakes.md and save this run's
@@ -228,16 +242,22 @@ if ! DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@127.0.0.1:55432
   echo "  (if this failure does not reproduce, save this log under docs/gate-failures/ and add it to docs/known-flakes.md)"
   status=1
 fi
-reason_line=$(grep -E '[0-9]+ (passed|failed)' "$reason_log" | tail -1)
-echo "reason-table tests: ${reason_line:-no result line}"
-# The count above is what PASSED, not what was collected: one test failing makes it one lower while the collection is
-# unchanged. Print the collected number beside it so a failure is never read as a test that disappeared (12 Dec 2026).
-reason_collected=$(printf '%s\n' "$reason_line" | awk '{sum = 0;
-  for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+$/ && $(i + 1) ~ /^(passed|failed|skipped|error|errors),?$/) sum += $i;
-  print sum}')
-echo "reason-table collected: ${reason_collected:-unknown} (collected = passed + failed + skipped; this is what the list holds)"
-reason_passed=$(printf '%s' "$reason_line" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' || true)
-tests_run=$((tests_run + ${reason_passed:-0}))
+reason_count() {
+  grep -oE "[0-9]+ $1" "$reason_log" | grep -oE '^[0-9]+' | awk '{s += $1} END {print s + 0}'
+}
+reason_passed=$(reason_count passed)
+reason_failed_n=$(reason_count failed)
+reason_skipped=$(reason_count skipped)
+# The count that matters is what PASSED beside what was COLLECTED: one test failing makes the first one lower while the
+# collection is unchanged, and a failure must never be read as a test that disappeared (12 Dec 2026).
+reason_collected=$((reason_passed + reason_failed_n + reason_skipped))
+if [ "$reason_collected" -eq 0 ]; then
+  echo "reason-table tests: no result line"
+else
+  echo "reason-table tests: ${reason_passed} passed, ${reason_failed_n} failed, ${reason_skipped} skipped in ${reason_chunks} chunk(s)"
+fi
+echo "reason-table collected: ${reason_collected} (collected = passed + failed + skipped; this is what the list holds)"
+tests_run=$((tests_run + reason_passed))
 files_checked=$((files_checked + ${#reason_tests[@]}))
 rm -f "$reason_log"
 

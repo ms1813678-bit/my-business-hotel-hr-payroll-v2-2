@@ -1026,7 +1026,7 @@ def test_the_run_header_calls_a_carried_amount_carried_not_a_rounding_difference
     # The carry is named as a carry, in the header, with its own figure.
     carried = re.search(r'data-total="carried">([^<]+)<', page.text)
     assert carried, "the header names no carried amount"
-    assert Decimal(carried.group(1).replace(",", "")) == Decimal("500")
+    assert Decimal(carried.group(1).replace(",", "")) == Decimal(500)
     assert "مرحَّل إلى الشهر التالي" in page.text
     # And it is no longer called rounding.
     assert "فرق التقريب" not in page.text
@@ -1034,7 +1034,7 @@ def test_the_run_header_calls_a_carried_amount_carried_not_a_rounding_difference
     with client.test_session_factory() as db:
         items = db.scalars(select(PayrollItem).where(PayrollItem.payroll_run_id == run_id)).all()
         earn, ded, net, printed_carried = printed_totals(items)
-    assert (net, printed_carried) == (Decimal("0"), Decimal("500"))
+    assert (net, printed_carried) == (Decimal(0), Decimal(500))
     # The register's own equation still closes: earnings - deductions + carried = net, so the register and the
     # report print the same row they printed before this change. The earnings and deductions are read off the item
     # (the fixture employee carries allowance rows of its own), so the equation is the assertion, not the totals.
