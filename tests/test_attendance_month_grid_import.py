@@ -1,0 +1,335 @@
+"""The monthly attendance register reaches the import path, and the punch importer keeps its own files.
+
+Every workbook here is built by this file, never the owner's real sheet. The two directions run through the
+same screen the person uses: a blank cell inside a real day column of a known employee inside his service is a
+working day, and a short row, a truncated sheet or an unknown employee is missing evidence that is shown with
+its reason and is never counted as work.
+
+The route tests also prove the two things the wiring must not do: the monthly register is not turned into a
+punch import (no batch, no daily record is written), and a punch file still reaches the punch importer
+untouched. Mutations: forcing `month_grid_shape` to answer 'other' turns the register route tests red (the
+punch importer refuses the file instead of the sheet screen reading it); making `build_grid_view` skip the
+service period turns the outside-service test red; returning the first candidate sheet in `sheet_for_month`
+instead of refusing a file that names no month turns the tab-naming tests red.
+"""
+import re
+from datetime import date, time
+from decimal import Decimal
+from io import BytesIO
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import Workbook
+from openpyxl.styles import PatternFill
+from sqlalchemy import delete, func, select, text
+
+from app import main
+from app.attendance_month_grid import REASONS
+from app.attendance_month_grid_import import (
+    MONTH_NOT_NAMED,
+    SHEET_NOT_NAMED_FOR_MONTH,
+    build_grid_view,
+    month_grid_shape,
+    sheet_for_month,
+)
+from app.db import SessionLocal
+from app.models import (
+    AdminAccount, AdminSession, AttendanceDailyRecord, AttendanceImportBatch, AttendanceMonth, AttendancePunch,
+    Department, Employee, EmployeeServicePeriod,
+)
+from app.security import hash_password
+
+PASSWORD = 'Synthetic-Only-Login-1102!'
+CODES = ('SYN-GRID-1', 'SYN-GRID-2', 'SYN-GRID-3', 'SYN-GRID-9')
+SHORT_ROW_CODE = 'SYN-GRID-2'
+
+
+def workbook(sheets):
+    book = Workbook()
+    first = book.active
+    first.title = sheets[0][0]
+    for row in sheets[0][1]:
+        first.append(row)
+    for title, rows in sheets[1:]:
+        sheet = book.create_sheet(title)
+        for row in rows:
+            sheet.append(row)
+    output = BytesIO()
+    book.save(output)
+    book.close()
+    return output.getvalue()
+
+
+def build(*, days=31, short_rows=(), rows=None, titles=('ديسمبر',)):
+    """A synthetic monthly register: day numbers across the header, one letter or a blank per cell.
+
+    The day cells are coloured, because the hotel colours its grid and a blank cell that is really there is
+    what a working day means. A short row is never written past its cut, so its missing cells are absent, not
+    blank. More than one title writes the same month into several tabs, the way the hotel's workbook carries a
+    tab per month.
+    """
+    marks = rows if rows is not None else [('SYN-GRID-1', 'سامح', {1: 'W', 3: 'A'}),
+                                           ('SYN-GRID-2', 'حسام', {2: 'H'}),
+                                           ('SYN-GRID-3', 'رانيا', {})]
+    head = ['كود', 'الاسم', *range(1, days + 1), 'W', 'A', 'S', 'U', 'H', 'اجمالي']
+    book = Workbook()
+    first = book.active
+    first.title = titles[0]
+    sheets = [first] + [book.create_sheet(title) for title in titles[1:]]
+    for sheet in sheets:
+        for row in (['M.Y. Business Hotel | حضور شهري'], [], head):
+            sheet.append(row)
+        for code, name, codes in marks:
+            values = [code, name, *(codes.get(day) for day in range(1, days + 1)), 0, 0, 0, 0, 0, 0]
+            if code in short_rows:
+                values = values[:7]
+            sheet.append(values)
+            through = 5 if code in short_rows else days
+            for day in range(1, through + 1):
+                sheet.cell(sheet.max_row, 2 + day).fill = PatternFill('solid', fgColor='DDEBF7')
+    output = BytesIO()
+    book.save(output)
+    book.close()
+    return output.getvalue()
+
+
+def _clear_import_month(year, month):
+    """Remove one calendar month's attendance import, so a rerun starts from no import at all.
+
+    The period is the file's own range, not the first of the month: a punch report for one day carries that
+    day, so the month is matched as a range.
+    """
+    first = date(year, month, 1)
+    last = date(year, month, 28)
+    while (last.month == month):
+        try:
+            last = last.replace(day=last.day + 1)
+        except ValueError:
+            break
+    with SessionLocal.begin() as db:
+        # The punches the punch import wrote for this file's employees hang off the batch, so they go first.
+        employee_ids = [i for i, in db.execute(select(Employee.id).where(Employee.code.in_(CODES)))]
+        if employee_ids:
+            db.execute(delete(AttendancePunch).where(AttendancePunch.employee_id.in_(employee_ids)))
+        db.execute(delete(AttendanceMonth).where(AttendanceMonth.period_start >= first,
+                                                 AttendanceMonth.period_start < last))
+        db.execute(delete(AttendanceImportBatch).where(AttendanceImportBatch.period_start >= first,
+                                                       AttendanceImportBatch.period_start < last))
+
+
+def _remove_employee_rows(db, employee_id):
+    """Everything this file's uploads write about one synthetic employee, so the next run starts clean."""
+    db.execute(delete(AttendancePunch).where(AttendancePunch.employee_id == employee_id))
+    db.execute(delete(AttendanceDailyRecord).where(AttendanceDailyRecord.employee_id == employee_id))
+    db.execute(delete(EmployeeServicePeriod).where(EmployeeServicePeriod.employee_id == employee_id))
+    db.execute(delete(Employee).where(Employee.id == employee_id))
+
+
+@pytest.fixture()
+def seeded(monkeypatch):
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
+    created_department = False
+    with SessionLocal.begin() as db:
+        department = db.scalar(select(Department).where(Department.name == 'Synthetic month grid'))
+        if department is None:
+            department = Department(name='Synthetic month grid', active=True)
+            db.add(department)
+            db.flush()
+            created_department = True
+        for code, name, hire in (('SYN-GRID-1', 'سامح', date(2025, 1, 1)),
+                                 ('SYN-GRID-2', 'حسام', date(2025, 1, 1)),
+                                 ('SYN-GRID-3', 'رانيا', date(2026, 12, 10))):
+            # A run that stopped before its teardown leaves these codes behind, and the next run would then fail
+            # on a unique key instead of on the rule it measures.
+            for leftover in db.scalars(select(Employee).where(Employee.code == code)).all():
+                _remove_employee_rows(db, leftover.id)
+            db.flush()
+            db.add(Employee(code=code, full_name=name, department_id=department.id, position='Synthetic',
+                            hire_date=hire, status='active', basic_salary=Decimal(1), daily_hours=Decimal(8)))
+        account = db.scalar(select(AdminAccount).where(AdminAccount.username == 'syn-grid-hr'))
+        if account is None:
+            account = AdminAccount(username='syn-grid-hr', password_hash=hash_password(PASSWORD),
+                                   role='system_admin', must_change_password=False)
+            db.add(account)
+        account.active = True
+        db.flush()
+        department_id = department.id
+    yield department_id
+    with SessionLocal.begin() as db:
+        for employee_id in [i for i, in db.execute(select(Employee.id).where(Employee.code.in_(CODES)))]:
+            _remove_employee_rows(db, employee_id)
+        if created_department:
+            db.execute(delete(Department).where(Department.id == department_id))
+        db.execute(text("SET LOCAL session_replication_role = replica"))
+        admin_ids = [i for i, in db.execute(
+            select(AdminAccount.id).where(AdminAccount.username == 'syn-grid-hr'))]
+        if admin_ids:
+            db.execute(delete(AdminSession).where(AdminSession.admin_account_id.in_(admin_ids)))
+            db.execute(delete(AdminAccount).where(AdminAccount.id.in_(admin_ids)))
+
+
+def view(payload, **kwargs):
+    with SessionLocal() as db:
+        return build_grid_view(db, payload, source_identity='synthetic:month-grid.xlsx', **kwargs)
+
+
+def employee(shown, code):
+    return next(row for row in shown['employees'] if row['code'] == code)
+
+
+def counts():
+    with SessionLocal() as db:
+        return (db.scalar(select(func.count(AttendanceImportBatch.id))),
+                db.scalar(select(func.count(AttendanceDailyRecord.id))))
+
+
+# ---- the direction that must read as work ---------------------------------------------------------
+
+def test_a_blank_cell_of_a_known_employee_inside_his_service_is_a_working_day(seeded):
+    shown = view(build(), year=2026, month=12)
+    assert shown['verdict'] == 'importable'
+    assert shown['day_count'] == 31 and shown['row_count'] == 3
+    samah = employee(shown, 'SYN-GRID-1')
+    assert samah['worked_days'] == 29            # 31 days less W and A
+    assert samah['code_counts'] == {'W': 1, 'A': 1, 'S': 0, 'U': 0, 'H': 0}
+    assert samah['review_days'] == 0
+    assert shown['worked_days'] == 29 + 30 + 22  # حسام has H on day 2; رانيا only from her hire on the 10th
+
+
+def test_a_mid_month_hire_is_settled_outside_service_and_blocks_nothing(seeded):
+    """The hire date is in the register, so a day before it is known to be no work - not missing evidence."""
+    shown = view(build(), year=2026, month=12)
+    rania = employee(shown, 'SYN-GRID-3')
+    assert rania['worked_days'] == 22            # days 10..31
+    assert rania['outside_service_days'] == 9
+    assert shown['verdict'] == 'importable' and shown['outside_service_employees'] == 1
+
+
+# ---- the direction that must read as missing evidence ---------------------------------------------
+
+def test_a_row_that_stops_before_the_last_day_column_is_missing_evidence(seeded):
+    shown = view(build(short_rows=(SHORT_ROW_CODE,)), year=2026, month=12)
+    husam = employee(shown, SHORT_ROW_CODE)
+    assert husam['worked_days'] == 0 and husam['review_days'] == 31
+    assert [group['reason'] for group in husam['review_groups']] == [REASONS['row_incomplete']]
+    assert husam['review_groups'][0]['days'] == tuple(range(1, 32))
+    assert shown['verdict'] == 'refused' and shown['insufficient_days'] == 31
+    assert employee(shown, 'SYN-GRID-1')['worked_days'] == 29    # the complete row beside it is untouched
+
+
+def test_an_employee_the_register_does_not_know_is_missing_evidence(seeded):
+    shown = view(build(rows=[('SYN-GRID-9', 'شخص جديد', {})]), year=2026, month=12)
+    row = shown['employees'][0]
+    assert row['worked_days'] == 0 and row['review_days'] == 31
+    assert {group['reason'] for group in row['review_groups']} == {REASONS['unknown_employee']}
+    assert shown['verdict'] == 'refused'
+
+
+def test_a_truncated_sheet_is_refused_whole_and_names_no_employee(seeded):
+    shown = view(build(days=25), year=2026, month=12)
+    assert shown['verdict'] == 'refused' and shown['employees'] == []
+    assert shown['refusal_code'] == 'day_column_count_mismatch'
+    assert shown['refusal'] == 'عدد أعمدة الأيام في الشيت مش مطابق لعدد أيام الشهر'
+
+
+def test_a_month_the_caller_did_not_name_is_refused_not_guessed(seeded):
+    shown = view(build(), year=None, month=None)
+    assert shown['verdict'] == 'refused' and shown['refusal'] == MONTH_NOT_NAMED
+    assert shown['employees'] == []
+
+
+# ---- a workbook with a tab per month --------------------------------------------------------------
+
+def test_the_tab_named_for_the_month_is_the_tab_that_is_read(seeded):
+    shown = view(build(titles=('يناير', 'ديسمبر')), year=2026, month=12)
+    assert shown['sheet'] == 'ديسمبر' and shown['verdict'] == 'importable'
+
+
+def test_a_tab_named_for_another_year_is_not_the_month_asked_for(seeded):
+    shown = view(build(titles=('ديسمبر 2025', 'نسخة')), year=2026, month=12)
+    assert shown['verdict'] == 'refused' and shown['refusal'] == SHEET_NOT_NAMED_FOR_MONTH
+    assert set(shown['issues']) == {'ديسمبر 2025', 'نسخة'}
+
+
+def test_sheet_for_month_refuses_two_tabs_that_both_name_the_month():
+    assert sheet_for_month(('ديسمبر', 'ديسمبر 2026'), 2026, 12) is None
+    assert sheet_for_month(('ديسمبر 2026', 'نسخة'), 2026, 12) == 'ديسمبر 2026'
+    assert sheet_for_month(('ديسمبر 2025',), 2026, 12) is None
+
+
+def test_a_punch_workbook_is_not_the_monthly_register():
+    punch = workbook([('Sheet1', [['AC-No.', 'Name', 'Date', 'Clock In', 'Clock Out']])])
+    assert month_grid_shape(punch) == 'other'
+    assert month_grid_shape(b'not a workbook') == 'other'
+    assert month_grid_shape(build()) == 'grid'
+
+
+# ---- the route the person uses --------------------------------------------------------------------
+
+def token(response):
+    return re.search(r'name="csrf_token" value="([^"]+)"', response.text).group(1)
+
+
+def login(client):
+    response = client.post('/login', data=dict(csrf_token=token(client.get('/login')),
+                                               username='syn-grid-hr', password=PASSWORD),
+                           follow_redirects=False)
+    assert response.status_code == 303
+
+
+def post_upload(client, payload, *, name='attendance.xlsx', source_type='program_report',
+                year='2026', month='12'):
+    page = client.get('/attendance/import')
+    return client.post('/attendance/import',
+                       data={'csrf_token': token(page), 'source_type': source_type,
+                             'grid_year': year, 'grid_month': month},
+                       files={'file': (name, payload)}, follow_redirects=False)
+
+
+def test_the_upload_route_reads_the_register_and_writes_nothing(seeded):
+    before = counts()
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build())
+    assert response.status_code == 200
+    assert 'سجل الحضور الشهري' in response.text
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' in response.text
+    assert 'SYN-GRID-1' in response.text and 'سامح' in response.text
+    assert counts() == before
+
+
+def test_the_upload_route_shows_the_reason_a_short_row_is_not_work(seeded):
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(short_rows=(SHORT_ROW_CODE,)))
+    assert response.status_code == 400
+    assert REASONS['row_incomplete'] in response.text
+    assert 'الشيت فيه أيام محتاجة دليل، ومش هتتحسب شغل' in response.text
+
+
+def test_the_upload_route_asks_for_the_month_instead_of_guessing_it(seeded):
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, build(), year='', month='')
+    assert response.status_code == 400 and MONTH_NOT_NAMED in response.text
+
+
+def test_a_punch_file_still_reaches_the_punch_importer(seeded):
+    """The old importer is not replaced: a punch report still becomes an import batch, as before.
+
+    October is this test's own month. The punch path refuses a second program file for a month whose review is
+    finished, so a rerun that met the previous run's month would measure that refusal instead of the import.
+    """
+    _clear_import_month(2026, 10)
+    punch = workbook([('Sheet1', [['AC-No.', 'Name', 'Date', 'Clock In', 'Clock Out'],
+                                  ['SYN-GRID-1', 'سامح', date(2026, 10, 5), time(8, 2), time(16, 5)]])])
+    before = counts()
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, punch, source_type='program_report')
+    notice = re.search(r'<strong>تعذر الاستيراد:</strong>\s*([^<]*)', response.text)
+    assert response.status_code == 200, (notice.group(1) if notice else response.text[:300])
+    assert 'استيراد الحضور والانصراف' in response.text
+    assert counts()[0] == before[0] + 1
+    _clear_import_month(2026, 10)

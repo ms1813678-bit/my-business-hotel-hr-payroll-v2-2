@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% set active_nav = "attendance" %}
+{% block title %}سجل الحضور الشهري{% endblock %}
+{% block content %}
+<header class="topbar">
+  <div>
+    <p class="eyebrow">M.Y. BUSINESS HOTEL</p>
+    <h1>سجل الحضور الشهري</h1>
+    <p>للقراءة فقط: الملف اتحلل والقرار ظاهر تحت. مفيش حفظ ولا اعتماد من الشاشة دي.</p>
+  </div>
+  <a href="/attendance/import">العودة لاستيراد الحضور</a>
+</header>
+
+{% if grid.refusal %}
+<section class="notice">
+  <h2>تعذر قراءة الشيت</h2>
+  <p>{{ grid.refusal }}</p>
+  {% if grid.issues %}
+  <p><span>الشيتات اللي فيها نفس أعمدة الأيام:</span> {% for name in grid.issues %}<bdi data-no-translate>{{ name }}</bdi>{% if not loop.last %}<span>،</span> {% endif %}{% endfor %}</p>
+  {% endif %}
+</section>
+{% else %}
+
+<section class="notice">
+  <h2>{% if grid.verdict == "importable" %}الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل{% else %}الشيت فيه أيام محتاجة دليل، ومش هتتحسب شغل{% endif %}</h2>
+  <p><span class="kv-pair"><span class="kv-label">الشهر</span><span class="kv-value">{{ grid.month_start|month_label }}</span></span></p>
+  <p><span class="kv-pair"><span class="kv-label">الشيت المقروء</span><span class="kv-value"><bdi data-no-translate>{{ grid.sheet }}</bdi></span></span></p>
+  <p><span>أيام الشهر:</span> <strong>{{ grid.day_count }}</strong></p>
+  <p><span>الموظفون:</span> <strong>{{ grid.row_count }}</strong></p>
+  <p><span>أيام الشغل:</span> <strong>{{ grid.worked_days }}</strong></p>
+  <p><span>أيام محتاجة دليل:</span> <strong>{{ grid.insufficient_days }}</strong></p>
+  {% if grid.outside_service_employees %}<p><strong>{{ grid.outside_service_employees }}</strong> <span>موظفون برّه فترة الخدمة جزء من الشهر</span></p>{% endif %}
+  {% if grid.diagnosis %}<p>{{ grid.diagnosis }}</p>{% endif %}
+</section>
+
+<section class="notice">
+  <h2>الحروف في الشيت</h2>
+  <p>W راحة أسبوعية، A سنوية، S مرضي، U غياب بدون أجر، H رسمية. الخانة الفاضية يوم شغل.</p>
+</section>
+
+<section class="notice">
+  <h2>الموظفون</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>الكود</th>
+        <th>الاسم</th>
+        <th>أيام الشغل</th>
+        <th>W</th>
+        <th>A</th>
+        <th>S</th>
+        <th>U</th>
+        <th>H</th>
+        <th>أيام محتاجة دليل</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for employee in grid.employees %}
+      <tr>
+        <td><bdi data-no-translate>{{ employee.code or "" }}</bdi></td>
+        <td><bdi>{{ employee.name or "" }}</bdi></td>
+        <td>{{ employee.worked_days }}</td>
+        {% for code in ("W", "A", "S", "U", "H") %}<td>{{ employee.code_counts[code] }}</td>{% endfor %}
+        <td>{{ employee.review_days }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% for employee in grid.employees %}{% if employee.review_groups or employee.notes %}
+<section class="notice">
+  <h3><span class="kv-pair"><span class="kv-label">الموظف</span><span class="kv-value"><bdi data-no-translate>{{ employee.code or "" }} {{ employee.name or "" }}</bdi></span></span></h3>
+  {% for group in employee.review_groups %}
+  <p><span>{{ group.reason }}</span> <span class="kv-connector">الأيام:</span> <bdi dir="ltr">{{ group.days|join('، ') }}</bdi></p>
+  {% endfor %}
+  {% for note in employee.notes %}<p>{{ note }}</p>{% endfor %}
+</section>
+{% endif %}{% endfor %}
+
+{% endif %}
+{% endblock %}

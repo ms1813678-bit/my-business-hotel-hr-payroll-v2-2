@@ -62,6 +62,7 @@ REASONS = {
     'duplicate_employee_row': 'الموظف مكرر في الشيت أكتر من مرة',
     'unknown_day_code': 'الخانة فيها حاجة مش حرف من W/A/S/U/H',
     'formula_in_day_cell': 'الخانة معادلة، والقارئ مش بينفّذ معادلات',
+    'name_mismatch': 'الاسم في الشيت مش مطابق للاسم في القاعدة، والكود هو اللي اتعتمد عليه',
 }
 
 
@@ -317,18 +318,10 @@ def _identity_columns(header, day_start):
     return code_column, name_column
 
 
-def read_month_grid(payload, *, source_identity, year, month):
-    """Read the day grid of one month. Raises MonthGridStructureError when the file cannot say what its
-    day cells are; a blank then has no standing at all, so nothing is read as work."""
+def _open_workbook(payload):
+    """The container guards and the workbook, in one place so the shape scan and the read refuse alike."""
     if not isinstance(payload, bytes) or not 1 <= len(payload) <= MAX_BYTES:
         raise ValueError('Bounded original source bytes required.')
-    if not isinstance(source_identity, str) or not source_identity.strip() or len(source_identity) > 1000:
-        raise ValueError('Explicit bounded source identity required.')
-    if type(year) is not int or not 1900 <= year <= 9998:
-        raise ValueError('Explicit source year required.')
-    if type(month) is not int or not 1 <= month <= 12:
-        raise ValueError('Explicit source month required.')
-    days_in_month = _days_in_month(year, month)
     try:
         with ZipFile(BytesIO(payload)) as container:
             members = container.infolist()
@@ -337,21 +330,69 @@ def read_month_grid(payload, *, source_identity, year, month):
             names = [member.filename for member in members]
             if len(set(names)) != len(names) or any('vbaproject' in name.lower() for name in names):
                 raise MonthGridStructureError('ambiguous_container', 'ملف فيه وحدات ماكرو أو أجزاء مكررة مرفوض')
-        workbook = load_workbook(BytesIO(payload), read_only=True, data_only=False, keep_links=False)
+        return load_workbook(BytesIO(payload), read_only=True, data_only=False, keep_links=False)
     except BadZipFile as exc:
         raise MonthGridStructureError('invalid_container', 'الملف مش ملف إكسل صالح') from exc
+
+
+def _header_run(rows):
+    """The longest day strip in a sheet's first rows: (header index, first day column, length) or None.
+
+    A single 1 in a row is an employee code, not a day strip: the shortest month has 28 days, so anything
+    shorter than two in a row is not a header (found 10 Dec 2026).
+    """
+    found = None
+    for index, row in enumerate(rows[:HEADER_SCAN_ROWS]):
+        start, length = _day_run([cell.value for cell in row])
+        if length >= 2 and (found is None or length > found[2]):
+            found = (index, start, length)
+    return found
+
+
+def scan_month_grid(payload):
+    """Each sheet and the length of the day strip it carries, with no month named.
+
+    This is the shape check the import path needs before it can name a month: a workbook whose sheet carries
+    a run of day numbers is the hotel's monthly register, and the punch importer's refusal is the wrong
+    sentence for it. A sheet with no day strip reports 0.
+    """
+    workbook = _open_workbook(payload)
     try:
-        candidates, closest = [], None
+        scanned = []
         for worksheet in workbook.worksheets:
+            found = _header_run(_sheet_rows(worksheet))
+            scanned.append((worksheet.title, found[2] if found else 0))
+        return tuple(scanned)
+    finally:
+        workbook.close()
+
+
+def read_month_grid(payload, *, source_identity, year, month, sheet=None):
+    """Read the day grid of one month. Raises MonthGridStructureError when the file cannot say what its
+    day cells are; a blank then has no standing at all, so nothing is read as work.
+
+    `sheet` names the one worksheet to read. The hotel's workbook carries a tab per month, so a file that
+    holds several months refuses on its own (`ambiguous_month_sheet`) and the caller that already knows
+    which month it asked for names the tab here, instead of the reader picking one by position.
+    """
+    if not isinstance(source_identity, str) or not source_identity.strip() or len(source_identity) > 1000:
+        raise ValueError('Explicit bounded source identity required.')
+    if type(year) is not int or not 1900 <= year <= 9998:
+        raise ValueError('Explicit source year required.')
+    if type(month) is not int or not 1 <= month <= 12:
+        raise ValueError('Explicit source month required.')
+    if sheet is not None and (not isinstance(sheet, str) or not sheet.strip() or len(sheet) > 200):
+        raise ValueError('Explicit bounded sheet name required.')
+    days_in_month = _days_in_month(year, month)
+    workbook = _open_workbook(payload)
+    try:
+        candidates, closest, named = [], None, False
+        for worksheet in workbook.worksheets:
+            if sheet is not None and worksheet.title != sheet:
+                continue
+            named = True
             rows = _sheet_rows(worksheet)
-            found = None
-            for index, row in enumerate(rows[:HEADER_SCAN_ROWS]):
-                values = [cell.value for cell in row]
-                start, length = _day_run(values)
-                # A single 1 in a row is an employee code, not a day strip: the shortest month has 28 days,
-                # so anything shorter than two in a row is not a header (found 10 Dec 2026).
-                if length >= 2 and (found is None or length > found[2]):
-                    found = (index, start, length)
+            found = _header_run(rows)
             if found is None:
                 continue
             header_index, day_start, length = found
@@ -359,6 +400,9 @@ def read_month_grid(payload, *, source_identity, year, month):
                 candidates.append((worksheet.title, rows, header_index, day_start))
             elif closest is None or length > closest[1]:
                 closest = (worksheet.title, length, days_in_month)
+        if not named:
+            raise MonthGridStructureError(
+                'sheet_not_found', 'مفيش شيت في الملف بالاسم المطلوب', sheet=sheet)
         if not candidates:
             if closest is not None:
                 raise MonthGridStructureError(

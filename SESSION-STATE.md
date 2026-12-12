@@ -33,6 +33,11 @@ Last updated: 11 Dec 2026, head `71d7be59` (frozen; this note is committed after
 - Do not open questions to the owner directly; they go through the requesting agent.
 - Attendance reader files (`app/schedule_*.py`, `app/threeway_adapter_schedule.py`, the reader path in
   `app/department_file_auto.py`) and `requirements.lock` are not touched without an explicit word.
+- The attendance upload decides by the file's own shape which reader reads it: a workbook whose sheet carries a run
+  of day numbers is the hotel's monthly register and is read by `app/attendance_month_grid`, and every other file
+  stays with the punch importer in `app/attendance_import.py`. The register path writes nothing - a stored working
+  day with no punch is a separate decision (`docs/OPEN_ITEMS.md`, 10 Dec 2026) - and the month is the caller's:
+  the reader is told the month and never infers one from a file or a file name.
 - `PAYMENT_ROUNDING_TOLERANCE` and the whole-pound payment rule are not touched.
 - The developer credit names are fixed (`_CREDIT_NAMES`); a page may differ, but a page must not change the name per
   record.

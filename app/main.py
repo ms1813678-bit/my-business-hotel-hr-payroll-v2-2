@@ -214,6 +214,7 @@ from app.session_maintenance import prune_sessions
 from app.models import AdvanceRequest, BackupRun, SystemSetting, StaffAction, PayrollRun, PayrollItem, PayrollPayment, AdminAccount, AttendanceDailyRecord, AttendanceImportBatch, AttendanceImportIssue, AttendanceMonth, AuditLog, Branch, RecoveryCode, AdminSession, Department, Employee, EmployeeChange, EmployeeDataChangeRequest, EmployeeServicePeriod, LeaveBalanceTransaction, LeaveHoliday, LeaveRecord, LeaveType, SecurityShiftAssignment, ShiftPattern
 from app.security_roster_import import parse_security_roster_xlsx
 from app.attendance_import import canonical_id, parse_attendance_workbook
+from app.attendance_month_grid_import import build_grid_view, month_grid_shape
 from app.upload_limits import megabytes_text, upload_limit_parts
 from app.hire_date_rule import HireDateInFuture, check_hire_date
 from app.attendance_workflow import persist_attendance_import, prepare_and_persist_monthly_reconciliation, approve_attendance_day, approve_attendance_month, approve_all_matching_attendance, bulk_approval_scope, bulk_month_choices, resolve_bulk_month, BulkScopeMismatch, suggested_clock_pair, add_manual_attendance, resolve_unknown_attendance_employee, summarize_attendance_month_coverage
@@ -2091,13 +2092,42 @@ def attendance_import_page(
     request: Request,
     admin: AdminAccount = Depends(require_attendance_read),
 ):
+    grid_year, grid_month = _grid_month_defaults()
     return templates.TemplateResponse(
         request=request,
         name="attendance_import.html",
         context={"admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
                  "error": None, "batch": None, "issues": [],
+                 "grid_year": grid_year, "grid_month": grid_month, "month_choices": _month_choices(),
                  "upload_limit": upload_limit_parts(ATTENDANCE_UPLOAD_MAX_BYTES)},
     )
+
+
+def _grid_month_defaults():
+    """The month the upload form opens on: the current month in the hotel's own time."""
+    from app.models import CAIRO_TZ
+
+    today = datetime.now(CAIRO_TZ)
+    return today.year, today.month
+
+
+def _month_choices():
+    """The twelve months as the page writes them, so the choice reads in the page's own language."""
+    from app.report_builder import _AR_MONTHS
+
+    return tuple((number, _AR_MONTHS[number - 1]) for number in range(1, 13))
+
+
+def _grid_month_from_form(year_text, month_text):
+    """(year, month) the caller named, or (None, None) when either is missing or not a number.
+
+    The reader refuses a month it was not told, so an unreadable pair is the same answer as no pair: the
+    screen asks for the month instead of the reader inferring one from the file.
+    """
+    try:
+        return int(str(year_text).strip()), int(str(month_text).strip())
+    except (TypeError, ValueError):
+        return None, None
 
 
 @app.post("/attendance/import", response_class=HTMLResponse, dependencies=[Depends(csrf_protect)])
@@ -2105,22 +2135,38 @@ def attendance_import_upload(
     request: Request,
     source_type: str = Form(...),
     file: UploadFile = File(...),
+    grid_year: str = Form(""),
+    grid_month: str = Form(""),
     admin: AdminAccount = Depends(require_attendance_write),
 ):
     context = {
         "admin": admin.display_name or admin.username, "csrf_token": get_csrf_token(request),
         "error": None, "batch": None, "issues": [],
+        "grid_year": grid_year, "grid_month": grid_month, "month_choices": _month_choices(),
         "upload_limit": upload_limit_parts(ATTENDANCE_UPLOAD_MAX_BYTES),
     }
     try:
         if source_type not in {"program_report", "fingerprint"}:
             raise ValueError("unsupported_attendance_source_type")
         raw = _read_attendance_upload(file)
+        filename = file.filename or "attendance.xlsx"
+        # The file's own shape decides which reader reads it, not the type chosen on the form and not the file
+        # name: the monthly register is not a punch export, and the punch importer's "headers not found" was a
+        # sentence about a file this is not. Nothing is written on this path; the punch importer below is
+        # untouched for the two shapes it owns.
+        if month_grid_shape(raw) == 'grid':
+            year, month = _grid_month_from_form(grid_year, grid_month)
+            with SessionLocal() as db:
+                context["grid"] = build_grid_view(db, raw, source_identity=filename, year=year, month=month)
+            return templates.TemplateResponse(
+                request=request, name="attendance_month_grid.html", context=context,
+                status_code=200 if context["grid"]["verdict"] == 'importable' else 400,
+            )
         with SessionLocal.begin() as db:
             aliases = _attendance_employee_aliases(db)
-            parsed = parse_attendance_workbook(raw, file.filename or "attendance.xlsx", source_type, aliases)
+            parsed = parse_attendance_workbook(raw, filename, source_type, aliases)
             batch = persist_attendance_import(
-                db, file_bytes=raw, filename=file.filename or "attendance.xlsx",
+                db, file_bytes=raw, filename=filename,
                 parsed=parsed, actor=admin.username,
             )
             context.update({

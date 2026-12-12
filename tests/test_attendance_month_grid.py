@@ -296,7 +296,10 @@ def test_every_reason_and_refusal_sentence_has_arabic_english_and_chinese():
     screen, so each one carries all three, and the gate is not the only guard."""
     from app import i18n
     from app.attendance_grid_texts import TRIPLES
-    assert len(TRIPLES) == len(grid.REASONS) + 12          # every reason, every refusal, the diagnosis and the summary
+    # Every reason, every refusal, the diagnosis and the summary. Raised from 12 to 13 on 12 Dec 2026 with the
+    # wiring: the reader gained one refusal (`sheet_not_found`, a named sheet the file does not carry) and one row
+    # note (`name_mismatch`), and both reach a screen.
+    assert len(TRIPLES) == len(grid.REASONS) + 13
     for arabic, english, chinese in TRIPLES:
         assert english.strip() and chinese.strip()
         assert i18n.EN.get(arabic) == english and i18n.ZH.get(arabic) == chinese

@@ -38,6 +38,13 @@
           <label for="file" class="file-picker-btn">اختر الملف</label>
           <span class="file-picker-name">لم يُختر ملف بعد</span>
         </span>
+        <p class="muted">لو الملف هو سجل الحضور الشهري (حرف واحد في كل خانة، والخانة الفاضية يوم شغل)، النظام بيقراه بقارئ الشيت الشهري تلقائيًا، ومحتاج تحدد شهر الشيت وسنته. الملف ده بيتقرا للعرض بس، ومفيش حفظ ولا اعتماد.</p>
+        <label for="grid_month">شهر الشيت</label>
+        <select id="grid_month" name="grid_month">
+          {% for number, label in month_choices %}<option value="{{ number }}"{% if number|string == grid_month|string %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <label for="grid_year">سنة الشيت</label>
+        <input id="grid_year" name="grid_year" type="number" min="1900" max="9998" value="{{ grid_year }}">
         <button type="submit">استيراد وحفظ الأدلة للمراجعة</button>
       </form>
       
