@@ -60,8 +60,13 @@ def test_attendance_month_approval_route_blocks_and_names_department(payroll_cli
             batch.status = "parsed"
     tok = csrf(c.get("/attendance/months"))
     data = {"csrf_token": tok, "reason": "approved", "coverage_confirmed": "true"}
-    r = c.post(f"/attendance/months/{month_id}/approve", data=data, follow_redirects=False)
+    # A browser asks for the page, and the page is where the link lives; the JSON detail carries the sentence only.
+    r = c.post(f"/attendance/months/{month_id}/approve", data=data, follow_redirects=False,
+               headers={"accept": "text/html"})
     assert r.status_code == 400 and DEPT in r.text
+    # HR is sent to the screen that imports the department file, exactly as the unapproved-days refusal sends it to
+    # the review screen: a refusal that names the problem and offers nowhere to go is a dead end (12 Dec 2026).
+    assert 'href="/leave/departments"' in r.text and "فتح ملفات الأقسام" in r.text
     with c.test_session_factory() as db:
         assert db.get(AttendanceMonth, month_id).status == "under_review"
     _file(c, date(2026, 10, 1))
@@ -325,4 +330,16 @@ def test_the_month_refusal_link_is_in_the_page_language():
                                ("zh", "复核未批准的日期")):
         assert translate_text(label, language) == expected
     # A refusal with no screen behind it carries no link rather than a guessed one.
+    assert month_approval_action(ValueError("attendance_month_already_approved")) is None
+
+
+def test_the_department_file_refusal_carries_its_link_by_exception_type_not_by_wording():
+    from app.department_file_requirement import MissingDepartmentFilesError
+    from app.month_approval_refusal import month_approval_action
+    assert month_approval_action(MissingDepartmentFilesError(["Reception", "Security"])) == (
+        "/leave/departments", "فتح ملفات الأقسام")
+    # A plain ValueError with the same sentence still links: the code travels before the colon.
+    assert month_approval_action(ValueError("Department files missing for the month: Reception")) == (
+        "/leave/departments", "فتح ملفات الأقسام")
+    # A refusal with no screen to fix it stays without a link rather than pointing somewhere wrong.
     assert month_approval_action(ValueError("attendance_month_already_approved")) is None
