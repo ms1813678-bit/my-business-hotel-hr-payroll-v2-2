@@ -971,3 +971,22 @@ with `05b1a37e`), so printing it needs no new translation.
 
 The same shape is worth checking in the other `except ValueError` handlers on the report routes: a refusal that is
 swallowed into a shared code loses its reason, which is the failure this entry is about.
+
+## After delivery, item GRID-1: two ways the register screen's tests can pass without measuring anything
+
+Status: measured, not fixed. Recorded here on 12 Dec 2026 at the coordinator's instruction, so nothing is added to the
+delivery head `7abdc526`.
+
+**The purity test reads `<bdi>` as data.** `test_the_register_screen_is_pure_in_each_language` strips every `<bdi>`
+element before it looks for Arabic, because the file's own names and its sheet title are Arabic in every language. That
+is right for data, but a page sentence wrapped in `<bdi>` by a later change would be stripped with it and the test would
+pass while the page carried Arabic. What it needs: strip only the elements the page marks as untranslatable for data
+(`data-no-translate`), or assert that every `<bdi>` on the page holds a value the view supplied rather than a sentence.
+
+**The file's sign-ins depend on a setting another test can leave behind.** Measured on a migrated database with the
+`post_restore_passphrase_required` system setting armed: the login answers 401 with the passphrase sentence whatever the
+password is, and both purity tests fail at the login helper's `assert response.status_code == 303`. Nothing in this file
+arms it, but the restore tests do, and a run that stops before their teardown leaves it armed for every later run on that
+database. The same class of fragility as the 429 the reviewer saw from the per-address delay: a test that depends on what
+another test left in the database is not evidence. What it needs: the `seeded` fixture records that setting, clears it
+for its own duration and puts it back afterwards, with the reason written beside it.
