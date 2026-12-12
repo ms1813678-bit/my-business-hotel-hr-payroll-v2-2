@@ -2154,7 +2154,22 @@ def attendance_import_upload(
         # name: the monthly register is not a punch export, and the punch importer's "headers not found" was a
         # sentence about a file this is not. Nothing is written on this path; the punch importer below is
         # untouched for the two shapes it owns.
-        if month_grid_shape(raw) == 'grid':
+        shape = month_grid_shape(raw)
+        punch_refused_shape = False
+        if shape == 'grid':
+            # The punch shapes are older and narrower than the register, and a fingerprint export carries its own row
+            # of day numbers: asking only the grid's question took the fingerprint file away from the importer that
+            # reads it and answered 400 on an upload that had imported before (12 Dec 2026). So the punch importer is
+            # asked first, and its own refusal is the signal: a workbook it cannot place is the register's. The read
+            # is rolled back either way and nothing is written on this path.
+            try:
+                with SessionLocal() as probe:
+                    parse_attendance_workbook(raw, filename, source_type, _attendance_employee_aliases(probe))
+            except ValueError as exc:
+                if str(exc) != 'attendance_headers_not_found':
+                    raise
+                punch_refused_shape = True
+        if shape == 'grid' and punch_refused_shape:
             year, month = _grid_month_from_form(grid_year, grid_month)
             with SessionLocal() as db:
                 context["grid"] = build_grid_view(db, raw, source_identity=filename, year=year, month=month)

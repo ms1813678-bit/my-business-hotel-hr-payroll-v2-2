@@ -333,3 +333,34 @@ def test_a_punch_file_still_reaches_the_punch_importer(seeded):
     assert 'استيراد الحضور والانصراف' in response.text
     assert counts()[0] == before[0] + 1
     _clear_import_month(2026, 10)
+
+
+def test_a_fingerprint_report_keeps_its_own_reader_even_though_it_carries_day_numbers(seeded):
+    """A fingerprint export has a row of day numbers too, and the register's reader took it (12 Dec 2026).
+
+    The monthly register is recognised by a run of day numbers, and the Att.log fingerprint report carries exactly
+    that: `Att. Time`, then 1..30. The route asked only the register's question, so a fingerprint upload went to the
+    register's screen and came back 400, where it had imported before. The acceptance journey caught it at its third
+    step; the suite did not, because the punch file it posted had no day-number row. The punch importer is asked
+    first and its own refusal is what hands a workbook to the register.
+    """
+    _clear_import_month(2026, 10)
+    fingerprint = workbook([('Att.log report', [
+        ['Attendance Record Report'],
+        ['Stat.Date:', '2026-10-01 ~ 2026-10-31'],
+        ['Att. Time', None, '2026-10-01 ~ 2026-10-31'],
+        list(range(1, 32)),
+        ['ID:', None, 'SYN-GRID-1', None, None, None, None, None, 'Name:', None, 'سامح'],
+        [None] + ['08:00 16:00'] * 31,
+    ])])
+    assert month_grid_shape(fingerprint) == 'grid'      # the shape alone cannot tell the two apart
+    before = counts()
+    with TestClient(main.app) as client:
+        login(client)
+        response = post_upload(client, fingerprint, name='fingerprint-2026-10.xlsx', source_type='fingerprint')
+    notice = re.search(r'<strong>تعذر الاستيراد:</strong>\s*([^<]*)', response.text)
+    assert response.status_code == 200, (notice.group(1) if notice else response.text[:300])
+    assert 'استيراد الحضور والانصراف' in response.text
+    assert 'الشيت مقروء، وكل يوم في الشهر محسوب حرف أو يوم شغل' not in response.text
+    assert counts()[0] == before[0] + 1
+    _clear_import_month(2026, 10)
