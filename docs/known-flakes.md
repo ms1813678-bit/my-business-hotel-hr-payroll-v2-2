@@ -70,3 +70,14 @@ The 38-route count that prompted a handler change was measured by a reviewer who
 `Accept: text/html`; with the header the browser sends, the count is zero. Closed at zero on
 `d562068e`, re-confirmed on a delivery-matched PostgreSQL database (21 tests green). The handler was
 not changed.
+
+## `/schedules` answered 503 once, right after a full-suite run was killed (12 Dec 2026)
+
+The gate went red on `tests/test_schedule_routes.py::test_hr_opens_the_screen_with_both_weekly_departments` with a 503
+on `GET /schedules`, in the same minutes a full-suite run on the same box was killed for memory and its PostgreSQL
+connections were still being released. The test passes alone (`1 passed`) and in the gate run that followed. The log of
+the failing run is `docs/gate-failures/2026-12-12-schedules-503-after-a-killed-suite.log`.
+
+What this is: the app's own database-unavailable answer while the box had no free connection, not a schedule defect.
+What it means for the gate: never run the gate beside the full suite on a 1 GB machine - run one at a time - and treat a
+503 in a route test as "check the box" before treating it as a code failure.

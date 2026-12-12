@@ -143,12 +143,18 @@ def test_release_pin_and_short_service_default_fixture(prior_year, monkeypatch):
             payroll_item_id=str(own_item), reason='قرار تجريبي', intent='preview',
             operation_token=field(fresh, 'operation_token'))
         assert client.post(url, data=base).status_code == 200      # preview shows nothing valid
-        save = dict(base, intent='save', human_confirmed='yes')
+        # HR acknowledges the alerts the screen showed, as it does on the real form: the acknowledgment gates the save,
+        # so a save without it is refused for that reason and not for the one this line is about (12 Dec 2026).
+        save = dict(base, intent='save', human_confirmed='yes', alerts_acknowledged='yes')
         assert client.post(url, data=save).status_code == 400
+        # And the reverse: the same save with the confirmation but without the acknowledgment is refused, by name.
+        unacknowledged = client.post(url, data=dict(base, intent='save', human_confirmed='yes'))
+        assert unacknowledged.status_code == 400
+        assert 'راجعت التنبيهات' in unacknowledged.text, unacknowledged.text[:200]
         base.update(mode='all', days='')
         shown = client.post(url, data=base)
         assert shown.status_code == 200
-        done = client.post(url, data=dict(base, intent='save', human_confirmed='yes',
+        done = client.post(url, data=dict(base, intent='save', human_confirmed='yes', alerts_acknowledged='yes',
             operation_token=field(shown, 'operation_token')))
         assert done.status_code in (200, 303), done.text[:200]
     after_short = counts()
@@ -188,7 +194,7 @@ def test_release_pin_and_short_service_default_fixture(prior_year, monkeypatch):
             data.update(over)
             shown = client.post(url, data=data)
             assert shown.status_code == 200, shown.text[:200]
-            return dict(data, intent='save', human_confirmed='yes',
+            return dict(data, intent='save', human_confirmed='yes', alerts_acknowledged='yes',
                 operation_token=field(shown, 'operation_token'))
         # Another employee's payroll item is refused, also for a short leaver, and writes nothing.
         fresh_other = client.get(url, params={'end_work_date': END, 'payroll_item_id': str(other_item)})

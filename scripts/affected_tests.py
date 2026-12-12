@@ -45,6 +45,18 @@ def changed_lines(base: str, path: str) -> set[int]:
     return numbers
 
 
+def route_paths(source: str) -> set[str]:
+    """Every route path the module declares. A change to a module's routes reaches the scripts that drive them, which
+    is how two acceptance scripts broke unseen: they call the routes and their names do not start with test_."""
+    declared = set(re.findall(r"""@(?:app|router|api)\.(?:get|post|put|delete|patch)\(\s*["']([^"']{4,})["']""",
+                              source))
+    # A module may declare its route from a variable (`@router.get(root)`), so the literals the module holds count too,
+    # cut at the first placeholder: /leave/termination-decision/{selection_id} is reached as /leave/termination-decision.
+    for literal in re.findall(r"""["'](/[^"'\s]{5,})["']""", source):
+        declared.add(literal.split("{", 1)[0].rstrip("/"))
+    return {path for path in declared if len(path) >= 6}
+
+
 def enclosing_symbols(source: str, lines: set[int]) -> set[str]:
     """The names of the functions and classes whose bodies cover any of these line numbers."""
     try:
@@ -71,8 +83,10 @@ def enclosing_symbols(source: str, lines: set[int]) -> set[str]:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     base = argv[0] if argv else "HEAD~1"
-    bodies = {path.name: path.read_text(encoding="utf-8", errors="replace")
-              for path in (REPO / "tests").glob("test_*.py")}
+    # An acceptance script is a test file too: it drives the real routes, it is easy to forget because its name does
+    # not start with test_, and two of them broke on product changes that no derived list covered (12 Dec 2026).
+    candidates = sorted({*REPO.glob("tests/test_*.py"), *REPO.glob("tests/*acceptance*.py")})
+    bodies = {path.name: path.read_text(encoding="utf-8", errors="replace") for path in candidates}
     wanted: dict[str, set[str]] = {}
 
     def add(test: str, reason: str) -> None:
@@ -91,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             for test in importers:
                 add(test, f"imports {module}")
+        for route in sorted(route_paths(source)):
+            hits = [test for test, body in bodies.items() if route in body]
+            if len(hits) > 25:
+                continue
+            for test in hits:
+                add(test, f"drives {route}")
         for symbol in sorted(enclosing_symbols(source, changed_lines(base, path))):
             if len(symbol) < 6:
                 continue          # a short name matches half the suite, and a list that selects everything selects nothing
