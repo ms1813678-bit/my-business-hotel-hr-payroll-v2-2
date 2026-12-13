@@ -72,10 +72,9 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
 def overtime_amount_exact(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
     """Overtime pay for a number of hours before any rounding, at a precision far beyond the piastre.
 
-    The month's overtime is rounded once on its total, never day by day (Mo, 25 Nov 2026 11:50:24 AM, "اه موافق علي
-    الطريقه التانيه", wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA, answering the two methods with the
-    51.86-versus-51.85 example). So a confirmed day keeps its exact value and only the month's sum is rounded.
-    overtime_amount is this figure rounded once, which is what a month entered as a single total pays.
+    The approved rule rounds the month's overtime once on its total, never day by day. A confirmed day therefore keeps
+    its exact value and only the month's sum is rounded. overtime_amount is this figure rounded once, which is what a
+    month entered as a single total pays.
     """
     values = (basic_salary, hours, divisor)
     if any(not isinstance(v, Decimal) or not v.is_finite() for v in values):

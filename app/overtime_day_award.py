@@ -77,10 +77,10 @@ def derive(db,p,*,editable=True):
     hours=Decimal(p['manual_hours'])
     if hours>extra and not p['reason']:raise ValueError('Excess hours require explicit reason.')
     if not isinstance(item.salary_basis,Decimal) or not item.salary_basis.is_finite() or item.salary_basis<0:raise ValueError('Nonnegative stored pay basis required.')
-    # Multiply first, keep the exact figure (ORDER-2). The month's overtime is rounded once on its total, never day by
-    # day (Mo, 25 Nov 2026 11:50:24 AM, "اه موافق علي الطريقه التانيه", wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA):
-    # rounding each day and adding the rounded figures paid a piastre or two more than the same month entered as one
-    # total. overtime_amount_exact owns the divisor check and returns the unrounded value; the month rounds it.
+    # Multiply first, keep the exact figure (ORDER-2). The approved rule rounds the month's overtime once on its total,
+    # never day by day: rounding each day and adding the rounded figures paid a piastre or two more than the same month
+    # entered as one total. overtime_amount_exact owns the divisor check and returns the unrounded value; the month
+    # rounds it.
     amount=overtime_amount_exact(item.salary_basis,hours,Decimal(p['rate_divisor']))
     batches=[]
     for source_type,batch_id in (('program_report',row.program_import_batch_id),('fingerprint',row.fingerprint_import_batch_id)):

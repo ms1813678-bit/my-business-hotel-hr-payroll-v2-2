@@ -4,9 +4,8 @@
 
 Status: fixed in this batch.
 
-The rule: the month's overtime is rounded once on its total, never day by day (Mo, 25 Nov 2026 11:50:24 AM,
-wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA, answering the two methods with the 51.86-versus-51.85
-example: "اه موافق علي الطريقه التانيه"). The monthly review screen already said so in its own sentence.
+The rule: the month's overtime is rounded once on its total, never day by day. The monthly review screen already said
+so in its own sentence.
 
 What the code did: from `32cef13a` a confirmed day stored `money(exact)` and the month added those rounded figures, so
 two days of 50.005 paid 100.02 where the same month entered as one total paid 100.01. Measured on `0bfd4517`:

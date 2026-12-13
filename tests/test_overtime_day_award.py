@@ -230,9 +230,9 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush();db.refresh(item)
-    # The month is rounded once on its total (Mo, 25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA):
-    # two exact days of 3.0864 are 6.1728, so the month pays 6.17. Rounding each day first and adding the printed
-    # lines would pay 6.18, which is what this line briefly pinned before the decision was matched to the code.
+    # The approved rule rounds the month once on its total: two exact days of 3.0864 are 6.1728, so the month pays
+    # 6.17. Rounding each day first and adding the printed lines would pay 6.18, which is what this line briefly pinned
+    # before the rule was matched to the code.
     assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.17')
     verify_monthly_snapshot(db,item)
     run.status='approved';db.flush();verify_monthly_snapshot(db,item)
@@ -367,8 +367,8 @@ def test_the_recompute_paths_never_record_the_screen(history_context, monkeypatc
 
 
 def test_the_day_stores_its_exact_value_so_the_month_rounds_once(history_context):
-    """Mo's decision (25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA): the month is
-    rounded once on its total. A day therefore keeps its exact figure: 6000 x 2.000001 / (30 x 8) = 50.000025."""
+    """The approved rule rounds the month once on its total, so a day keeps its exact figure:
+    6000 x 2.000001 / (30 x 8) = 50.000025."""
     db,auth,item,run,a=make(history_context)
     row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('2.000001')))
     award=confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)

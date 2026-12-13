@@ -389,9 +389,8 @@ def _post_monthly(client,url):
 
 
 def test_the_month_rounds_once_on_its_total_not_on_each_day(two_day_client):
-    """Mo's decision (25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA): the month's
-    overtime is rounded once on its total. Two days of 50.005 each are 100.010, so the month pays 100.01; rounding each
-    day first and adding the rounded figures would pay 100.02."""
+    """The approved rule rounds the month's overtime once on its total. Two days of 50.005 each are 100.010, so the
+    month pays 100.01; rounding each day first and adding the rounded figures would pay 100.02."""
     client,Session,auth,item_id=two_day_client
     url=_confirm_two_days(client,item_id)
     with Session() as db:
