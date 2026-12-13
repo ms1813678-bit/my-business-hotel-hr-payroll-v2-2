@@ -18,6 +18,14 @@ written before this change holds the rounded figure; it is accepted as the same 
 the row recorded, which is also what the frozen monthly proof adds after the run closes. No stored row and no closed
 month changes.
 
+A month that was drafted before this change holds rounded figures on its older day rows. In an editable run the month
+is now priced from each day's own inputs (the source digest proves they are the day's inputs), so the month still pays
+the one-rounding figure; nothing stored is rewritten. The values the month was posted from are recorded with the
+posting, so a closed month is proved from that record and never from a live salary or attendance row, while a month
+closed before the day values were recorded still verifies on the sum of its own rows. The recorded figure may not be
+swapped for the sum of the old rounded rows: the posting is checked first and is the only reading allowed once it
+exists.
+
 Proof: `tests/test_overtime_day_routes.py::test_the_month_rounds_once_on_its_total_not_on_each_day` fails on
 `0bfd4517` with 100.02 and passes with 100.01, with `test_the_month_from_days_equals_the_same_month_entered_as_one_total`
 and `test_reviewing_the_month_twice_does_not_double_the_amount` beside it; `tests/test_overtime_day_award.py` pins the

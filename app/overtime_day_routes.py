@@ -11,8 +11,8 @@ from app.csrf import csrf_protect,get_csrf_token
 from app.db import SessionLocal
 from app.dependencies import require_payroll_access
 from app.models import AdminAccount,PayrollItem,PayrollRun
-from app.overtime_day_award import (prepare_day_award,confirm_day_award,authority,lock_scope,
-    own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals)
+from app.overtime_day_award import (DAILY_VALUES_PROOF,prepare_day_award,confirm_day_award,authority,lock_scope,
+    own_receipt,derive,current_awards,canonical,stage_monthly_totals,verified_day_totals,verified_day_values)
 from app.overtime_divisor import rate_divisor_for_item
 from app.payroll_math import money
 from app.refusal_messages import OVERTIME_SENTENCES, owner_message, sentence_for_code
@@ -138,10 +138,13 @@ def overtime_day_router(templates):
                 actor=authority(db,identity(request,admin));lock_scope(db)
                 hours,amount,digest=verified_day_totals(db,item_id)
                 if form['expected_digest']!=digest:raise ValueError('Monthly days changed; review again.')
+                # The day values the month is priced from are recorded with the posting, so a closed month is proved from
+                # its own record and never from a salary or attendance row that can change afterwards.
+                day_values=verified_day_values(db,item_id)
                 item=stage_monthly_totals(db,item_id,rounding_contract='existing-monthly-half-up')
                 from app.models import AuditLog
                 run_id=item.payroll_run_id
-                db.add(AuditLog(actor=actor.username,action='overtime_daily_monthly_reviewed',entity_type='payroll_item',entity_id=str(item.id),new_value=canonical(dict(digest=digest,hours=str(hours),amount=str(item.overtime_amount))),reason='Explicit monthly review of confirmed daily overtime, summed unrounded and rounded once'))
+                db.add(AuditLog(actor=actor.username,action='overtime_daily_monthly_reviewed',entity_type='payroll_item',entity_id=str(item.id),new_value=canonical(dict(proof=DAILY_VALUES_PROOF,digest=digest,hours=str(hours),amount=str(item.overtime_amount),days=day_values)),reason='Explicit monthly review of confirmed daily overtime, summed unrounded and rounded once'))
             return RedirectResponse(f'/payroll/runs/{run_id}',status_code=303,headers={'Cache-Control':'no-store'})
         except (ValueError,KeyError,TypeError,SQLAlchemyError) as exc:return failure(item_id,exc)
     return router

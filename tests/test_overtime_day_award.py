@@ -392,7 +392,8 @@ def test_a_day_confirmed_before_the_exact_value_was_kept_still_integrates(histor
         dict(r=row.id,i=row.item_id,d=row.work_date,h=p['manual_hours'],v=p['rate_divisor'],z=row.source_digest,a=str(money(exact)),c=auth['actor_id']))
     db.flush()
     hours,amount,digest=verified_day_totals(db,item.id)
-    assert hours==Decimal('2.000001') and amount==money(exact)==Decimal('50.00')
+    # The month adds the value the day's own inputs give (50.000025), not the rounded figure the old row stored (50.00).
+    assert hours==Decimal('2.000001') and amount==exact and money(amount)==Decimal('50.00')
 
 
 def test_a_stored_amount_that_is_not_the_source_value_still_refuses(history_context):

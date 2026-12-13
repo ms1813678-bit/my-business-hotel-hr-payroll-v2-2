@@ -170,6 +170,28 @@ def current_awards(db,item_id):
     return db.scalars(select(OvertimeDayAward).where(OvertimeDayAward.item_id==item_id,
         ~select(successor.receipt_id).where(successor.predecessor_id==OvertimeDayAward.receipt_id).exists()).order_by(OvertimeDayAward.work_date)).all()
 
+def _verified_awards(db,item_id):
+    """Each current award with the exact value its own inputs give, after the source and integrity checks.
+
+    Caller must hold payroll/source locks. The source digest is what proves the inputs are the ones the day was
+    confirmed on, so a value recomputed here is the day's own value, not a second guess at it.
+    """
+    from app.payroll_math import money
+    checked=[]
+    for award in current_awards(db,item_id):
+        row=db.get(OvertimeDayReviewReceipt,award.receipt_id,populate_existing=True)
+        if row is None or receipt_hash(row)!=row.integrity_digest:raise ValueError('Stored daily review integrity mismatch.')
+        p=json.loads(row.proposal_json)
+        checked_award(db,row,p)
+        item,run,extra,current,source=derive(db,p,editable=False)
+        stored=Decimal(award.amount_unrounded)
+        # A day confirmed before the exact value was kept stored the rounded figure instead. It is the same source
+        # value, so it stays valid, and the month adds the value the day's inputs give rather than that rounded figure.
+        if source!=award.source_digest or (current!=stored and money(current)!=stored):raise ValueError('Daily overtime source stale; review replacement required.')
+        checked.append((award,current,source))
+    return checked
+
+
 def verified_day_totals(db,item_id):
     """No money rounding/policy choice here. Caller must hold payroll/source locks.
 
@@ -179,21 +201,21 @@ def verified_day_totals(db,item_id):
     hours=Decimal(0);amount=Decimal(0);parts=[]
     with localcontext() as ctx:
         ctx.prec=250
-        for award in current_awards(db,item_id):
-            row=db.get(OvertimeDayReviewReceipt,award.receipt_id,populate_existing=True)
-            if row is None or receipt_hash(row)!=row.integrity_digest:raise ValueError('Stored daily review integrity mismatch.')
-            p=json.loads(row.proposal_json)
-            checked_award(db,row,p)
-            item,run,extra,current,source=derive(db,p,editable=False)
-            from app.payroll_math import money
-            stored=Decimal(award.amount_unrounded)
-            # A day confirmed before the exact value was kept stored the rounded figure instead. It is the same source
-            # value, so it stays valid; the month adds what the award recorded, which is also what the frozen monthly
-            # proof adds after the run closes.
-            if source!=award.source_digest or (current!=stored and money(current)!=stored):raise ValueError('Daily overtime source stale; review replacement required.')
-            hours+=award.manual_hours;amount+=stored
+        for award,current,source in _verified_awards(db,item_id):
+            hours+=award.manual_hours;amount+=current
             parts.append(dict(id=award.receipt_id,source=source,amount=award.amount_unrounded,hours=str(award.manual_hours)))
     return hours,amount,hash_value(dict(version='daily-aggregate-v1',awards=parts))
+
+
+def verified_day_values(db,item_id):
+    """The exact value of every current day, for the record a closed month is checked against later.
+
+    Read once when the month is posted, so the frozen proof never has to read a live salary or attendance row again.
+    """
+    with localcontext() as ctx:
+        ctx.prec=250
+        return [dict(receipt=award.receipt_id,hours=str(award.manual_hours),amount=str(current))
+                for award,current,source in _verified_awards(db,item_id)]
 
 
 def stage_monthly_totals(db,item_id,*,rounding_contract):
@@ -284,10 +306,50 @@ def verify_frozen_monthly_snapshot(db,item):
             parts.append(dict(id=award.receipt_id,source=award.source_digest,amount=award.amount_unrounded,hours=str(award.manual_hours)))
     digest=hash_value(dict(version='daily-aggregate-v1',awards=parts))
     from app.payroll_math import money
-    if digest!=item.overtime_daily_digest or hours!=Decimal(item.overtime_daily_hours) or hours!=item.overtime_hours or money(amount)!=item.overtime_amount:raise ValueError('Frozen monthly overtime proof mismatch.')
+    if digest!=item.overtime_daily_digest or hours!=Decimal(item.overtime_daily_hours) or hours!=item.overtime_hours:raise ValueError('Frozen monthly overtime proof mismatch.')
+    # A month that carries a day confirmed before the exact value was kept holds a rounded figure on that row, while the
+    # month's figure was rounded once from the day values. The posting that carries the day values is marked with
+    # DAILY_VALUES_PROOF, so the shape of the record decides which reading applies and nothing has to be inferred from
+    # the figures agreeing with each other.
+    from app.models import AuditLog
+    postings=db.scalars(select(AuditLog).where(AuditLog.action=='overtime_daily_monthly_reviewed',
+        AuditLog.entity_type=='payroll_item',AuditLog.entity_id==str(item.id)).order_by(AuditLog.id)).all()
+    marked=[]
+    for posting in postings:
+        try:body=json.loads(posting.new_value)
+        except (TypeError,ValueError):continue
+        if isinstance(body,dict) and body.get('proof')==DAILY_VALUES_PROOF:marked.append((posting,body))
+    if marked:
+        # A month posted with the day values is proved from that record only. A later record that does not carry them is
+        # an incomplete record of a modern month, never a reason to read the month the older way.
+        posting,body=marked[-1]
+        if postings[-1].id!=posting.id:raise ValueError('Frozen monthly overtime proof mismatch.')
+        if (body.get('digest')!=item.overtime_daily_digest or body.get('amount')!=str(item.overtime_amount)
+            or not isinstance(body.get('days'),list)
+            or [d.get('receipt') for d in body['days']]!=[a.receipt_id for a in current_awards(db,item.id)]):
+            raise ValueError('Frozen monthly overtime proof mismatch.')
+        try:exact=sum((Decimal(d['amount']) for d in body['days']),Decimal(0))
+        except (KeyError,TypeError,ArithmeticError) as exc:raise ValueError('Frozen monthly overtime proof mismatch.') from exc
+        if money(exact)!=item.overtime_amount:raise ValueError('Frozen monthly overtime proof mismatch.')
+        return
+    if postings:
+        # No posting carries the day values: the shape a month closed before they were recorded has. Then its own
+        # posting states the sum of what its rows stored, and it has to agree with the rows and with the item.
+        try:body=json.loads(postings[-1].new_value)
+        except (TypeError,ValueError) as exc:raise ValueError('Frozen monthly overtime proof mismatch.') from exc
+        if (not isinstance(body,dict) or body.get('amount')!=str(item.overtime_amount)
+            or body.get('digest')!=item.overtime_daily_digest or money(amount)!=item.overtime_amount):
+            raise ValueError('Frozen monthly overtime proof mismatch.')
+        return
+    # No posting at all: the month predates the recorded day values, and its figure is the sum of what its rows stored.
+    if money(amount)==item.overtime_amount:return
+    raise ValueError('Frozen monthly overtime proof mismatch.')
 
 
 MONTHLY_OVERTIME_SNAPSHOT = 'payroll_monthly_overtime_snapshot'
+# The posting that records the exact day values carries this marker, so a closed month can be told apart from one that
+# was posted before those values were recorded without relying on the figure looking consistent.
+DAILY_VALUES_PROOF = 'daily-values-v1'
 
 
 class MonthlyOvertimeReasonRequired(ValueError):

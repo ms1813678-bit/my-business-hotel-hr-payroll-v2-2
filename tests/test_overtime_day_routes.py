@@ -430,3 +430,194 @@ def test_reviewing_the_month_twice_does_not_double_the_amount(two_day_client):
         awards=db.scalar(select(func.count()).select_from(OvertimeDayAward))
     assert item.overtime_amount==Decimal('100.01') and item.overtime_hours==Decimal('4')
     assert reviews==2 and awards==2
+
+
+def _legacy_day(client,Session,auth,item_id,work_date,rounded):
+    """A day confirmed by the code that stored the rounded figure, then read through the same page."""
+    import json
+    from sqlalchemy import text
+    url=f'/payroll/items/{item_id}/overtime-days'
+    posted=client.post(url+'/review',data=dict(csrf_token='synthetic-csrf-only',work_date=work_date,manual_hours='2',reason='',predecessor_id=''))
+    assert posted.status_code==200,posted.text[:300]
+    receipt=re.search(r'name="receipt_id" value="([a-f0-9]{64})"',posted.text).group(1)
+    with Session.begin() as db:
+        row=db.get(OvertimeDayReviewReceipt,receipt,populate_existing=True)
+        p=json.loads(row.proposal_json)
+        db.execute(text("INSERT INTO overtime_day_awards(receipt_id,predecessor_id,item_id,work_date,manual_hours,rate_divisor,source_digest,amount_unrounded,confirmed_by,confirmed_at) VALUES (:r,NULL,:i,:d,:h,:v,:z,:a,:c,now())"),
+            dict(r=receipt,i=row.item_id,d=row.work_date,h=p['manual_hours'],v=p['rate_divisor'],z=row.source_digest,a=str(rounded),c=auth['actor_id']))
+    return url
+
+
+def test_a_month_of_days_confirmed_before_the_fix_pays_the_one_rounding_figure(two_day_client):
+    """Both days hold the rounded figure an older row stored (50.01 each). Their own inputs give 50.005 each, so the
+    month is 100.010 rounded once = 100.01, not the 100.02 the two stored figures add up to."""
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    with Session() as db:
+        stored=[Decimal(a.amount_unrounded) for a in db.scalars(select(OvertimeDayAward)).all()]
+    assert sorted(stored)==[Decimal('50.01'),Decimal('50.01')] and sum(stored,Decimal('0'))==Decimal('100.02')
+    assert _post_monthly(client,url).status_code==303
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+    assert item.overtime_amount==Decimal('100.01') and item.overtime_hours==Decimal('4')
+
+
+def test_a_mixed_month_of_old_and_new_days_pays_the_one_rounding_figure(two_day_client):
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    posted=client.post(url+'/review',data=dict(csrf_token='synthetic-csrf-only',work_date='2026-02-03',manual_hours='2',reason='',predecessor_id=''))
+    receipt=re.search(r'name="receipt_id" value="([a-f0-9]{64})"',posted.text).group(1)
+    assert client.post(url+'/confirm',data=dict(csrf_token='synthetic-csrf-only',receipt_id=receipt,human_confirmed='yes')).status_code==200
+    assert _post_monthly(client,url).status_code==303
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        stored=sorted(Decimal(a.amount_unrounded) for a in db.scalars(select(OvertimeDayAward)).all())
+    assert stored==[Decimal('50.005'),Decimal('50.01')]  # one exact row, one rounded row
+    assert item.overtime_amount==Decimal('100.01') and item.overtime_hours==Decimal('4')
+
+
+def test_a_closed_month_with_old_days_keeps_its_proof_after_a_later_salary_change(two_day_client):
+    """The month is closed after the fix, read back, and then a live input changes. A run that was correct when it was
+    closed must not look tampered with, so the frozen proof may not depend on live salary or attendance."""
+    from app.overtime_day_award import verify_frozen_monthly_snapshot
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    assert _post_monthly(client,url).status_code==303
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        run=db.get(PayrollRun,item.payroll_run_id,populate_existing=True)
+        run.status='closed'
+    with Session() as db:  # read it back as a closed month
+        item=db.get(PayrollItem,item_id)
+        assert item.overtime_amount==Decimal('100.01')
+        verify_frozen_monthly_snapshot(db,item)
+    with Session.begin() as db:  # an unrelated live change after the close
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        item.salary_basis=Decimal('6000.00')
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        verify_frozen_monthly_snapshot(db,item)  # still the figure it was closed with
+
+
+def test_a_recorded_figure_the_rows_do_not_produce_still_fails_the_frozen_proof(two_day_client):
+    """A recorded figure that neither the stored rows nor the posting produces is tampering with the evidence itself,
+    not a live source change, and must still refuse."""
+    from sqlalchemy import text
+    from app.overtime_day_award import verify_frozen_monthly_snapshot
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    assert _post_monthly(client,url).status_code==303
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+    with Session.begin() as db:
+        db.get(PayrollItem,item_id,populate_existing=True).overtime_amount=Decimal('99.99')  # neither the stored rows (100.02) nor the posting (100.01) produce it
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        with pytest.raises(ValueError,match='proof mismatch'):verify_frozen_monthly_snapshot(db,item)
+
+
+def test_the_old_row_sum_cannot_stand_in_for_a_month_posted_with_day_values(two_day_client):
+    """The month was posted from the day values (100.01). Swapping the recorded figure for the sum of the old rounded
+    rows (100.02) must not pass on the older compatibility reading."""
+    from app.overtime_day_award import verify_frozen_monthly_snapshot
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    assert _post_monthly(client,url).status_code==303
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+        assert item.overtime_amount==Decimal('100.01')
+        item.overtime_amount=Decimal('100.02')  # exactly the sum of the two old rounded rows
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        with pytest.raises(ValueError,match='proof mismatch'):verify_frozen_monthly_snapshot(db,item)
+
+
+def test_a_month_closed_before_the_day_values_were_recorded_still_verifies_on_its_own_rows(two_day_client):
+    """A historical month: no posting carries day values, its figure is the sum of what its rows stored (100.02)."""
+    from sqlalchemy import text
+    from app.overtime_day_award import verify_frozen_monthly_snapshot, verified_day_totals
+    client,Session,auth,item_id=two_day_client
+    _legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+        hours,_amount,digest=verified_day_totals(db,item.id)
+        # the shape the code that closed it left behind: the stored rows' own sum, and no recorded day values
+        item.overtime_daily_digest=digest;item.overtime_daily_hours=str(hours);item.overtime_hours=hours
+        item.overtime_amount=Decimal('100.02')
+        db.execute(text("DELETE FROM audit_logs WHERE action='overtime_daily_monthly_reviewed'"))
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        verify_frozen_monthly_snapshot(db,item)
+
+
+def test_an_incomplete_recent_posting_refuses_instead_of_falling_back(two_day_client):
+    """A posting exists and states the day-value figure, but carries no day values. The older row-sum reading may not
+    take over: an incomplete record of a month posted from day values is refused."""
+    from sqlalchemy import text
+    from app.overtime_day_award import DAILY_VALUES_PROOF,verify_frozen_monthly_snapshot, verified_day_totals
+    client,Session,auth,item_id=two_day_client
+    _legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+        hours,_amount,digest=verified_day_totals(db,item.id)
+        item.overtime_daily_digest=digest;item.overtime_daily_hours=str(hours);item.overtime_hours=hours
+        item.overtime_amount=Decimal('100.02')  # swapped to the sum of the old rounded rows
+        import json as _json
+        db.execute(text("INSERT INTO audit_logs(actor,action,entity_type,entity_id,new_value,reason,created_at) VALUES ('synthetic','overtime_daily_monthly_reviewed','payroll_item',:e,:v,'synthetic',now())"),
+            dict(e=str(item.id),v=_json.dumps(dict(proof=DAILY_VALUES_PROOF,digest=digest,hours=str(hours),amount='100.01'),sort_keys=True,separators=(',',':'))))
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        with pytest.raises(ValueError,match='proof mismatch'):verify_frozen_monthly_snapshot(db,item)
+
+
+def test_a_historical_month_with_its_own_posting_still_verifies(two_day_client):
+    """The pre-change shape: a posting that states the sum of the stored rows and no day values. It still verifies."""
+    from sqlalchemy import text
+    from app.overtime_day_award import verify_frozen_monthly_snapshot, verified_day_totals
+    client,Session,auth,item_id=two_day_client
+    _legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+        hours,_amount,digest=verified_day_totals(db,item.id)
+        item.overtime_daily_digest=digest;item.overtime_daily_hours=str(hours);item.overtime_hours=hours
+        item.overtime_amount=Decimal('100.02')  # the figure the older code closed it with
+        import json as _json
+        db.execute(text("INSERT INTO audit_logs(actor,action,entity_type,entity_id,new_value,reason,created_at) VALUES ('synthetic','overtime_daily_monthly_reviewed','payroll_item',:e,:v,'synthetic',now())"),
+            dict(e=str(item.id),v=_json.dumps(dict(digest=digest,hours=str(hours),amount='100.02'),sort_keys=True,separators=(',',':'))))
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        verify_frozen_monthly_snapshot(db,item)
+
+
+def test_a_newer_unmarked_posting_cannot_push_a_modern_month_back_to_compatibility(two_day_client):
+    """The month was posted with the day values (marked). A later record without the marker, stating the old row sum,
+    must not be read as a historical posting: the marked record decides."""
+    from sqlalchemy import text
+    from app.overtime_day_award import DAILY_VALUES_PROOF,verify_frozen_monthly_snapshot,verified_day_totals
+    client,Session,auth,item_id=two_day_client
+    url=_legacy_day(client,Session,auth,item_id,'2026-02-02',Decimal('50.01'))
+    _legacy_day(client,Session,auth,item_id,'2026-02-03',Decimal('50.01'))
+    assert _post_monthly(client,url).status_code==303
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        db.get(PayrollRun,item.payroll_run_id,populate_existing=True).status='closed'
+        hours,_amount,digest=verified_day_totals(db,item.id)
+        import json as _json
+        db.execute(text("INSERT INTO audit_logs(actor,action,entity_type,entity_id,new_value,reason,created_at) VALUES ('synthetic','overtime_daily_monthly_reviewed','payroll_item',:e,:v,'synthetic',now())"),
+            dict(e=str(item.id),v=_json.dumps(dict(digest=digest,hours=str(hours),amount='100.02'),sort_keys=True,separators=(',',':'))))
+        item.overtime_amount=Decimal('100.02')
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        with pytest.raises(ValueError,match='proof mismatch'):verify_frozen_monthly_snapshot(db,item)
