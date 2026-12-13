@@ -230,9 +230,10 @@ def test_explicit_monthly_contract_preserves_daily_divisors_and_precision(histor
     row2=prepare_day_award(db,**args(auth,item,operation_id='b'*64,work_date=other.work_date,manual_hours=Decimal('0.123456'),rate_divisor=8));confirm_day_award(db,receipt_id=row2.id,human_confirmed=True,**auth)
     with pytest.raises(ValueError,match='contract'):stage_monthly_totals(db,item.id,rounding_contract=None)
     stage_monthly_totals(db,item.id,rounding_contract='existing-monthly-half-up');db.flush();db.refresh(item)
-    # This used to pin 6.17: the month summed two unrounded daily awards (3.0864 each). Each day now stores its own
-    # rounded amount (3.09) and the month is the sum of those printed lines, 6.18 (ORDER-2, the same rule as ORDER-1).
-    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.18')
+    # The month is rounded once on its total (Mo, 25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA):
+    # two exact days of 3.0864 are 6.1728, so the month pays 6.17. Rounding each day first and adding the printed
+    # lines would pay 6.18, which is what this line briefly pinned before the decision was matched to the code.
+    assert item.overtime_hours==Decimal('0.246912') and item.overtime_amount==Decimal('6.17')
     verify_monthly_snapshot(db,item)
     run.status='approved';db.flush();verify_monthly_snapshot(db,item)
     a.review_notes='Changed source';db.flush()
@@ -363,3 +364,45 @@ def test_the_recompute_paths_never_record_the_screen(history_context, monkeypatc
     with pytest.raises(ValueError):
         pw.reopen_payroll_run(db, run, actor='synthetic', reason='not approved yet')
     assert calls == [], calls
+
+
+def test_the_day_stores_its_exact_value_so_the_month_rounds_once(history_context):
+    """Mo's decision (25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA): the month is
+    rounded once on its total. A day therefore keeps its exact figure: 6000 x 2.000001 / (30 x 8) = 50.000025."""
+    db,auth,item,run,a=make(history_context)
+    row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('2.000001')))
+    award=confirm_day_award(db,receipt_id=row.id,human_confirmed=True,**auth)
+    assert Decimal(award.amount_unrounded)==Decimal('50.000025')
+
+
+def test_a_day_confirmed_before_the_exact_value_was_kept_still_integrates(history_context):
+    """A row written while each day was rounded stores the rounded figure. It is the same source value, so the month
+    still integrates it, and it adds exactly what the frozen monthly proof adds after the run closes."""
+    from app.overtime_day_award import verified_day_totals
+    from app.payroll_math import money
+    db,auth,item,run,a=make(history_context)
+    row=prepare_day_award(db,**args(auth,item,manual_hours=Decimal('2.000001')))
+    exact=Decimal('50.000025')
+    # The award table is append-only, so the old shape is written straight in: the receipt is the same proposal and
+    # only the stored figure is the rounded one the previous code wrote.
+    import json
+    from sqlalchemy import text
+    p=json.loads(row.proposal_json)
+    db.execute(text("INSERT INTO overtime_day_awards(receipt_id,predecessor_id,item_id,work_date,manual_hours,rate_divisor,source_digest,amount_unrounded,confirmed_by,confirmed_at) VALUES (:r,NULL,:i,:d,:h,:v,:z,:a,:c,now())"),
+        dict(r=row.id,i=row.item_id,d=row.work_date,h=p['manual_hours'],v=p['rate_divisor'],z=row.source_digest,a=str(money(exact)),c=auth['actor_id']))
+    db.flush()
+    hours,amount,digest=verified_day_totals(db,item.id)
+    assert hours==Decimal('2.000001') and amount==money(exact)==Decimal('50.00')
+
+
+def test_a_stored_amount_that_is_not_the_source_value_still_refuses(history_context):
+    from app.overtime_day_award import verified_day_totals
+    import json
+    from sqlalchemy import text
+    db,auth,item,run,a=make(history_context)
+    row=prepare_day_award(db,**args(auth,item))
+    p=json.loads(row.proposal_json)
+    db.execute(text("INSERT INTO overtime_day_awards(receipt_id,predecessor_id,item_id,work_date,manual_hours,rate_divisor,source_digest,amount_unrounded,confirmed_by,confirmed_at) VALUES (:r,NULL,:i,:d,:h,:v,:z,'12.34',:c,now())"),
+        dict(r=row.id,i=row.item_id,d=row.work_date,h=p['manual_hours'],v=p['rate_divisor'],z=row.source_digest,c=auth['actor_id']))
+    db.flush()
+    with pytest.raises(ValueError,match='stale'):verified_day_totals(db,item.id)

@@ -1,6 +1,6 @@
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 
 CENT = Decimal("0.01")
@@ -69,18 +69,33 @@ def overtime_hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal
     return basic_salary / (Decimal(30) * daily_hours)
 
 
-def overtime_amount(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
-    """Overtime pay for a number of hours, multiplied first and rounded once (ORDER-1).
+def overtime_amount_exact(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
+    """Overtime pay for a number of hours before any rounding, at a precision far beyond the piastre.
 
-    Multiplying the rounded rate by the hours lost a piastre: 3002 basic over an 8 divisor for 3 hours is exactly
-    37.525 and the printed figure was 37.52, because the hourly rate was cut to 28 digits before the multiply.
+    The month's overtime is rounded once on its total, never day by day (Mo, 25 Nov 2026 11:50:24 AM, "اه موافق علي
+    الطريقه التانيه", wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA, answering the two methods with the
+    51.86-versus-51.85 example). So a confirmed day keeps its exact value and only the month's sum is rounded.
+    overtime_amount is this figure rounded once, which is what a month entered as a single total pays.
     """
     values = (basic_salary, hours, divisor)
     if any(not isinstance(v, Decimal) or not v.is_finite() for v in values):
         raise ValueError("Finite Decimal overtime values required.")
     if basic_salary < 0 or hours < 0 or divisor <= 0:
         raise ValueError("Nonnegative overtime basis and hours, positive divisor required.")
-    return money(basic_salary * hours / (Decimal(30) * divisor))
+    with localcontext() as ctx:
+        # 60 digits: exact for every terminating quotient, and far enough from a half-piastre that a repeating
+        # quotient's cut tail can never decide the month's rounding.
+        ctx.prec = 60
+        return basic_salary * hours / (Decimal(30) * divisor)
+
+
+def overtime_amount(basic_salary: Decimal, hours: Decimal, divisor: Decimal) -> Decimal:
+    """Overtime pay for a number of hours, multiplied first and rounded once (ORDER-1).
+
+    Multiplying the rounded rate by the hours lost a piastre: 3002 basic over an 8 divisor for 3 hours is exactly
+    37.525 and the printed figure was 37.52, because the hourly rate was cut to 28 digits before the multiply.
+    """
+    return money(overtime_amount_exact(basic_salary, hours, divisor))
 
 
 def absence_deduction_for_days(rate_by_day: dict, days_in_month: int) -> Decimal:

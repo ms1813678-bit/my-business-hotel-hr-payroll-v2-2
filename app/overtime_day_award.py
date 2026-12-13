@@ -13,7 +13,7 @@ from app.models import (AdminAccount,AdminSession,PayrollItem,PayrollRun,Payroll
     AttendanceDailyRecord,AttendanceImportBatch,LeaveMonthClose,OvertimeDayReviewReceipt,OvertimeDayAward,AuditLog)
 from app.restore_lock import take_exclusive_credential_gate,read_restore_epoch
 from app.overtime_day_source import attendance_duration_diagnostic
-from app.payroll_math import overtime_amount
+from app.payroll_math import overtime_amount_exact
 
 
 def scalar(v):
@@ -77,9 +77,11 @@ def derive(db,p,*,editable=True):
     hours=Decimal(p['manual_hours'])
     if hours>extra and not p['reason']:raise ValueError('Excess hours require explicit reason.')
     if not isinstance(item.salary_basis,Decimal) or not item.salary_basis.is_finite() or item.salary_basis<0:raise ValueError('Nonnegative stored pay basis required.')
-    # Multiply first, round once (ORDER-2): the rounded rate times the hours lost a piastre on an exact half, the same
-    # defect ORDER-1 fixed on the monthly path. overtime_amount owns the divisor check and the single rounding.
-    amount=overtime_amount(item.salary_basis,hours,Decimal(p['rate_divisor']))
+    # Multiply first, keep the exact figure (ORDER-2). The month's overtime is rounded once on its total, never day by
+    # day (Mo, 25 Nov 2026 11:50:24 AM, "اه موافق علي الطريقه التانيه", wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA):
+    # rounding each day and adding the rounded figures paid a piastre or two more than the same month entered as one
+    # total. overtime_amount_exact owns the divisor check and returns the unrounded value; the month rounds it.
+    amount=overtime_amount_exact(item.salary_basis,hours,Decimal(p['rate_divisor']))
     batches=[]
     for source_type,batch_id in (('program_report',row.program_import_batch_id),('fingerprint',row.fingerprint_import_batch_id)):
         if batch_id is None:continue
@@ -183,8 +185,13 @@ def verified_day_totals(db,item_id):
             p=json.loads(row.proposal_json)
             checked_award(db,row,p)
             item,run,extra,current,source=derive(db,p,editable=False)
-            if source!=award.source_digest or current!=Decimal(award.amount_unrounded):raise ValueError('Daily overtime source stale; review replacement required.')
-            hours+=award.manual_hours;amount+=current
+            from app.payroll_math import money
+            stored=Decimal(award.amount_unrounded)
+            # A day confirmed before the exact value was kept stored the rounded figure instead. It is the same source
+            # value, so it stays valid; the month adds what the award recorded, which is also what the frozen monthly
+            # proof adds after the run closes.
+            if source!=award.source_digest or (current!=stored and money(current)!=stored):raise ValueError('Daily overtime source stale; review replacement required.')
+            hours+=award.manual_hours;amount+=stored
             parts.append(dict(id=award.receipt_id,source=source,amount=award.amount_unrounded,hours=str(award.manual_hours)))
     return hours,amount,hash_value(dict(version='daily-aggregate-v1',awards=parts))
 

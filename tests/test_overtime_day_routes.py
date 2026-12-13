@@ -7,19 +7,21 @@ import base64,json,re
 from decimal import Decimal
 import pytest
 from itsdangerous import TimestampSigner
+from datetime import date,datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.middleware.sessions import SessionMiddleware
 from sqlalchemy import select,func
 from app.db import get_db
-from app.models import AdminAccount,OvertimeDayAward,OvertimeDayReviewReceipt
+from app.models import AdminAccount,AuditLog,OvertimeDayAward,OvertimeDayReviewReceipt,PayrollItem,PayrollRun
+from app.payroll_math import money
+from app.payroll_workflow import recompute_payroll_item
 from tests.test_overtime_day_concurrency import committed_day  # noqa:F401
 
-@pytest.fixture
-def daily_client(committed_day,monkeypatch):
+def _client_for(Session,auth,monkeypatch):
+    """The router on a synthetic signed session, shared by the fixtures below."""
     from app.main import templates
     from app.overtime_day_routes import overtime_day_router
-    Session,auth,item_id,attendance_id=committed_day
     monkeypatch.setattr('app.overtime_day_routes.SessionLocal',Session)
     application=FastAPI();application.add_middleware(SessionMiddleware,secret_key='synthetic-router-session-only')
     # The product's own language middleware, so a test can read the page in en and zh as well as ar: the router
@@ -32,6 +34,36 @@ def daily_client(committed_day,monkeypatch):
     application.dependency_overrides[get_db]=db
     body={'admin_username':'synthetic-ot-race','admin_session_version':auth['session_version'],'admin_session_id':auth['session_id'],'_csrf_token':'synthetic-csrf-only'}
     signed=TimestampSigner('synthetic-router-session-only').sign(base64.b64encode(json.dumps(body).encode())).decode()
+    return application,signed
+
+
+@pytest.fixture
+def daily_client(committed_day,monkeypatch):
+    Session,auth,item_id,attendance_id=committed_day
+    application,signed=_client_for(Session,auth,monkeypatch)
+    with TestClient(application) as client:
+        client.cookies.set('session',signed)
+        yield client,Session,auth,item_id
+
+
+@pytest.fixture
+def two_day_month(committed_day):
+    """A draft month whose day figure ends on half a piastre: 6000.60 x 2 / (30 x 8) = 50.005 exactly."""
+    from app.models import AttendanceDailyRecord,PayrollItem
+    Session,auth,item_id,attendance_id=committed_day
+    with Session.begin() as db:
+        item=db.get(PayrollItem,item_id,populate_existing=True)
+        item.salary_basis=Decimal('6000.60');item.base_salary=Decimal('6000.60')
+        db.add(AttendanceDailyRecord(schedule_source='schedule',employee_id=item.employee_id,work_date=date(2026,2,3),
+            status='approved',scheduled_start_at=datetime(2026,2,3,9),scheduled_end_at=datetime(2026,2,3,17),
+            approved_clock_in=datetime(2026,2,3,9),approved_clock_out=datetime(2026,2,3,19),worked_minutes=600))
+    return Session,auth,item_id
+
+
+@pytest.fixture
+def two_day_client(two_day_month,monkeypatch):
+    Session,auth,item_id=two_day_month
+    application,signed=_client_for(Session,auth,monkeypatch)
     with TestClient(application) as client:
         client.cookies.set('session',signed)
         yield client,Session,auth,item_id
@@ -336,3 +368,66 @@ def test_the_review_refusal_reads_in_the_three_languages(daily_client):
         assert expected in page.text, f"{language}: the review sentence is not on the page"
         if language != "ar":
             assert arabic not in page.text, f"{language}: the Arabic sentence leaked into the {language} page"
+
+
+def _confirm_two_days(client,item_id):
+    """Two approved surplus days of 2 hours each, confirmed through the routes HR uses."""
+    url=f'/payroll/items/{item_id}/overtime-days'
+    for work_date in ('2026-02-02','2026-02-03'):
+        posted=client.post(url+'/review',data=dict(csrf_token='synthetic-csrf-only',work_date=work_date,manual_hours='2',reason='',predecessor_id=''))
+        assert posted.status_code==200,posted.text[:400]
+        receipt=re.search(r'name="receipt_id" value="([a-f0-9]{64})"',posted.text).group(1)
+        confirmed=client.post(url+'/confirm',data=dict(csrf_token='synthetic-csrf-only',receipt_id=receipt,human_confirmed='yes'))
+        assert confirmed.status_code==200,confirmed.text[:400]
+    return url
+
+
+def _post_monthly(client,url):
+    page=client.get(url)
+    digest=re.search(r'name="expected_digest" value="([a-f0-9]{64})"',page.text).group(1)
+    return client.post(url+'/monthly',data=dict(csrf_token='synthetic-csrf-only',expected_digest=digest,human_confirmed='yes'),follow_redirects=False)
+
+
+def test_the_month_rounds_once_on_its_total_not_on_each_day(two_day_client):
+    """Mo's decision (25 Nov 2026 11:50:24 AM, wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA): the month's
+    overtime is rounded once on its total. Two days of 50.005 each are 100.010, so the month pays 100.01; rounding each
+    day first and adding the rounded figures would pay 100.02."""
+    client,Session,auth,item_id=two_day_client
+    url=_confirm_two_days(client,item_id)
+    with Session() as db:
+        stored=sorted(Decimal(award.amount_unrounded) for award in db.scalars(select(OvertimeDayAward)).all())
+    assert stored==[Decimal('50.005'),Decimal('50.005')]  # the day keeps its exact value
+    assert sum((money(day) for day in stored),Decimal('0.00'))==Decimal('100.02')  # what rounding each day would pay
+    assert _post_monthly(client,url).status_code==303
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+    assert item.overtime_amount==Decimal('100.01') and item.overtime_hours==Decimal('4')
+
+
+def test_the_month_from_days_equals_the_same_month_entered_as_one_total(two_day_client):
+    """Four hours entered as one monthly figure and the same four hours confirmed day by day must pay the same."""
+    client,Session,auth,item_id=two_day_client
+    url=_confirm_two_days(client,item_id)
+    assert _post_monthly(client,url).status_code==303
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        from_days=item.overtime_amount
+        run=db.get(PayrollRun,item.payroll_run_id,populate_existing=True)
+        # The same month with the same hours entered as a single monthly figure: no daily awards, one rounding.
+        item.overtime_daily_digest=None;item.overtime_hours=Decimal('4');item.overtime_approved=True
+        recompute_payroll_item(item,run)
+        entered_as_one=item.overtime_amount
+    assert from_days==entered_as_one==Decimal('100.01')
+
+
+def test_reviewing_the_month_twice_does_not_double_the_amount(two_day_client):
+    client,Session,auth,item_id=two_day_client
+    url=_confirm_two_days(client,item_id)
+    assert _post_monthly(client,url).status_code==303
+    assert _post_monthly(client,url).status_code==303
+    with Session() as db:
+        item=db.get(PayrollItem,item_id)
+        reviews=db.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action=='overtime_daily_monthly_reviewed'))
+        awards=db.scalar(select(func.count()).select_from(OvertimeDayAward))
+    assert item.overtime_amount==Decimal('100.01') and item.overtime_hours==Decimal('4')
+    assert reviews==2 and awards==2

@@ -1,18 +1,28 @@
 # Open items (tracked)
 
-## Next batch, item 1: ORDER-2 — the daily and the monthly overtime paths pay a different piastre
+## Next batch, item 1: ORDER-2 — the month's overtime is rounded once on its total
 
-Status: not started. Recorded here on purpose so the standing batch is not delayed (11:14 PM).
+Status: fixed in this batch.
 
-The daily award path divides twice and then multiplies: `app/overtime_day_award.py:79-81` takes the basic over 30, then
-over the rate divisor, then times the hours, and the month's total is rounded once at `:210`. The monthly path is
-`app/payroll_workflow.py:553`. The review on `aa5e4eb8` measured 36012 cases: the daily path is wrong in 2951, the
-monthly in 1923, and the two disagree with each other in 3570. Example: basic 3004, divisor 8, 1.5 hours is exactly
-18.775, which the daily path prints as 18.77 and the monthly as 18.78.
+The rule: the month's overtime is rounded once on its total, never day by day (Mo, 25 Nov 2026 11:50:24 AM,
+wamid …QTUxNThFMjdFRjY0MjFENENGRTI2QUFFMzVERTcwODgA, answering the two methods with the 51.86-versus-51.85
+example: "اه موافق علي الطريقه التانيه"). The monthly review screen already said so in its own sentence.
 
-What it needs: exact rational arithmetic (`Fraction`, the way `app/leave_cash_math.py` does it), one half-up rounding at
-the end on both paths, and one test that walks a range and proves both paths equal half-up of the exact value. The rule
-itself is not new: M-O3, multiply first, divide once, round once half-up.
+What the code did: from `32cef13a` a confirmed day stored `money(exact)` and the month added those rounded figures, so
+two days of 50.005 paid 100.02 where the same month entered as one total paid 100.01. Measured on `0bfd4517`:
+19,569 of 36,500 month shapes differ from the one-rounding figure, worst 0.02; the day figure itself was always right
+(80,300 cases, no mismatch, and 5 of 5 through the review routes).
+
+What it does now: `overtime_amount_exact` keeps the unrounded figure (60 digits) in `OvertimeDayAward.amount_unrounded`,
+`verified_day_totals` adds what the awards recorded, and `stage_monthly_totals` rounds that total once. A day row
+written before this change holds the rounded figure; it is accepted as the same source value, and the month adds what
+the row recorded, which is also what the frozen monthly proof adds after the run closes. No stored row and no closed
+month changes.
+
+Proof: `tests/test_overtime_day_routes.py::test_the_month_rounds_once_on_its_total_not_on_each_day` fails on
+`0bfd4517` with 100.02 and passes with 100.01, with `test_the_month_from_days_equals_the_same_month_entered_as_one_total`
+and `test_reviewing_the_month_twice_does_not_double_the_amount` beside it; `tests/test_overtime_day_award.py` pins the
+exact stored day value, the acceptance of a pre-change rounded row, and the refusal of a stored amount that is neither.
 
 ## Next batch, item 2: AMT-1 — an advance amount is never checked or printed to the piastre at entry
 
