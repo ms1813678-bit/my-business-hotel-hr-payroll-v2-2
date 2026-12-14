@@ -8,6 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -85,16 +86,21 @@ def _bare(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) not in {"Mn", "Cf"})
 
 
-def _printed(pdf: bytes) -> str:
-    """The register's text layer, read with pdftotext (the tool the other print tests use)."""
+def _printed(pdf: bytes, *, layout: bool = False) -> str:
+    """The register's text layer, read with pdftotext (the tool the other print tests use).
+
+    `layout=True` keeps the page's columns in place. The plain reading follows the order the PDF happens to draw in,
+    which changed when the program started bundling its own Arabic font (14 Dec 2026), so a check that reads a row
+    cell by cell asks for the laid-out text instead of depending on that order.
+    """
     if not shutil.which("pdftotext"):
         pytest.skip("pdftotext is not available here")
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as handle:
         handle.write(pdf)
         path = handle.name
     try:
-        return _bare(subprocess.run(["pdftotext", path, "-"], capture_output=True, text=True,
-                                    encoding="utf-8").stdout)
+        command = ["pdftotext", "-layout", path, "-"] if layout else ["pdftotext", path, "-"]
+        return _bare(subprocess.run(command, capture_output=True, text=True, encoding="utf-8").stdout)
     finally:
         os.unlink(path)
 
@@ -347,6 +353,26 @@ def test_a_stored_net_that_ignores_a_recorded_deduction_is_refused_not_printed_a
         build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar")
 
 
+def _row_cells(printed: str, name: str, labels: list[str]) -> dict[str, str]:
+    """Read one employee's printed row cell by cell, matching each value to the column header above it.
+
+    The page is read with its layout kept, so each cell sits under its own header. Matching by position rather than by
+    the order the text layer happens to extract in keeps these checks about the printed figure itself.
+    """
+    lines = printed.splitlines()
+    header = next(line for line in lines if all(label in line for label in labels))
+    # A column title holds single spaces and columns are separated by runs of them, so this reads every title whole.
+    columns = [((match.start() + match.end()) / 2, match.group()) for match in re.finditer(r"\S+(?: \S+)*", header)]
+    start = next(index for index, line in enumerate(lines) if name in line)
+    row = next(line for line in lines[start + 1:] if line.strip())
+    cells: dict[str, str] = {}
+    for match in re.finditer(r"\S+", row):
+        centre = (match.start() + match.end()) / 2
+        title = min(columns, key=lambda column: abs(column[0] - centre))[1]
+        cells.setdefault(title, match.group())
+    return cells
+
+
 def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     """A zero net means the employee has nothing due: the sheet prints 0. The rounding gap stays a dash."""
     from app.models import Employee, PayrollItem
@@ -369,20 +395,13 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     db.flush()
     recompute_payroll_item(second, run)
     db.commit()
-    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"), layout=True)
     # The gap line is present because the second employee needs it, and in this month it sits under the deductions:
     # the printed lines came out a pound above the stored net, so the gap takes the deduction side's title.
     assert _bare("تقريب خصم") in printed
-    labels = ["الأساسي بعد التناسب", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "تقريب خصم",
-              "إجمالي الخصومات", "صافي المستحق"]
-    order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
-    at = {label: index for index, label in enumerate(order)}
-    tokens = printed.split()
-    # The row's cells print before the employee name in the right-to-left extraction, one per column. The pay-date
-    # cell prints with them and its header breaks over two lines, so it is counted but not indexed by label.
-    row = tokens[tokens.index("سارة") - (len(order) + 1):tokens.index("سارة")]
-    assert row[at["صافي المستحق"]] == "0", f"the zero net did not print a figure: {printed!r}"
-    assert row[at["تقريب خصم"]] == "–", f"the zero gap lost its dash: {printed!r}"
+    cells = _row_cells(printed, "سارة", ["صافي المستحق", "تقريب خصم", "خصم الغياب"])
+    assert cells["صافي المستحق"] == "0", f"the zero net did not print a figure: {printed!r}"
+    assert cells["تقريب خصم"] == "–", f"the zero gap lost its dash: {printed!r}"
 
 def test_a_cell_under_half_a_pound_prints_a_dash():
     """Review of 8 Dec 2026, REG-7: a deduction of 0.40 printed "0" where a zero cell prints a dash.
@@ -391,14 +410,10 @@ def test_a_cell_under_half_a_pound_prints_a_dash():
     """
     from app.payroll_register import build_payroll_register_pdf
     db, run, _item = _register(deduction="0.40")
-    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
-    labels = ["الأساسي بعد التناسب", "إجمالي المستحقات", "خصم الغياب", "إجمالي الخصومات", "صافي المستحق"]
-    order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
-    at = {label: index for index, label in enumerate(order)}
-    tokens = printed.split()
-    row = tokens[tokens.index("سارة") - (len(order) + 1):tokens.index("سارة")]
-    assert row[at["خصم الغياب"]] == "–", row
-    assert row[at["إجمالي الخصومات"]] == "–", row
+    printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"), layout=True)
+    cells = _row_cells(printed, "سارة", ["خصم الغياب", "إجمالي الخصومات"])
+    assert cells["خصم الغياب"] == "–", f"a deduction under half a pound printed a figure: {printed!r}"
+    assert cells["إجمالي الخصومات"] == "–", f"the deduction total did not follow its cell: {printed!r}"
 
 
 def test_only_the_payment_that_stands_prints_its_date():

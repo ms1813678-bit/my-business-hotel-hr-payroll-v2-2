@@ -1,6 +1,8 @@
 """Local Excel reports for HR, attendance, leave, advances, staff actions and payroll."""
+import logging
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
+from pathlib import Path
 
 from app.digits import western_digits
 
@@ -733,11 +735,30 @@ def _legacy_L(text: str, language: str) -> str:
     return pair[0] if language == "ar" else pair[1]
 
 
+BUNDLED_ARABIC_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "Amiri-Regular.ttf"
+BUNDLED_ARABIC_FONT_NAME = "MYHotelArabicBundled"
+
+
 def _pdf_font_name() -> str:
-    from pathlib import Path
+    """The font Arabic is drawn with: the one bundled with the program first, then a device font.
+
+    The shaper emits Arabic presentation forms - U+FDF2 for «الله», U+FEFB and U+FEFC for lam-alef - and a device font
+    may not carry them. DejaVuSans has the letters and the lam-alef forms but no U+FDF2, so a name reading «طارق عبد
+    الله» printed «طارق عبد □» on the register, the payslip and the employee card (14 Dec 2026). The bundled font
+    carries the whole block, so the three documents print the same on the hotel laptop and on any other machine. The
+    device list stays as the fallback, and a missing bundled font says so in the log instead of failing the print: the
+    hotel's own log then shows which machine fell back.
+    """
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
+    if BUNDLED_ARABIC_FONT.is_file():
+        if BUNDLED_ARABIC_FONT_NAME not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(BUNDLED_ARABIC_FONT_NAME, str(BUNDLED_ARABIC_FONT)))
+        return BUNDLED_ARABIC_FONT_NAME
+    logging.getLogger(__name__).warning(
+        "the bundled Arabic font is missing at %s: falling back to a device font, so a name carrying a ligature "
+        "(U+FDF2, «الله») can print as a box where that font has no glyph for it", BUNDLED_ARABIC_FONT)
     candidates = [
         Path("C:/Windows/Fonts/arial.ttf"),
         Path("C:/Windows/Fonts/tahoma.ttf"),
