@@ -153,6 +153,14 @@ screens, not the documents whose form he approved. The test therefore pins the s
 per-language variant, and the audit row for a difference is written once per printed sheet (the article 125 warning row
 is covered by `tests/test_forms_screens.py`).
 
+## Fixed 14 Dec 2026: the register's two rounding-gap columns carried one title
+
+When a month needs both gaps - one inside the earnings and one inside the deductions - the register printed both under
+«فرق التقريب», so the finance reader could not tell which group a gap belonged to. Naming only, no column, figure or
+order changed: the earnings gap is «تقريب مستحق» / "Earnings rounding" / «应发舍入差额» and the deductions gap is
+«تقريب خصم» / "Deductions rounding" / «扣款舍入差额». The payslip keeps its single «فرق التقريب» line, where there is
+only one. Rendered with both columns on the page in Arabic, Chinese and English and read by eye.
+
 ## Note on LIM-1: the ceiling only measures the top
 
 `MONEY_COLUMN_CEILING` refuses a figure above what the money columns hold. There is no lower bound: a negative figure is

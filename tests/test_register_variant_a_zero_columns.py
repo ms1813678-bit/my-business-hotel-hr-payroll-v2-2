@@ -214,13 +214,13 @@ def test_register_prints_the_rounding_gap_as_a_line_inside_the_earnings():
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
     header = next(row for row in rows if "صافي المستحق" in row)
-    at = {name: header.index(name) for name in ("الأساسي بعد التناسب", "مكافأة حضور", "فرق التقريب", "إجمالي المستحقات", "صافي المستحق")}
+    at = {name: header.index(name) for name in ("الأساسي بعد التناسب", "مكافأة حضور", "تقريب مستحق", "إجمالي المستحقات", "صافي المستحق")}
     # The gap line sits inside the earnings group, before its total (review of 8 Dec 2026, item 8).
-    assert at["فرق التقريب"] < at["إجمالي المستحقات"]
+    assert at["تقريب مستحق"] < at["إجمالي المستحقات"]
     body = rows[rows.index(header) + 1]
     assert _whole(body[at["الأساسي بعد التناسب"]]) == 6000
     assert _whole(body[at["مكافأة حضور"]]) == 100
-    gap = _whole(body[at["فرق التقريب"]])
+    gap = _whole(body[at["تقريب مستحق"]])
     earn = _whole(body[at["إجمالي المستحقات"]])
     net = _whole(body[at["صافي المستحق"]])
     assert gap == 1 and earn == 6101 and net == 6101
@@ -228,17 +228,18 @@ def test_register_prints_the_rounding_gap_as_a_line_inside_the_earnings():
     assert 6000 + 100 + gap == earn
     assert earn == net
     total = rows[rows.index(header) + 2]
-    assert _whole(total[at["فرق التقريب"]]) == gap
+    assert _whole(total[at["تقريب مستحق"]]) == gap
     assert _whole(total[at["إجمالي المستحقات"]]) == earn
     assert _whole(total[at["صافي المستحق"]]) == net
 
     english = _sheet(db, run, "en")
     english_rows = [["" if value is None else str(value) for value in row] for row in english.iter_rows(values_only=True)]
-    assert any("Rounding difference" in row for row in english_rows)
+    assert any("Earnings rounding" in row for row in english_rows)
 
     from app.payroll_register import build_payroll_register_pdf
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
-    assert "فرق التقريب" in printed
+    # The earnings gap carries its own title now, so a page holding both gaps names the group each belongs to.
+    assert "تقريب مستحق" in printed
 
 
 def test_the_register_and_the_payslip_print_the_same_deductions_total():
@@ -261,7 +262,7 @@ def test_the_register_and_the_payslip_print_the_same_deductions_total():
     payslip = _printed(build_payslip_pdf(run, item, (Decimal("0"), item.net_pay, "unpaid"),
                                          datetime(2026, 12, 7, 12, 0), language="ar"))
     # Both papers carry the gap as its own line and print the same deduction total: 1,000 + 1.
-    assert _bare("فرق التقريب") in register and _bare("فرق التقريب") in payslip
+    assert _bare("تقريب خصم") in register and _bare("فرق التقريب") in payslip
     for printed in (register, payslip):
         assert "1,001" in printed, printed
     # and neither moves the net: 6,001 - 1,001 = 5,000 on both.
@@ -273,7 +274,7 @@ def test_register_leaves_the_gap_column_out_when_nothing_needs_it():
     db, run, _item = _register()
     sheet = _sheet(db, run, "ar")
     rows = [["" if value is None else str(value) for value in row] for row in sheet.iter_rows(values_only=True)]
-    assert not any("فرق التقريب" in row for row in rows)
+    assert not any(any(name in row for name in ("تقريب مستحق", "تقريب خصم")) for row in rows)
 
 
 def test_the_three_signature_labels_each_print_in_their_own_block():
@@ -314,7 +315,7 @@ def test_a_shortfall_row_prints_its_carry_once_and_no_rounding_gap():
     data = build_payroll_register_xlsx(db, run, datetime(2026, 12, 8, 11, 30), "ar")
     rows = [list(row) for row in load_workbook(BytesIO(data)).active.iter_rows(values_only=True)]
     header = next(row for row in rows if "الموظف" in row)
-    assert "فرق التقريب" not in header
+    assert not any(name in header for name in ("تقريب مستحق", "تقريب خصم"))
     wanted = ("إجمالي المستحقات", "إجمالي الخصومات", "مرحَّل إلى الشهر التالي", "صافي المستحق")
     at = {label: header.index(label) for label in wanted}
     body = next(row for row in rows if isinstance(row[0], str) and row[0].startswith(EMPLOYEE_NAME))
@@ -369,9 +370,10 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     recompute_payroll_item(second, run)
     db.commit()
     printed = _printed(build_payroll_register_pdf(db, run, datetime(2026, 12, 7, 12, 0), language="ar"))
-    # The gap line is present because the second employee needs it.
-    assert _bare("فرق التقريب") in printed
-    labels = ["الأساسي بعد التناسب", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "فرق التقريب",
+    # The gap line is present because the second employee needs it, and in this month it sits under the deductions:
+    # the printed lines came out a pound above the stored net, so the gap takes the deduction side's title.
+    assert _bare("تقريب خصم") in printed
+    labels = ["الأساسي بعد التناسب", "مكافأة حضور", "إجمالي المستحقات", "خصم الغياب", "تقريب خصم",
               "إجمالي الخصومات", "صافي المستحق"]
     order = [label for _, label in sorted((printed.index(label), label) for label in labels if label in printed)]
     at = {label: index for index, label in enumerate(order)}
@@ -380,7 +382,7 @@ def test_a_zero_net_prints_a_figure_while_a_zero_gap_keeps_its_dash():
     # cell prints with them and its header breaks over two lines, so it is counted but not indexed by label.
     row = tokens[tokens.index("سارة") - (len(order) + 1):tokens.index("سارة")]
     assert row[at["صافي المستحق"]] == "0", f"the zero net did not print a figure: {printed!r}"
-    assert row[at["فرق التقريب"]] == "–", f"the zero gap lost its dash: {printed!r}"
+    assert row[at["تقريب خصم"]] == "–", f"the zero gap lost its dash: {printed!r}"
 
 def test_a_cell_under_half_a_pound_prints_a_dash():
     """Review of 8 Dec 2026, REG-7: a deduction of 0.40 printed "0" where a zero cell prints a dash.

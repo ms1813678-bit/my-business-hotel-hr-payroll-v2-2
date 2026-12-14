@@ -251,10 +251,13 @@ def _with_rounding_gap_line(items, earn_cols, ded_cols):
     """
     gaps = {item.id: _rounding_gap(item, earn_cols, ded_cols) for item in items}
     if any(gap < 0 for gap in gaps.values()):
-        ded_cols = ded_cols + [("rounding_gap", "فرق التقريب",
+        # Two gap columns can print at once, one under earnings and one under deductions, and both used to carry the
+        # same title, so the finance reader could not tell which group a gap belonged to (independent review,
+        # 14 Dec 2026). Naming only: no column, figure or order changes.
+        ded_cols = ded_cols + [("rounding_gap", "تقريب خصم",
                                 lambda item: max(Decimal(0), -gaps[item.id]))]
     if any(gap > 0 for gap in gaps.values()):
-        earn_cols = earn_cols + [("rounding_gap", "فرق التقريب",
+        earn_cols = earn_cols + [("rounding_gap", "تقريب مستحق",
                                   lambda item: max(Decimal(0), gaps[item.id]))]
     return earn_cols, ded_cols
 
