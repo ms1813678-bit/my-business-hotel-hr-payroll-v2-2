@@ -12,6 +12,7 @@ same text to var/launcher.log and show it in a message box, so the reason surviv
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,8 +30,21 @@ def _log(text: str) -> None:
         pass
 
 
+def _dialogs_allowed() -> bool:
+    """Whether a message box may be shown here.
+
+    A message box is modal: it waits for a person to click it. On a machine with nobody at the keyboard that is not a
+    message, it is a hang - the CI session that runs this suite on Windows was killed at its 1500 s cap inside the test
+    for this path (14 Dec 2026). So the box is shown only where a person can be: never under the test suite, and never
+    when MYHOTEL_NO_DIALOG asks for silence.
+    """
+    if os.environ.get("MYHOTEL_NO_DIALOG") == "1":
+        return False
+    return os.environ.get("PYTEST_CURRENT_TEST") is None
+
+
 def _message_box(text: str) -> None:
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not _dialogs_allowed():
         return
     try:
         import ctypes
