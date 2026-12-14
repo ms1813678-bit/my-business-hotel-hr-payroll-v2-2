@@ -293,8 +293,15 @@ Order after the push: 8, 12, 13, 5, then 3 and 7 together, then 6, then 1 and 2,
 
 ## Next batch, item 8: the installer and the desktop icon lose the Arabic error message on Windows (first after the push)
 
-Status: not started (11:56 PM). First because the hotel's laptop is the machine that receives the
-system, and every Arabic error message is lost there.
+Status: verified done on `37102a28` (14 Dec 2026). `setup.ps1` sets `PYTHONUTF8` before its first Python call, so a
+piped Python step writes the refusal in UTF-8 instead of raising `UnicodeEncodeError`. `app/startup_message.py` writes
+the sentence to stderr in UTF-8 with errors replaced, and where there is no console at all (pythonw) it writes
+`var/launcher.log` and shows a message box; `app/config.py` and `app/launcher.py` both use it. One measured lesson is
+written into the helper: a message box is modal, so it is shown only where a person can click it - never under the test
+suite, never when `MYHOTEL_NO_DIALOG=1` - because the first version opened one in the suite and a Windows CI session
+waited on it until the 1500 s cap.
+
+First because the hotel's laptop is the machine that receives the system, and every Arabic error message is lost there.
 
 1. The installer: `setup.ps1:97` pipes every step (`& $Step 2>&1 | Out-String`), and Python with a piped stdout uses the
    ANSI code page (cp1252). `app/config.py:130-140` prints the refusal message in Arabic and Chinese on `stderr`, so it
