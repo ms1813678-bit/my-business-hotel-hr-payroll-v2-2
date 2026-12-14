@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.ar_translit import latin_name
 from app.leave_expiry_balance import expiry_aware_balance, review_count
 from app.open_month import today_cairo
+from app.payroll_math import money as _money
 from app.print_amounts import fmt_pounds, printed_pounds
 from app import (article_125, clearance_prefill, debt_repayment_plan, employee_debts, forms_clearance,
                  forms_print, forms_requests)
@@ -308,12 +309,12 @@ def forms_router(templates):
 
     def difference_detail(form, result):
         """(written, computed, difference) in whole pounds when the typed amount differs from the computed dues."""
-        computed = None if result.net is None else Decimal(str(result.net.net)).quantize(Decimal("0.01"))
+        computed = None if result.net is None else _money(Decimal(str(result.net.net)))
         if computed is None:
             return None
         typed = str(form.get("amount_received", "")).strip()
         try:
-            typed_amount = Decimal(typed).quantize(Decimal("0.01")) if typed else None
+            typed_amount = _money(Decimal(typed)) if typed else None
         except (InvalidOperation, ValueError):
             return None
         if typed_amount is None:

@@ -36,6 +36,7 @@ from typing import Any
 from sqlalchemy import select
 
 from app.month_labels import month_label as _month_label
+from app.payroll_math import money
 from app.payroll_math import money_text as _money_text
 from app.db import SessionLocal
 from app.models import (
@@ -229,7 +230,7 @@ def build_pre_payroll_review(
                     "employee_code": item.employee_code_snapshot,
                     "employee_name": item.employee_name_snapshot,
                     "current_deductions": str(current),
-                    "baseline_average": str(baseline.quantize(Decimal("0.01"))),
+                    "baseline_average": str(money(baseline)),
                     "baseline_months": [m.isoformat() for m, _ in previous_items],
                     "item_id": item.id,
                 })

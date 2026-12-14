@@ -54,7 +54,13 @@ Nothing in the tree records why installments are exempt, so this waits on the de
 
 ## Next batch, item 3: the 98 raw codes on the audit log and the sync conflict screen
 
-Status: not started. Recorded here on purpose, after the standing batch (11:41 PM). Mo answered "look
+Status: the code half is verified done on `0cfda3dd` (14 Dec 2026); the recorded review step is what remains.
+Every action code written in `app/` - 138 distinct codes - has a label in `ACTION_LABELS` or `STATUS_LABELS_AR`; the one
+apparent miss was the argparse `action="store_true"` matched by the same pattern, not an audit code. The remaining step
+is the one the record asks for before any further wording: the table of codes and the twelve sentences goes for review
+first.
+
+Recorded here on purpose, after the standing batch (11:41 PM). Mo answered "look
 at what is right and do it", so the twelve sentences below are the rule the rest follow. They are formal Arabic and say
 what happened in a manager's words, not a literal translation of the code:
 
@@ -91,8 +97,17 @@ through both real entry points, not by recomputing either side by hand.
 
 ## Next batch, item 7: six audit codes raw on the audit screen, and a gate nobody runs (do it with item 3)
 
-Status: not started (11:56 PM). Same family as the 98 raw codes; measured by running on `edfa0e6`
-with real PG and HTTP.
+Status: verified done on `0cfda3dd` (14 Dec 2026), all four parts:
+1. The six actions now have three-language labels in `ACTION_LABELS` (`app/audit_display.py`).
+2. `scripts/i18n_backend_audit.py --check` runs in CI on Linux and Windows (`.github/workflows/tests.yml`, both jobs),
+   and `tests/test_i18n_backend_gate.py::test_every_internal_refusal_in_this_tree_is_either_worded_or_listed` now runs
+   it over the real tree instead of a temporary folder.
+3. The backend gate passes: "every refusal, action label and sync reason has owner-facing wording".
+4. The five conflict reasons resolve through `STATUS_LABELS_AR` (`app/audit_display.py:490-494`), which is the catalog
+   `_status_label` reads (`app/main.py:720`), with `ACTION_LABELS` as the fallback; the template's `c.reason|status_label`
+   therefore prints words, not codes.
+
+The older text below is kept as the record of the state on `edfa0e6`.
 
 1. Six audit actions reach `/settings/audit` raw in Arabic and English: `sync_scope_changed`, `sync_scope_refresh_pressed`,
    `sync_scope_refreshed`, `main_is_reference`, `permission_definition_changed`, `full_refresh_requested`. None is in
@@ -246,10 +261,20 @@ contradicts article 124 of law 14/2025, which says "with one employer or more". 
 
 ## Next batch, item 13: absence and lateness are deducted at one month-wide day rate (with ORDER-1)
 
-Status: not started (12:16 AM). Mo answered "2" on 9 Dec 2:50 PM to the day-rate question and was
-told it would be implemented. The code still uses one rate for the whole month: `app/payroll_workflow.py:830` takes
-`salary_basis` from the employee snapshot, `absence_deduction` (`app/payroll_math.py:34`) divides by the month's days at
-that one rate, and nothing in `payroll_workflow.py` reads the salary change history.
+Status: verified implemented on `0cfda3dd` (14 Dec 2026) - the paragraph that said "not started" described an older
+head. The recorded answer means the rate of the day the deduction falls on, and that is what the code does: `_write_absence_day_rates` (`app/payroll_workflow.py:726`) walks the employee's `basic_salary` changes and stores
+the rate in force on each absent day in `payroll_item_day_rates`, the run passes `mid_period_basic_changes` at `:1207`,
+and `absence_deduction_for_days` (`app/payroll_math.py:100`) sums those rates and rounds once. Lateness and early leave
+take the same path through `_write_lateness_day_rates` (`:697`) and `_rewrite_lateness_day_rates` (`:673`).
+
+Measured through the real creation route on `0cfda3dd`, basic 9,000 until 15 Nov and 6,200 from 16 Nov:
+- absence on the 10th and the 20th: stored day rates 9,000 and 6,200, `absence_deduction` 506.67 = (9,000 + 6,200) / 30.
+  One rate for the month would have read 600.00 (9,000) or 413.33 (6,200).
+- lateness, 15 minutes on the 10th and 15 on the 20th, daily hours 8: stored rates 9,000 and 6,200, figure 15.83 =
+  (9,000 x 15 + 6,200 x 15) / (8 x 30 x 60); one rate would have read 18.75 or 12.92, and the figure recomputed from
+  the stored rows is the same 15.83.
+
+The older text below is kept as the record of what the code did before the day rates existed.
 
 The effect: if the salary drops on the 16th, an absence before the 16th is deducted at the new, lower rate.
 
@@ -283,7 +308,17 @@ Order after the push: 8, then 5, then 3 and 7 together, then 6, then 1 and 2, th
 
 ## Next batch, item 5: the two Windows failures and the Windows shard (highest priority after the push)
 
-Status: not started (11:53-11:55 PM). Windows is the machine the hotel actually runs.
+Status: verified done on `0cfda3dd` (14 Dec 2026), all four parts:
+1. `scripts/i18n_audit.py:16` reconfigures stdout to UTF-8, so the Arabic dump no longer dies on a cp1252 console.
+2. `tests/test_pyflakes_gate.py` no longer reads a possibly-`None` `done.stdout` while reporting; it asserts the return
+   code and prints both streams.
+3. The Windows job runs three shards (`Windows runner compatibility (Python 3.11, shard 1/3, 2/3, 3/3)`), all green on
+   `0cfda3dd`.
+4. All four i18n gates run in the Windows job as their own steps (screen audit, backend audit, runtime gate, catalog
+   drift), each with its reason written beside it; a red one would fail that job.
+
+Windows is the machine the hotel actually runs, so this rests on the Windows job being green on the head rather than on
+a developer box.
 
 1. `scripts/i18n_audit.py` dies on Windows: the console is cp1252 and the script prints Arabic in `dump()` (`:158`), so
    the first Arabic character raises `UnicodeEncodeError` and kills it. The failure happened in the third section
@@ -304,7 +339,19 @@ Status: not started (11:53-11:55 PM). Windows is the machine the hotel actually 
 
 ## Next batch, item 6: the ORDER family is six places, and 29 unrounded quantize calls
 
-Status: not started (11:54 PM). Fix once, not one item per turn: multiply, divide once, round half-up
+Status: ORDER-1 and ORDER-2 are in the tree, ORDER-3 is verified done on `0cfda3dd` (14 Dec 2026), and the
+remaining `quantize` calls are classified below.
+
+Verified 14 Dec 2026: `stored_absence_refund` (`app/staff_actions_workflow.py`) multiplies first and divides once, with
+the measurement of the older behaviour recorded in its own comment (168 of 100,000 cases a piastre short). Of the 18
+`quantize` calls left in `app/`, 14 are two-decimal validations (a value that cannot carry a third decimal, or a
+comparison that never stores a figure) and 4 were money roundings on the default banker's mode: the clearance
+difference's computed and typed figures (`app/forms_routes.py`), the AI's remaining advance balance
+(`app/ai_hr_queries.py`) and the review screen's baseline average (`app/pre_payroll_review.py`). Those four now use
+`money()`, and `tests/test_money_rounds_half_up_everywhere.py` fails if the default mode comes back to any of the three
+modules.
+
+Fix once, not one item per turn: multiply, divide once, round half-up
 once.
 
 1. `payroll_math.py:46` `absence_deduction` — done locally (ORDER-1).

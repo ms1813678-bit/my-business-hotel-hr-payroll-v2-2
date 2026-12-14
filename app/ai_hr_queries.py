@@ -4,6 +4,7 @@ These helpers never write to the database. They answer structured questions abou
 attendance review, leave balances, advances/installments, and staff actions.
 """
 from __future__ import annotations
+from app.payroll_math import money
 from app.payroll_math import money_text as _money_text
 from app.leave_exact_amount import display_days
 
@@ -1019,7 +1020,7 @@ def build_advance_report(question: str) -> dict[str, Any]:
                 "type": request.advance_type,
                 "status": request.status,
                 "remaining_installments": len(remaining),
-                "remaining_amount": str(remaining_amount.quantize(Decimal("0.01"))),
+                "remaining_amount": str(money(remaining_amount)),
             })
         return {
             "items": items,
