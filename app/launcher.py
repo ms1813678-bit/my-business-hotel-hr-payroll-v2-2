@@ -18,6 +18,8 @@ import time
 import urllib.request
 import webbrowser
 
+from app.startup_message import report
+
 from app import app_window, launch_guard, launcher_text
 
 HOST = "127.0.0.1"
@@ -45,9 +47,11 @@ def show_message(text: str, *, info: bool = False) -> None:
             # MB_OK | (MB_ICONINFORMATION or MB_ICONERROR) | MB_RIGHT | MB_RTLREADING
             ctypes.windll.user32.MessageBoxW(None, text, TITLE, (0x40 if info else 0x10) | 0x80000 | 0x100000)
             return
-        except Exception:  # fall through to stderr
+        except Exception:  # fall through to the log
             pass
-    print(text, file=sys.stderr)
+    # pythonw has no console: sys.stderr is None, and printing to it raised RuntimeError here, which the caller turned
+    # into a generic "could not start" (item 8, 14 Dec 2026).
+    report(text)
 
 
 def port_in_use(host: str = HOST, port: int = PORT) -> bool:

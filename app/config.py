@@ -1,6 +1,7 @@
 import re
 import sys
 
+from app.startup_message import report
 from pydantic import model_validator
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -124,7 +125,7 @@ def _load_settings():
             field = ".".join(str(part) for part in error.get("loc", ()))
             message = str(error.get("msg", "")).removeprefix("Value error, ")
             reasons.append(f"- {field}: {message}" if field else f"- {message}")
-        print(
+        report(
             "لا يمكن تشغيل البرنامج: إعدادات التشغيل غير صحيحة.\n"
             "The program cannot start: its settings are not valid.\n"
             "程序无法启动：运行设置无效。\n"
@@ -132,7 +133,6 @@ def _load_settings():
             "The program runs on PostgreSQL on this computer only; SQLite is for the tests, and sync needs PostgreSQL.\n"
             "程序仅在本机的 PostgreSQL 上运行；SQLite 仅供测试，设备同步需要 PostgreSQL。\n"
             + "\n".join(reasons),
-            file=sys.stderr,
         )
         raise SystemExit(2) from None
 
@@ -170,10 +170,9 @@ def unknown_env_keys(path: str = ".env") -> list[str]:
 def warn_unknown_env_keys(path: str = ".env") -> None:
     """Say the unknown names out loud. A warning, never a refusal: an env file may carry notes and other tools' keys."""
     for key in unknown_env_keys(path):
-        print(
+        report(
             f"تحذير: المفتاح {key} في ملف .env غير معروف للنظام ومش بيأثر على أي إعداد — راجع اسمه.\n"
             f"Warning: {key} in .env is not a known setting and changes nothing; check its spelling.",
-            file=sys.stderr,
         )
 
 

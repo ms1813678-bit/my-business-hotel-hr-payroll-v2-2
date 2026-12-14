@@ -4,6 +4,11 @@ $ErrorActionPreference = "Stop"
 # byte-order mark as ANSI, so this file is saved as UTF-8 with a BOM, and the console is
 # switched to UTF-8 so the person installing reads the Arabic rather than code-page noise.
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+# Python's own output is a second pipe, and the console setting above does not reach it: a Python step whose output is
+# piped (every step here is, through Out-String) writes with the ANSI code page, so an Arabic refusal raised
+# UnicodeEncodeError instead of printing and the installer reported the exit code and blamed the database (9 Dec 2026
+# incident, item 8). PYTHONUTF8 makes Python write UTF-8 whatever the console or the pipe says.
+$env:PYTHONUTF8 = '1'
 # A setup failure has to be readable afterwards. The installer runs this script inside its own process, so the
 # console text is gone once it exits; the transcript keeps every stage and every sentence in one file that the
 # installer proof uploads. Best effort: a locked or unwritable temp folder must never stop the setup.
