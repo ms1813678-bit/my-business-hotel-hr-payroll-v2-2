@@ -29,6 +29,14 @@ NOT_SENT = [
     ('a code as a log argument', 'logging.warning("deduction")', set()),
     ('a code in a dict under another key', 'q = {"reason": "overtime_hours"}', set()),
     ('a code assigned to an unrelated name', 'label = "deduction_reason"', set()),
+    # Measured on 14 Dec 2026, when five new amount codes sat in a dictionary and were read through .get(): the guard
+    # saw only the default literal beside them and reported the five as branches nothing sends (Windows shards on
+    # 3afce813). A code that is only a dictionary value is not a send, so it belongs on this side of the boundary and
+    # the caller has to assign it to a name the matcher reads.
+    ('a code that is only a dictionary value, read through .get()',
+     ('_CODES = {"too_many": "request_amount_decimals"}\n'
+      'code = _CODES.get(reason, "request_amount_invalid")'),
+     {'request_amount_invalid'}),
 ]
 
 
