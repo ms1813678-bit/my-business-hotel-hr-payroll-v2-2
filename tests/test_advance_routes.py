@@ -511,9 +511,16 @@ def test_dashboard_and_advances_page_use_the_cairo_day_not_the_server_day(advanc
     assert client.get("/").status_code == 200
 
 
-@pytest.mark.parametrize("amount", ["10000000000", "1250.005", "0", "-5"])
+@pytest.mark.parametrize(
+    "amount",
+    ["10000000000", "1250.005", "0", "-5", "NaN", "Infinity", "-Infinity", "0.004", "1500.004", "100.005"],
+)
 def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_page(advance_client, amount):
-    """AMT-1: 10^10 used to reach Numeric(12, 2) and fail there; a third decimal was rounded by the column."""
+    """AMT-1: 10^10 used to reach Numeric(12, 2) and fail there; a third decimal was rounded by the column.
+
+    NaN and Infinity answered with a bare 422 page instead: the form field was a Decimal, so pydantic refused them
+    before the service could answer with the amount's own sentence.
+    """
     client = advance_client
     login(client)
     token = csrf(client.get("/advances"))

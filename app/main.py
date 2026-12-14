@@ -3529,7 +3529,9 @@ def advances_page(request: Request, page: int = 1, tab: str = "pending", admin: 
 def create_advance_request(
     employee_id: int = Form(...),
     request_date: date = Form(...),
-    amount: Decimal = Form(...),
+    # The typed text, not a Decimal: a Decimal field let pydantic reject "NaN" and "Infinity" with a bare 422 page
+    # before the service could answer with the amount's own sentence. The service parses it once (AMT-1).
+    amount: str = Form(...),
     advance_type: str = Form("regular"),
     reason: str = Form(...),
     submission_key: str = Form(..., min_length=32, max_length=80),
