@@ -325,7 +325,7 @@ def printed_payslip_lines(item) -> dict:
     and it refuses with the page's own error when the rows cannot reach the net.
     """
     from app.allowance_catalog import total as allowance_total
-    from app.print_amounts import printed_pounds, printed_total
+    from app.print_amounts import printed_pounds, printed_total, rounding_gap
 
     earnings = [item.base_salary]
     for amount in (item.attendance_bonus, item.performance_bonus, item.occupancy_bonus, item.other_bonus,
@@ -336,13 +336,16 @@ def printed_payslip_lines(item) -> dict:
     gross = printed_total(earnings)
     total_deductions = printed_total(deductions)
     net = printed_pounds(max(_stored_net(item), Decimal(0)))
-    gap = Decimal(0)
-    # A net that stopped at zero with money carried forward is explained by the carried line, not by a gap.
-    if Decimal(str(item.carried_out_amount or 0)) <= 0:
-        gap = net - (gross - total_deductions)
-        allowance = Decimal(len(earnings) + len(deductions)) / 2
-        if gap and abs(gap) > allowance:
-            raise PayslipDoesNotAddUpError(gross, net, abs(gap))
+    # The page's own equation is earnings - deductions + carried = net: a carried row prints the carry as its own
+    # band between the deductions and the net, so the carry is part of the arithmetic rather than an exemption from
+    # it. This check used to switch itself off whenever the row carried money, so a carried page could print a net
+    # its own lines could not reach (14 Dec 2026). A shortfall row still comes out at zero: 1,000 earned against a
+    # 1,001 deduction carries 1, and 1,000 - 1,001 + 1 = 0, so no pound is invented (review of 8 Dec 2026, PAY-5).
+    carried_out = Decimal(str(item.carried_out_amount or 0))
+    gap = rounding_gap(net, gross, total_deductions, carried_out)
+    allowance = Decimal(len(earnings) + len(deductions)) / 2
+    if gap and abs(gap) > allowance:
+        raise PayslipDoesNotAddUpError(gross, net, abs(gap))
     return {"gross": gross, "deductions": total_deductions, "net": net, "gap": gap}
 
 
@@ -569,8 +572,7 @@ def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "
     # A net that stopped at zero with money carried forward is explained by the carried line below, not by a
     # rounding gap: 1,000 earned against a 1,001 deduction is a 1 carried forward, and a +1 gap line beside it
     # would invent a pound that does not exist (review of 8 Dec 2026, PAY-5).
-    carried_out = Decimal(str(item.carried_out_amount or 0))
-    if not blank and gross is not None and total_deductions is not None and carried_out <= 0:
+    if not blank and gross is not None and total_deductions is not None:
         # The gap comes from the one helper a screen also reads, so the page and the screen cannot disagree.
         rounding_gap = printed_payslip_lines(item)["gap"]
         # Only a whole-pound rounding difference is absorbed: each printed row can be off by half a pound, so a larger
@@ -1008,9 +1010,11 @@ def build_payslip_xlsx(run, item, payment_totals, generated_at, language: str = 
     deductions = deduction_lines(item, L, language)
     total_deductions = printed_total([amount for _, amount in deductions])
     # Same line as the PDF (Mo, 7 Dec 2026): the sheet adds up to the printed net, which stays the
-    # stored amount that was paid. A carried-forward shortfall is never a rounding gap (review of 8 Dec 2026).
-    rounding_gap = (Decimal("0") if Decimal(str(item.carried_out_amount or 0)) > 0
-                    else printed_pounds(max(_stored_net(item), Decimal("0"))) - (gross - total_deductions))
+    # stored amount that was paid. A carried row is checked on the same equation as the page, carry included, so the
+    # workbook refuses a carried sheet whose lines cannot reach its own net exactly as the PDF does (14 Dec 2026).
+    from app.print_amounts import rounding_gap as _row_gap
+    rounding_gap = _row_gap(max(_stored_net(item), Decimal("0")), gross, total_deductions,
+                            Decimal(str(item.carried_out_amount or 0)))
     allowance = Decimal(len(earnings) + len(deductions)) / 2
     if rounding_gap and abs(rounding_gap) > allowance:
         # The workbook refused nothing here while the PDF refused the page (10 Dec 2026): the same gap is the

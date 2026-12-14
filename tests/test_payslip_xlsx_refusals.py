@@ -4,7 +4,7 @@
 and the workbook itself printed a page whose lines do not sum to its stored net. Both files answer the same two
 sentences with the same 409 now. Synthetic data only.
 """
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from decimal import Decimal as D
 
 import pytest
@@ -79,3 +79,48 @@ def test_both_files_answer_the_same_409_for_a_net_the_lines_do_not_reach(client)
         response = client.get(f"/payroll/runs/1/items/1/{path}")
         assert response.status_code == 409, (path, response.status_code, response.text[:200])
         assert "السجل محتاج إعادة حساب" in response.json()["detail"], path
+
+
+# --- the carried row is checked on the page's own equation: earnings - deductions + carried = net ---------------
+# 14 Dec 2026: the guard switched itself off whenever the row carried money, so a carried page could print a net its
+# own lines could not reach. The carry prints as its own band, so it belongs in the equation, not outside the check.
+
+def test_a_carried_row_is_checked_and_prints_when_its_lines_reach_the_net(db):  # noqa: F811
+    from app.payslip import printed_payslip_lines
+    session, _employee, run, item = db
+    item.carried_out_amount = D(300)            # 6,000 earned - 500 deducted + 300 carried = 5,800
+    item.net_pay = D(5800)
+    session.flush()
+    assert printed_payslip_lines(item)["gap"] == D(0)
+    assert _build(run, item)[:2] == b"PK"
+
+
+def test_a_carried_row_whose_lines_cannot_reach_its_net_refuses_the_workbook(db):  # noqa: F811
+    session, _employee, run, item = db
+    item.carried_out_amount = D(300)
+    item.net_pay = D(5600)                      # the page's lines reach 5,800, the stored net says 5,600
+    session.flush()
+    with pytest.raises(PayslipDoesNotAddUpError):
+        _build(run, item)
+
+
+def test_a_carried_row_whose_lines_cannot_reach_its_net_refuses_the_printed_page(db):  # noqa: F811
+    from app.payslip import build_payslip_pdf
+    session, _employee, run, item = db
+    item.carried_out_amount = D(300)
+    item.net_pay = D(5600)
+    session.flush()
+    with pytest.raises(PayslipDoesNotAddUpError):
+        build_payslip_pdf(run, item, UNPAID, datetime.now(UTC), language="ar")
+
+
+def test_a_shortfall_that_stops_at_zero_is_explained_by_the_carry_and_still_prints(db):  # noqa: F811
+    from app.payslip import printed_payslip_lines
+    session, _employee, run, item = db
+    item.base_salary = D(1000)
+    item.advance_deduction = D(1001)            # 1,000 - 1,001 + 1 carried = 0, not a pound of rounding
+    item.net_pay = D(0)
+    item.carried_out_amount = D(1)
+    session.flush()
+    assert printed_payslip_lines(item)["gap"] == D(0)
+    assert _build(run, item)[:2] == b"PK"

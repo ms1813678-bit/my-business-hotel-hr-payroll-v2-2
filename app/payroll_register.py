@@ -117,6 +117,11 @@ TEXT = {
         "Columns that are zero for every employee are not shown; a single zero appears as a light dash.",
         "对所有员工均为零的栏目不显示；个别员工为零时显示浅色横线。",
     ),
+    "carry_note": (
+        "صافي المستحق = إجمالي المستحقات − إجمالي الخصومات + المرحَّل إلى الشهر التالي، وهو المبلغ المدفوع فعليًا.",
+        "Net due = total earnings - total deductions + carried to next month, and it is the amount actually paid.",
+        "应付净额 = 应发总额 − 扣款总额 + 结转至下月，即实际支付金额。",
+    ),
     "currency": ("ج.م", "EGP", "埃及镑"),
     "allowance_gap": (
         "تنبيه: بدلات الشهر السابق لم تُسجَّل لهذا الشهر",
@@ -657,6 +662,11 @@ def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, langu
     # allowances were never recorded, which must not read as a month of zeroes (review of 9 Dec 2026, REG-B).
     note_style = ParagraphStyle("RGNote", parent=cell_style, fontSize=8, leading=11, textColor=colors.HexColor(MUTED))
     story += [Spacer(1, 6 * mm), Paragraph(cell_(T("note")), note_style)]
+    # The carried column is part of the net's arithmetic, not a second deduction beside it: without this line the same
+    # 300 reads as "added back" on the source month and "taken off" on the next one (14 Dec 2026). A note only: no
+    # column, no figure and no order on the sheet changes.
+    if has_carry:
+        story += [Paragraph(cell_(T("carry_note")), note_style)]
     from app.payroll_allowances import employees_without_this_month_allowances
     gap_names = employees_without_this_month_allowances(db, run, items)
     if gap_names:
@@ -847,6 +857,9 @@ def build_payroll_register_xlsx(db: Session, run: PayrollRun, generated_at, lang
     sheet.append([])
     sheet.append([T("note")])
     _full_width(sheet, sheet.max_row)
+    if has_carry:
+        sheet.append([T("carry_note")])
+        _full_width(sheet, sheet.max_row)
     from app.payroll_allowances import employees_without_this_month_allowances
     gap_names = employees_without_this_month_allowances(db, run, items)
     if gap_names:
