@@ -7,6 +7,8 @@ from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 
+from app.payroll_math import money
+
 
 CENT = Decimal("0.01")
 
@@ -29,7 +31,7 @@ def build_repayment_schedule(
     A request dated 15 September therefore has its first payroll month in
     September and first deduction/pay date on 5 October.
     """
-    amount = Decimal(str(amount)).quantize(CENT)
+    amount = money(Decimal(str(amount)))
     if amount <= 0:
         raise ValueError("Advance amount must be positive.")
     if not isinstance(installment_count, int) or isinstance(installment_count, bool):
