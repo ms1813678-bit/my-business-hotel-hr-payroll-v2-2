@@ -1,9 +1,12 @@
-"""The clearance print route produces one sheet, in the posted language only, and audits it once (item 11).
+"""The clearance print route produces one sheet, one letterhead, and audits it once (item 11).
 
 Until the warn-only branch that let an unlinked form print was removed, that branch was the only thing exercising
 POST /forms/clearance/print, so the whole path - one sheet, one letterhead, the article 125 warning, the difference
 warning and the audit row written after the render - could break with nothing to say so. This pins the path itself:
 a complete employee, one POST per language, and a refused print that writes no audit row at all.
+
+The sheet is one fixed Arabic form with a Chinese label beside every field, marked data-fixed-direction: it follows the
+shape of the document the owner approved on 4 Dec 2026, and the one-language rule governs the screens, not it.
 """
 import re
 

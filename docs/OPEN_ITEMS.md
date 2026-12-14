@@ -142,9 +142,16 @@ from `POST /forms/clearance/print`. So the whole print path (one sheet, one lett
 warning, the difference warning, the audit row written after the render) was covered only by a path that no longer
 exists; if it breaks again nothing will say so.
 
-The test: a complete employee (service period, salary, leave decision with a fresh digest), a POST per language (ar, en,
-zh), asserting the sheet renders once, carries one letterhead, prints in the posted language only, and that the audit
-row exists exactly once for a printed sheet and not at all for a refused one.
+Status: verified done on `3afce813` (14 Dec 2026). `tests/test_clearance_print_sheet.py` posts a complete employee's
+clearance in ar, en and zh and asserts, every time, one sheet, one letterhead band and the one document the hotel prints;
+a refused print renders no sheet and writes no audit row.
+
+One correction to the sentence this item was written with: the sheet does not print "in the posted language only". The
+printed clearance is one fixed Arabic form with a Chinese label beside every field, marked `data-fixed-direction`, and it
+follows the shape of the approved document the owner signed off on 4 Dec 2026. The one-language rule governs the
+screens, not the documents whose form he approved. The test therefore pins the sheet the hotel prints rather than a
+per-language variant, and the audit row for a difference is written once per printed sheet (the article 125 warning row
+is covered by `tests/test_forms_screens.py`).
 
 ## Note on LIM-1: the ceiling only measures the top
 
