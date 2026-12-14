@@ -512,21 +512,74 @@ def test_dashboard_and_advances_page_use_the_cairo_day_not_the_server_day(advanc
 
 
 @pytest.mark.parametrize(
-    "amount",
-    ["10000000000", "1250.005", "0", "-5", "NaN", "Infinity", "-Infinity", "0.004", "1500.004", "100.005"],
+    "amount,code",
+    [
+        ("10000000000", "request_amount_large"),
+        ("1250.005", "request_amount_decimals"),
+        ("0.004", "request_amount_decimals"),
+        ("1500.004", "request_amount_decimals"),
+        ("100.005", "request_amount_decimals"),
+        ("0", "request_amount_positive"),
+        ("-5", "request_amount_positive"),
+        ("NaN", "request_amount_special"),
+        ("Infinity", "request_amount_special"),
+        ("-Infinity", "request_amount_special"),
+        ("abc", "request_amount_number"),
+    ],
 )
-def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_page(advance_client, amount):
+def test_an_amount_the_columns_cannot_hold_is_refused_with_a_code_not_a_failure_page(advance_client, amount, code):
     """AMT-1: 10^10 used to reach Numeric(12, 2) and fail there; a third decimal was rounded by the column.
 
     NaN and Infinity answered with a bare 422 page instead: the form field was a Decimal, so pydantic refused them
-    before the service could answer with the amount's own sentence.
+    before the service could answer with the amount's own sentence. Each reason now has its own code, so the screen
+    says which one it is instead of one blanket sentence for all of them.
     """
     client = advance_client
     login(client)
     token = csrf(client.get("/advances"))
     response = submit_advance(client, token, amount=amount)
     assert response.status_code == 303
-    assert response.headers["location"] == "/advances?error=request_amount_invalid"
+    assert response.headers["location"] == f"/advances?error={code}"
+    with client.test_session_factory() as db:
+        assert db.scalars(select(AdvanceRequest)).all() == []
+
+
+def test_each_amount_refusal_says_what_is_wrong_in_three_languages(advance_client):
+    """One blanket sentence made a word, a third decimal and infinity read the same. Each reason says its own."""
+    client = advance_client
+    login(client)
+    sentences = {
+        "request_amount_decimals": {
+            "ar": "المبلغ فيه كسر بأكثر من منزلتين عشريتين. اكتبه بمنزلتين على الأكثر (مثال: 1500.50).",
+            "en": "The amount has more than two decimals. Write it with at most two (for example 1500.50).",
+            "zh": "金额的小数超过两位。请最多写两位（例如 1500.50）。",
+        },
+        "request_amount_number": {
+            "ar": "المبلغ لازم يكون أرقامًا فقط.",
+            "en": "The amount must be numbers only.",
+            "zh": "金额只能包含数字。",
+        },
+        "request_amount_special": {
+            "ar": "المبلغ لازم يكون رقمًا عاديًا، مش قيمة خاصة.",
+            "en": "The amount must be an ordinary number, not a special value.",
+            "zh": "金额必须是普通数字，不能是特殊值。",
+        },
+        "request_amount_positive": {
+            "ar": "المبلغ لازم يكون أكبر من صفر.",
+            "en": "The amount must be above zero.",
+            "zh": "金额必须大于零。",
+        },
+        "request_amount_large": {
+            "ar": "المبلغ أكبر من أقصى مبلغ يقبله البرنامج (9,999,999,999.99).",
+            "en": "The amount is above the largest amount the program accepts (9,999,999,999.99).",
+            "zh": "金额超过程序接受的最大金额（9,999,999,999.99）。",
+        },
+    }
+    for code, by_language in sentences.items():
+        for language, sentence in by_language.items():
+            client.cookies.set("my_hr_language", language)
+            page = client.get(f"/advances?error={code}").text
+            assert sentence in page, (code, language)
 
 
 def test_the_amount_sentence_names_the_amount_in_every_language(advance_client):

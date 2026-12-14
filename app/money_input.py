@@ -13,6 +13,19 @@ MAX_INPUT_AMOUNT = Decimal("9999999999.99")
 CENT = Decimal("0.01")
 
 
+class AmountInputError(ValueError):
+    """A refused typed amount, with the reason the screen needs to name.
+
+    One blanket sentence told the clerk nothing: "enter a positive amount with at most two decimals" was shown for a
+    word, a value of infinity and a third decimal alike. The reason travels with the refusal so each one gets its own
+    sentence (AMT-1, 14 Dec 2026).
+    """
+
+    def __init__(self, reason: str, message: str):
+        super().__init__(message)
+        self.reason = reason
+
+
 def exact_amount(value) -> Decimal:
     """Return the amount as money, or raise ValueError saying what is wrong with it.
 
@@ -22,15 +35,15 @@ def exact_amount(value) -> Decimal:
     try:
         amount = Decimal(str(value).strip())
     except (InvalidOperation, ArithmeticError, ValueError):
-        raise ValueError("Enter the amount in numbers.") from None
+        raise AmountInputError("not_a_number", "Enter the amount in numbers.") from None
     if not amount.is_finite():
-        raise ValueError("Enter a finite amount.")
+        raise AmountInputError("not_finite", "Enter a finite amount.")
     # Sign and ceiling are checked before quantize: quantizing 1e30 raises InvalidOperation, which is an
     # ArithmeticError and not a ValueError, so it escaped the route's handler as a 500.
     if amount <= 0:
-        raise ValueError("Enter a positive amount.")
+        raise AmountInputError("not_positive", "Enter a positive amount.")
     if amount > MAX_INPUT_AMOUNT:
-        raise ValueError("The amount is above the largest amount the program accepts.")
+        raise AmountInputError("too_large", "The amount is above the largest amount the program accepts.")
     if amount != amount.quantize(CENT):
-        raise ValueError("Enter the amount with at most two decimals.")
+        raise AmountInputError("too_many_decimals", "Enter the amount with at most two decimals.")
     return amount.quantize(CENT)
