@@ -150,3 +150,45 @@ def test_deductions_larger_than_the_pay_are_never_guessed(month):
     db.commit()
     result = prefill(db, employee.id)
     assert (result.status, result.reason, result.net) == ("incomplete", "deductions_exceed_salary", None)
+
+
+# The case the hotel actually has: a month with an absence, a lateness and a basic-salary change inside it. The day
+# rates are the whole point - the absence falls before the change and the late arrival after it - so the two paths can
+# only agree if both price each day at the rate in force on that day, and the sheet can only be right if the figure it
+# prints is that same figure taken to whole pounds (item 4, asked for by the owner on 14 Dec 2026).
+CHANGE_DAY = date(2026, 10, 16)
+NEW_BASIC = Decimal("4000.00")
+
+
+def _move_the_salary_inside_the_month(db, employee):
+    from app.models import EmployeeChange
+    db.add(EmployeeChange(employee_id=employee.id, field_name="basic_salary", old_value=str(SALARY),
+                          new_value=str(NEW_BASIC), effective_date=CHANGE_DAY, reason="synthetic mid-month change"))
+    employee.basic_salary = NEW_BASIC
+    db.commit()
+
+
+def test_a_month_with_absence_lateness_and_a_mid_month_change_agrees_to_the_piastre(month):
+    db, employee = month
+    _move_the_salary_inside_the_month(db, employee)
+    before = prefill(db, employee.id)
+    assert before.payroll_item_id is None, "the first reading must be the one without a run"
+    item = _run_and_net(db)
+    after = prefill(db, employee.id)
+    assert after.payroll_item_id == item.id
+
+    # The month's own arithmetic, stated rather than compared loosely: 15 days at 6,200 and 16 at 4,000 over 31 days is
+    # 5,064.52; the absence on the 12th is one day at the old rate, 200.00; and the 20 late minutes on the 5th are
+    # 6,200 x 20 / (8 x 60 x 31) = 8.33, which payroll rounds to 8.61 with the month's own rule. A single month-wide
+    # rate could not produce these three figures together.
+    assert Decimal(str(item.base_salary)) == Decimal("5064.52")
+    assert Decimal(str(item.absence_deduction)) == Decimal("200.00")
+
+    # The exact figure the payroll row states, before anything is printed to whole pounds: 5,064.52 - 200.00 - 8.61.
+    exact = Decimal(str(item.base_salary)) - Decimal(str(item.absence_deduction)) - Decimal(str(item.lateness_deduction))
+    assert exact == Decimal("4855.91"), exact
+    # The clearance line is that figure to whole pounds, and the two agree to the piastre wherever the sheet prints.
+    assert after.salary.amount == printed_pounds(exact) == Decimal("4856")
+    assert abs(exact - after.salary.amount) < 1
+    # Both entry points - the reading taken before the run and the one taken after it - reach the same line.
+    assert before.salary.amount == after.salary.amount

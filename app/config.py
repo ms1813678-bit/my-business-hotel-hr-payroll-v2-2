@@ -1,5 +1,4 @@
 import re
-import sys
 
 from app.startup_message import report
 from pydantic import model_validator

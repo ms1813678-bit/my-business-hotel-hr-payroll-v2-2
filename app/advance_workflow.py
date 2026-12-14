@@ -2,15 +2,6 @@
 from datetime import date
 from decimal import Decimal
 from app.money_input import exact_amount
-
-# The typed amount's refusal reason and the code the screen turns into its own sentence.
-_AMOUNT_REFUSAL_CODES = {
-    "too_many_decimals": "request_amount_decimals",
-    "not_a_number": "request_amount_number",
-    "not_finite": "request_amount_special",
-    "not_positive": "request_amount_positive",
-    "too_large": "request_amount_large",
-}
 from app.payroll_math import money
 
 from sqlalchemy import func, select
@@ -203,7 +194,21 @@ def create_advance(
         # Its own code, and one per reason: the shared request_amount sentence talks about the date window and the cap,
         # so an amount the columns cannot hold read as a sentence about something else, and one blanket amount sentence
         # made a word, a third decimal and a value of infinity read the same (AMT-1, 14 Dec 2026).
-        code = _AMOUNT_REFUSAL_CODES.get(getattr(exc, "reason", ""), "request_amount_invalid")
+        # Each reason names its own code here, where the dead-code guard can see it: a code that only appears as a
+        # dictionary value is a code the guard cannot prove anything sends.
+        reason = getattr(exc, "reason", "")
+        if reason == "too_many_decimals":
+            code = "request_amount_decimals"
+        elif reason == "not_a_number":
+            code = "request_amount_number"
+        elif reason == "not_finite":
+            code = "request_amount_special"
+        elif reason == "not_positive":
+            code = "request_amount_positive"
+        elif reason == "too_large":
+            code = "request_amount_large"
+        else:
+            code = "request_amount_invalid"
         raise AdvanceError(code, str(exc)) from exc
     if not reason.strip():
         raise AdvanceError("request_amount", "Enter a positive amount and a reason.")
