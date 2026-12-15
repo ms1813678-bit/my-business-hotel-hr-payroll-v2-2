@@ -501,6 +501,11 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     monkeypatch.setattr(runner.subprocess,'run',run)
     with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
         runner.main()
+    # The injection has to reach the call it is aimed at. Without this counter a runner that never ran a pytest call
+    # would fail the same way for the wrong reason, and a fix to the injection would look like a fix to the runner.
+    pytest_calls=[c for c,_ in commands if c[2:3] == ['pytest']]
+    assert len(pytest_calls) == sessions_expected(runner), 'the injected failure never reached the pytest calls'
+    assert [c[4:] for c in pytest_calls][0], 'the first pytest call carried no files'
     actual=[f for c,_ in commands if c[2:3] == ['pytest'] for f in c[4:]]
     expected=[f for _,files in runner.assignments(WORKFLOW.parents[2]) for f in files]
     assert sorted(actual)==sorted(expected) and len(actual)==len(set(actual))
@@ -857,3 +862,39 @@ def test_a_file_named_in_output_that_is_not_in_the_tree_is_not_retried(tmp_path)
     (tmp_path / "tests" / "test_real.py").write_text("def test_one():\n    pass\n", encoding="utf-8")
     present, missing = runner.retryable_files(tmp_path, ["tests/test_real.py", "tests/a.py"])
     assert present == ["tests/test_real.py"] and missing == ["tests/a.py"]
+
+
+def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypatch):
+    """A marker's words inside a test's own name must not turn a red session into a recovery.
+
+    The progress log carries the ID of every test that starts, and one of them is "Advance installment schedule already
+    exists with a different count." - the words of a collision marker. The log was appended to the session output before
+    the marker was looked for, so a session that failed with no FAILED line in it was "retried" with zero files,
+    reported as recovered, and the run finished green (15 Dec 2026, Windows shard 2: DID NOT RAISE).
+    """
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, sys
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    commands = []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def execute(self, query, params=None): return Cursor()
+    monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: Connection())
+    monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    def run(args, **kw):
+        commands.append((args, kw))
+        if args[2:3] == ['pytest'] and len([x for x, _ in commands if x[2:3] == ['pytest']]) == 1:
+            raise subprocess.CalledProcessError(1, args)
+    monkeypatch.setattr(runner.subprocess, 'run', run)
+    root = WORKFLOW.parents[2]
+    progress = root / 'ci-progress-synthetic_leave_ci-1.log'
+    try:
+        progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
+                            'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
+        with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
+            runner.main()
+    finally:
+        progress.unlink(missing_ok=True)

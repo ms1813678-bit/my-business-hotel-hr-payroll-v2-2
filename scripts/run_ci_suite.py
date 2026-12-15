@@ -735,6 +735,12 @@ def main():
                         if session_log.exists() else '') or getattr(exc,'stdout','') or ''
                 progress=(progress_log.read_text(encoding='utf-8',errors='replace')
                           if progress_log.exists() else '')
+                # What pytest wrote, kept apart from the progress log. A parametrized test ID can carry a marker's own
+                # words - "Advance installment schedule already exists with a different count." is a test name in
+                # test_ai_error_display - and the progress log is appended to the printed output below. Reading the
+                # marker out of that append turned a red session into a "recovery" with no file retried at all, so the
+                # failure vanished and main() returned green (15 Dec 2026, Windows shard 2).
+                session_text=output
                 finished=time.localtime()
                 merge_measurement(measured,measured_file_seconds(
                     progress,finished.tm_hour*3600+finished.tm_min*60+finished.tm_sec))
@@ -754,8 +760,11 @@ def main():
                 # environment collision, not a product failure: run it alone on a fresh database before calling the
                 # session red. A file that fails alone stays red, with its own output printed.
                 retried=set()
-                if output and any(marker in output for marker in COLLISION_MARKERS):
-                    retried_now,still_failing=retry_alone(root,url,database,failed_files(output),created,admin)
+                named=failed_files(session_text)
+                # A retry needs a file pytest named. Markers with nothing named retried nothing and reported a recovery,
+                # which is the same silence in another shape.
+                if named and any(marker in session_text for marker in COLLISION_MARKERS):
+                    retried_now,still_failing=retry_alone(root,url,database,named,created,admin)
                     retried.update(retried_now)
                     isolated_on_retry.extend(retried_now)
                     if not still_failing:
