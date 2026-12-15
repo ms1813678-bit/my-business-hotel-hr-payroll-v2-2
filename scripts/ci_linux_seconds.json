@@ -647,6 +647,7 @@
     "tests/test_pdf_footer_font.py": 3,
     "tests/test_pdf_lam_alef_ligature.py": 3,
     "tests/test_pdf_arabic_ligature_font.py": 4,
+    "tests/test_no_dead_docstrings.py": 2,
     "tests/test_peer_manual_1003.py": 8,
     "tests/test_pending_manual_label.py": 3,
     "tests/test_policy_refusal_message.py": 4,

@@ -201,9 +201,6 @@ def _longest_text(doc: FormDoc, language: str = "ar") -> str:
 
 
 def render_form(doc: FormDoc, language: str) -> bytes:
-    from app.reports import note_document_start
-
-    note_document_start()
     """One page. A long free-text box steps its font down; a sheet that still needs a second page is refused.
 
     Printing a second page would split a form the owner approved as one sheet, so the renderer says which field is
@@ -211,6 +208,9 @@ def render_form(doc: FormDoc, language: str) -> bytes:
     cannot lay it out at all (it raises instead of splitting), so that size is skipped like one that needed two
     pages and the sheet is refused rather than raising a server error.
     """
+    from app.reports import note_document_start
+
+    note_document_start()
     from reportlab.platypus.doctemplate import LayoutError
 
     result = b""

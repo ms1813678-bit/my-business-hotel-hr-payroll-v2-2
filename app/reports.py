@@ -859,7 +859,6 @@ LAYOUT_REFUSED = "تعذر إكمال العملية."
 
 
 def build_document(document, story, **kwargs):
-    note_document_start()
     """document.build, with reportlab's layout refusal turned into a report refusal.
 
     A flowable that cannot fit even an empty page (a table cell taller than the page, an Arabic paragraph that moves
@@ -867,6 +866,7 @@ def build_document(document, story, **kwargs):
     which is not an answer the clerk can act on. It becomes the approved generic refusal instead,
     the same sentence the one-sheet forms already use, so nothing new is worded here.
     """
+    note_document_start()
     from reportlab.platypus.doctemplate import LayoutError
 
     try:

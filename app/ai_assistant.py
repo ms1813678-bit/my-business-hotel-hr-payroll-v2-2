@@ -172,11 +172,11 @@ def _post_json(path: str, payload: dict[str, Any], timeout: float = TIMEOUT_SECO
 
 
 def local_model_status(language: str = "ar") -> dict[str, Any]:
+    """Return availability without ever contacting a remote service."""
     try:
         opener = _pinned_opener()
     except RuntimeError as exc:
         return {"available": False, "server": False, "model": OLLAMA_MODEL, "message": translate_text(str(exc), language) if str(exc) == _LOOPBACK_MESSAGE else str(exc)}
-    """Return availability without ever contacting a remote service."""
     req = request.Request(f"{OLLAMA_BASE_URL}/api/tags", method="GET")
     try:
         with opener.open(req, timeout=STATUS_TIMEOUT_SECONDS) as response:

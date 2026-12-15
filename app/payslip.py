@@ -351,15 +351,15 @@ def printed_payslip_lines(item) -> dict:
 
 def build_payslip_pdf(run, item, payment_totals, generated_at, language: str = "ar", blank: bool = False,
                       settled_by_debt: bool = False) -> bytes:
-    from app.reports import note_document_start
-
-    note_document_start()
     """Render one employee's payroll item as an A4 portrait payslip.
 
     ``payment_totals`` is the (paid, remaining, status) triple from
     payroll_workflow.payment_totals. All labels are authored in Arabic and
     translated through the i18n catalogs via ``_L``.
     """
+    from app.reports import note_document_start
+
+    note_document_start()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4
