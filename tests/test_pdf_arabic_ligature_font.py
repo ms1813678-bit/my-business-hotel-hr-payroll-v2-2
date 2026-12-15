@@ -3,8 +3,8 @@
 The shaper emits Arabic presentation forms: «الله» becomes U+FDF2 and lam-alef becomes U+FEFB/U+FEFC. The font used to
 come from the device, and DejaVuSans - what a Linux machine without Arial or Tahoma falls back to - carries the
 lam-alef forms but no U+FDF2, so «طارق عبد الله» printed «طارق عبد □» on all three documents (14 Dec 2026). The
-program now bundles Amiri (SIL OFL 1.1), which carries the whole presentation-forms block, and uses it for Arabic
-before any device font.
+program bundles IBM Plex Sans Arabic (SIL OFL 1.1, chosen by the owner on 15 Dec 2026), which carries the whole
+presentation-forms block, and uses it for Arabic before any device font.
 
 The checks read the built PDF back with pdftotext and compare it with the name after stripping the bidi control
 characters the display algorithm adds and applying NFKC, which maps the presentation forms back to their letters. That

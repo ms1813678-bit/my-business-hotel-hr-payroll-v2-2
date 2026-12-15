@@ -46,9 +46,9 @@ def test_zh_payslip_embeds_the_chinese_font(monthly):
     pdf = build_payslip_pdf(run, item, payment_totals(db, item), datetime.now(timezone.utc), language="zh")
     _assert_embedded_cjk(pdf)
     _assert_digits_and_latin_not_blanked(pdf)
-    # Digits and Latin use the other font: the Arabic font the program carries (Amiri, bundled since 14 Dec 2026) and,
+    # Digits and Latin use the other font: the Arabic font the program carries (IBM Plex Sans Arabic, bundled since 15 Dec 2026) and,
     # when that file is missing, the first device font found (Arial or Tahoma on Windows, DejaVu or Liberation on Linux).
-    assert any(re.search(rb"DejaVu|Arial|Tahoma|Liberation|Amiri|MYHotelArabicBundled", n) for n in _fonts(pdf)), _fonts(pdf)
+    assert any(re.search(rb"DejaVu|Arial|Tahoma|Liberation|IBMPlexSansArabic|IBM Plex Sans Arabic|Plex|MYHotelArabicBundled", n) for n in _fonts(pdf)), _fonts(pdf)
 
 
 def test_ar_payslip_embeds_the_chinese_font_for_its_bilingual_labels(monthly):

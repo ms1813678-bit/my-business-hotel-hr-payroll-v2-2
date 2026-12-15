@@ -736,7 +736,11 @@ def _legacy_L(text: str, language: str) -> str:
     return pair[0] if language == "ar" else pair[1]
 
 
-BUNDLED_ARABIC_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "Amiri-Regular.ttf"
+# IBM Plex Sans Arabic, static Regular and Bold, shipped exactly as published: OFL 1.1 carries a Reserved Font Name
+# ("Plex"), so the files travel unmodified and under their own name, with the licence beside them. Chosen by the
+# owner on 15 Dec 2026 over Amiri, whose naskh calligraphy read as a book rather than as a payroll document.
+BUNDLED_ARABIC_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "IBMPlexSansArabic-Regular.ttf"
+BUNDLED_ARABIC_BOLD_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "IBMPlexSansArabic-Bold.ttf"
 BUNDLED_ARABIC_FONT_NAME = "MYHotelArabicBundled"
 
 # Two lines per run at most, not one per font lookup: a single document asks for the font several times (a payslip asks
@@ -794,6 +798,14 @@ def _pdf_font_name() -> str:
     if BUNDLED_ARABIC_FONT.is_file():
         if BUNDLED_ARABIC_FONT_NAME not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(TTFont(BUNDLED_ARABIC_FONT_NAME, str(BUNDLED_ARABIC_FONT)))
+            # The bold file is the real Bold 700, not a synthesized stroke: a bold heading drawn by thickening the regular
+            # distorts the Arabic joins, and the two static files are what the owner asked to ship (15 Dec 2026).
+            if BUNDLED_ARABIC_BOLD_FONT.is_file():
+                pdfmetrics.registerFont(TTFont(BUNDLED_ARABIC_FONT_NAME + "-Bold", str(BUNDLED_ARABIC_BOLD_FONT)))
+                pdfmetrics.registerFontFamily(BUNDLED_ARABIC_FONT_NAME, normal=BUNDLED_ARABIC_FONT_NAME,
+                                              bold=BUNDLED_ARABIC_FONT_NAME + "-Bold",
+                                              italic=BUNDLED_ARABIC_FONT_NAME,
+                                              boldItalic=BUNDLED_ARABIC_FONT_NAME + "-Bold")
         return BUNDLED_ARABIC_FONT_NAME
     _FALLBACK["hit"] = True
     _FALLBACK["path"] = str(BUNDLED_ARABIC_FONT)

@@ -40,7 +40,7 @@ def test_a_stopped_server_writes_the_fallback_count(tmp_path):
     bootstrap.write_text(
         "from pathlib import Path\n"
         "from app import reports\n"
-        "reports.BUNDLED_ARABIC_FONT = Path('/nonexistent/Amiri-Regular.ttf')\n"
+        "reports.BUNDLED_ARABIC_FONT = Path('/nonexistent/IBMPlexSansArabic-Regular.ttf')\n"
         "reports.note_document_start()\n"
         "reports._pdf_font_name()          # one document printed without the bundled font\n"
         "from app.main import app          # noqa: E402  the application the launcher starts\n",
