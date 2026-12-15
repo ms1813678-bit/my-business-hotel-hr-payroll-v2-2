@@ -1108,3 +1108,16 @@ The rule: a test that changes a setting patches the settings object of the modul
 (`module.settings`), not `app.config.settings`, because only the first is guaranteed to be the one the code reads. The
 same trap waits for any other setting a reload replaces - the 401 handler's environment, the app environment, the
 synthetic-register flags. A test that reads a module attribute through a second import is the symptom to look for.
+
+
+## The Windows plan on the measured map: the numbers the shards actually run
+
+The commit that introduced `scripts/ci_windows_seconds.json` quoted its plan from a whole-inventory run of the planner.
+The shards run something slightly smaller, so the numbers that count are the ones the runner printed:
+
+- twelve chunks, **161 sessions split 3,263 / 3,262 / 3,263 s**, longest session **788 s** against the 1,200 s
+  `WINDOWS_SESSION_TARGET` under the untouched 1,500 s cap.
+- planning the whole 904-file inventory in one pass instead gives 162 sessions and 3,265 / 3,264 / 3,264 s, which is not
+  the plan the shards run.
+
+The commit itself was not rewritten: reviewers are pinned to `10db78f2`. Quote these numbers, not the ones in its body.
