@@ -1086,6 +1086,44 @@ def test_a_hung_step_is_killed_with_its_whole_tree(monkeypatch, tmp_path):
     assert not _process_is_alive(grandchild), f'the grandchild {grandchild} outlived the tree kill'
 
 
+def test_a_grandchild_that_left_the_group_cannot_hold_the_wait(monkeypatch, tmp_path):
+    """The cap passed without an exception because the wait still depended on end-of-file.
+
+    The first helper killed the process group and then waited for the pipes to close. A descendant that left the group
+    keeps them open, so the wait never returned: a Windows shard sat two and a half hours past a 120 s timeout and a Linux
+    job thirteen minutes and forty seconds past one, both with no named failure. This test reproduces that shape - a
+    grandchild in its own session, holding the output, asleep - and pins the bound: the helper raises within the cap plus
+    five seconds, and the grandchild is dead.
+    """
+    import os
+    import subprocess as sp
+    import sys
+    import time
+
+    from scripts import run_ci_suite as runner
+
+    printed = []
+    monkeypatch.setattr(runner, 'print', lambda *a, **k: printed.append(' '.join(str(x) for x in a)), raising=False)
+    pid_file = tmp_path / 'escaped.pid'
+    script = ('import subprocess, sys, time\n'
+              'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], start_new_session=True)\n'
+              f'open(r"{pid_file}", "w").write(str(child.pid))\n'
+              'time.sleep(120)\n')
+    started = time.monotonic()
+    with pytest.raises(sp.TimeoutExpired):
+        runner.run_killing_the_whole_tree([sys.executable, '-c', script], cwd=tmp_path, env=dict(os.environ),
+                                          timeout=3, capture=True, label='probe')
+    elapsed = time.monotonic() - started
+    assert elapsed < 8, f'the helper took {elapsed:.1f}s past a 3s cap: the wait still depends on the pipes'
+    escaped = int(pid_file.read_text().strip())
+    deadline = time.time() + 10
+    while time.time() < deadline and _process_is_alive(escaped):
+        time.sleep(0.25)
+    assert not _process_is_alive(escaped), f'the grandchild {escaped} outlived the tree kill'
+    text = '\n'.join(printed)
+    assert 'tree before the kill' in text and 'kill result' in text, text
+
+
 def test_the_session_cap_is_the_runners_and_reaches_the_child(monkeypatch):
     """The cap has to be the runner's own: the tests inside a hung session never start, so they cannot enforce it."""
     from scripts import run_ci_suite as runner

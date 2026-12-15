@@ -437,56 +437,151 @@ def measured_file_seconds(progress_text, end_seconds=None):
     return totals
 
 
-def run_killing_the_whole_tree(args, *, cwd, env, timeout, stdout_handle=None, capture=False, label='step'):
-    """Run a child in a session of its own, and on timeout kill its whole tree, not just the process.
+def _tree_pids(pid):
+    """Every process below `pid`, found by looking rather than by waiting: /proc on POSIX, wmic on Windows.
 
-    `subprocess.run(timeout=...)` kills the process it started and then waits on its pipes. A migration child that started
-    workers of its own keeps those pipes open, so the wait never returns: the Windows shard sat on one migration for two
-    and a half hours past its 120 s timeout with the log silent (job 152810509841, 15 Dec 2026). The child now leads its
-    own process group, the pid is printed before the wait, and the timeout kills the group: `os.killpg` on POSIX,
-    `taskkill /T /F` on Windows. The kill's result and the return code are printed, so a step that had to be killed says so
-    in the log instead of disappearing.
+    A group kill misses a descendant that left the group - a setsid helper, a docker or psql client whose child holds the
+    other end of a pipe - and that descendant is exactly what keeps a wait alive. The tree is enumerated and every pid is
+    killed on its own, so nothing survives because it moved out of the group (15 Dec 2026).
     """
+    import subprocess as sp
+
+    children = {}
+    if os.name == 'nt':
+        try:
+            out = sp.run(['wmic', 'process', 'get', 'ParentProcessId,ProcessId'],
+                         capture_output=True, text=True, timeout=20).stdout
+        except Exception:                                   # noqa: BLE001 - enumeration is best effort
+            return []
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                children.setdefault(int(parts[0]), []).append(int(parts[1]))
+    else:
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit():
+                continue
+            try:
+                with open(f'/proc/{entry}/stat', encoding='utf-8', errors='replace') as handle:
+                    fields = handle.read().rsplit(')', 1)[1].split()
+                parent = int(fields[1])
+            except (OSError, IndexError, ValueError):
+                continue
+            children.setdefault(parent, []).append(int(entry))
+    found, queue = [], [pid]
+    while queue:
+        current = queue.pop()
+        for child in children.get(current, []):
+            if child not in found:
+                found.append(child)
+                queue.append(child)
+    return found
+
+
+def _kill_tree(pid, label):
+    """Kill the group and then every pid in the tree, deepest first. Returns a short description for the log."""
     import signal
     import subprocess as sp
 
+    results = []
+    pids = _tree_pids(pid)
+    print(f'  {label}: pid {pid} tree before the kill: {pids}', flush=True)
+    for victim in reversed(pids):
+        try:
+            if os.name == 'nt':
+                sp.run(['taskkill', '/F', '/PID', str(victim)], capture_output=True, text=True, timeout=20)
+            else:
+                os.kill(victim, signal.SIGKILL)
+            results.append(f'{victim}:killed')
+        except Exception as error:                          # noqa: BLE001 - the message is the point
+            results.append(f'{victim}:{type(error).__name__}')
+    try:
+        if os.name == 'nt':
+            group = sp.run(['taskkill', '/T', '/F', '/PID', str(pid)], capture_output=True, text=True, timeout=30)
+            results.append(f'taskkill {group.returncode}')
+        else:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+            results.append('killpg SIGKILL')
+    except Exception as error:                              # noqa: BLE001
+        results.append(f'group:{type(error).__name__}')
+    return ', '.join(results)
+
+
+def _survivors(pid):
+    """The pids of this tree still alive, with their command lines, for the log when a wait outlives its grace."""
+    import subprocess as sp
+
+    try:
+        if os.name == 'nt':
+            listed = sp.run(['tasklist', '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=20).stdout
+            alive = [p for p in _tree_pids(pid)]
+            return [line for line in listed.splitlines() if any(f'"{p}"' in line for p in alive)]
+        listed = sp.run(['ps', '-eo', 'pid,ppid,pgid,cmd'], capture_output=True, text=True, timeout=20).stdout
+        alive = {pid, *_tree_pids(pid)}
+        return [line.strip() for line in listed.splitlines()
+                if line.split() and line.split()[0].isdigit() and int(line.split()[0]) in alive]
+    except Exception as error:                              # noqa: BLE001
+        return [f'could not list survivors: {type(error).__name__}: {error}']
+
+
+def run_killing_the_whole_tree(args, *, cwd, env, timeout, stdout_handle=None, capture=False, label='step',
+                               kill_grace=5):
+    """Run a child in a session of its own and never wait on it past its cap, whatever its pipes say.
+
+    The first version killed the process group and then called `communicate()`, which waits for end-of-file on the pipes.
+    A descendant that left the group, or a client whose child holds the other end, keeps those pipes open, so the wait
+    never returned: the Windows shard sat on one migration for two and a half hours past its 120 s timeout (job
+    152810509841) and the Linux job on the same code sat thirteen minutes and forty seconds inside one (job 152865406890,
+    15 Dec 2026), both with no exception and no named failure.
+
+    Now the child's output goes to a file - the session log, or a temporary one when the caller wants the text - so no
+    pipe exists to hold the wait open. The wait is `proc.wait(timeout=...)` on the process itself. On the cap the whole
+    tree is enumerated and killed pid by pid as well as by group, the process is reaped within `kill_grace` seconds, and
+    if it still will not die its surviving pids and command lines are printed before the named failure. Every path out of
+    here is bounded.
+    """
+    import subprocess as sp
+    import tempfile
+
     kwargs = dict(cwd=str(cwd), env=env, text=True)
+    scratch = None
     if stdout_handle is not None:
         kwargs['stdout'] = stdout_handle
         kwargs['stderr'] = sp.STDOUT
     elif capture:
-        kwargs['stdout'] = sp.PIPE
-        kwargs['stderr'] = sp.PIPE
+        scratch = tempfile.TemporaryFile(mode='w+', encoding='utf-8', errors='replace')
+        kwargs['stdout'] = scratch
+        kwargs['stderr'] = sp.STDOUT
     if os.name == 'nt':
         kwargs['creationflags'] = sp.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs['start_new_session'] = True
     print(f'  {label}: starting pid tree for {args[1:]}', flush=True)
     child = sp.Popen(args, **kwargs)
-    print(f'  {label}: pid {child.pid}', flush=True)
+    pid = child.pid
+    print(f'  {label}: pid {pid}', flush=True)
     try:
-        return child.communicate(timeout=timeout)
+        child.wait(timeout=timeout)
     except sp.TimeoutExpired:
-        print(f'  {label}: pid {child.pid} passed {timeout}s, killing the whole tree', flush=True)
-        killed = 'not attempted'
+        print(f'  {label}: pid {pid} passed {timeout}s, killing the whole tree', flush=True)
+        print(f'  {label}: pid {pid} kill result: {_kill_tree(pid, label)}', flush=True)
         try:
-            if os.name == 'nt':
-                result = sp.run(['taskkill', '/T', '/F', '/PID', str(child.pid)],
-                                capture_output=True, text=True, timeout=60)
-                killed = f'taskkill {result.returncode}'
-            else:
-                os.killpg(os.getpgid(child.pid), signal.SIGKILL)
-                killed = 'killpg SIGKILL'
-        except Exception as error:                      # noqa: BLE001 - the message is the point
-            killed = f'{type(error).__name__}: {error}'
-        print(f'  {label}: pid {child.pid} kill result: {killed}', flush=True)
-        try:
-            child.kill()
-        except Exception:                               # noqa: BLE001
-            pass
-        child.wait(timeout=60)
-        print(f'  {label}: pid {child.pid} exited with {child.returncode} after the kill', flush=True)
+            child.wait(timeout=kill_grace)
+        except sp.TimeoutExpired:
+            for line in _survivors(pid):
+                print(f'  {label}: still alive: {line}', flush=True)
+        print(f'  {label}: pid {pid} exited with {child.returncode} after the kill', flush=True)
+        if scratch is not None:
+            scratch.close()
         raise sp.TimeoutExpired(args, timeout)
+    if capture:
+        if scratch is None:
+            return (None, None)
+        scratch.seek(0)
+        text = scratch.read()
+        scratch.close()
+        return (text, None)
+    return (None, None)
 
 
 def time_of_day():
