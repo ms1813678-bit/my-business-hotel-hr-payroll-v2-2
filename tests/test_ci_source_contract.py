@@ -1393,23 +1393,26 @@ def test_a_failed_migration_fails_the_session_by_name_with_its_reason(monkeypatc
     session failure that names the session, the file it was on and the reason - with no traceback."""
     import subprocess as sp
 
-    runner = _drive_one_session(monkeypatch, tmp_path, None)
-    reason = ('ValueError: migration blocked by a lock: relation alembic_version held by pid 4242 '
-              '(idle in transaction); lock_timeout=30000ms')
+    # Both shapes: the lock timeout's named error, and a migration that simply exits non-zero.
+    for reason in ('ValueError: migration blocked by a lock: relation alembic_version held by pid 4242 '
+                   '(idle in transaction); lock_timeout=30000ms',
+                   'psycopg.OperationalError: connection to server at "127.0.0.1", port 55432 failed: '
+                   'FATAL:  database "synthetic" does not exist'):
+        runner = _drive_one_session(monkeypatch, tmp_path, None)
 
-    def run(args, **kwargs):
-        if args[-1] == 'scripts.initialize_database':
-            return sp.CompletedProcess(args, 1, reason + '\n', None)
-        handle = kwargs.get('stdout_handle')
-        if handle is not None:
-            handle.write('= 1 passed in 0.1s =\n')
-        return sp.CompletedProcess(args, 0, None, None)
+        def run(args, **kwargs):
+            if args[-1] == 'scripts.initialize_database':
+                return sp.CompletedProcess(args, 1, reason + '\n', None)
+            handle = kwargs.get('stdout_handle')
+            if handle is not None:
+                handle.write('= 1 passed in 0.1s =\n')
+            return sp.CompletedProcess(args, 0, None, None)
 
-    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
-    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
-        runner.main(tmp_path)
-    printed = capsys.readouterr()
-    text = printed.out + printed.err
-    assert 'migration failed with exit 1' in text, text
-    assert 'relation alembic_version held by pid 4242' in text, text
-    assert 'Traceback' not in text, 'the lock failure arrived as a traceback instead of a named session failure'
+        monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+        with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+            runner.main(tmp_path)
+        printed = capsys.readouterr()
+        text = printed.out + printed.err
+        assert 'migration failed with exit 1' in text, text
+        assert reason.splitlines()[-1][:60] in text, text
+        assert 'Traceback' not in text, 'the migration failure arrived as a traceback instead of a named session failure'
