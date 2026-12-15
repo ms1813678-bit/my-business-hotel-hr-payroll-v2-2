@@ -132,3 +132,19 @@ def test_original_global_ordinals_stable_across_aliases_employee_and_window_filt
     assert [v['ordinal'] for v in unknown.occurrences]==[1,2,4]
     assert [v['ordinal'] for v in unknown.unresolved_identity_occurrences]==[3]
     assert [v['raw_event']['source_row'] for v in both.occurrences]==[3,3,5]
+
+
+def test_the_shared_instant_note_is_written_in_three_languages_and_blocks_nothing():
+    """The flag was a bare code with no sentence anywhere, so HR saw nothing; and it must not stand in the way of
+    approving the day (parent's call, 16 Dec 2026)."""
+    from app.attendance_reasons import reason_text
+
+    for code in ('occurrence_shared_between_windows', 'supplied_schedule_windows_overlap'):
+        for language in ('ar', 'en', 'zh'):
+            text = reason_text(code, language)
+            assert text and text != code and '{' not in text, (code, language, text)
+    assert 'does not block approving the day' in reason_text('occurrence_shared_between_windows', 'en')
+    # Nothing in the preview turns this flag into a gate: the day's eligibility is its own field and stays as it was.
+    result = preview(evidence(datetime(2026, 11, 2, 7)), (window(), window('day', day=2, start=7, endday=2, end=15)))
+    assert 'occurrence_shared_between_windows' in result.issues
+    assert result.eligible_for_registration is False and result.establishes_direction is False

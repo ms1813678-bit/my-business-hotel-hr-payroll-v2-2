@@ -261,15 +261,18 @@ def test_preview_two_punches_one_punch_none_no_direction_and_no_absence_claim():
     assert not none.occurrences and 'no_occurrences_in_supplied_windows_not_absence' in none.issues
 
 
-def test_preview_two_shift_types_same_day_touching_windows_overlap_and_share_punch():
+def test_preview_two_shift_types_same_day_touching_windows_share_a_punch_but_do_not_overlap():
+    """A morning shift ending 15:00 and an evening starting 15:00 only touch, so they are not an overlap; the punch at
+    15:00 falls on the instant they share, is reported once as shared and assigned to neither (parent's call,
+    16 Dec 2026). The old expectation - touching counts as an overlap - was wrong and is what this replaces."""
     morning, evening = win('m', 1, '07:00', '15:00'), win('e', 1, '15:00', '23:00')
     r = prev(evidence(at(15)), morning, evening)
     assert r.occurrences[0]['candidate_window_ids'] == ('m', 'e')
-    assert 'supplied_schedule_windows_overlap' in r.issues and 'occurrence_shared_between_windows' in r.issues
-    # A one-minute gap with zero margins removes the overlap flag.
-    spaced = win('e', 1, '15:01', '23:00')
-    r2 = prev(evidence(at(15)), morning, spaced)
-    assert 'supplied_schedule_windows_overlap' not in r2.issues
+    assert 'occurrence_shared_between_windows' in r.issues
+    assert 'supplied_schedule_windows_overlap' not in r.issues
+    # A genuine overlap still says so.
+    inside = win('e', 1, '14:00', '23:00')
+    assert 'supplied_schedule_windows_overlap' in prev(evidence(at(15)), morning, inside).issues
 
 
 def test_preview_does_not_clip_margins_unlike_the_matcher():

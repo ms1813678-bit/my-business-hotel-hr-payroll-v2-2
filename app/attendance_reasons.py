@@ -284,6 +284,14 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "الملف لشهر {month} وفيه صف بتاريخ {date} خارجه. ارفع ملف الشهر الصحيح.",
         "The file is for {month} but has a row dated {date} outside it. Upload the file for the right month.",
         "该文件属于 {month}，但其中有一行日期 {date} 不在该月内。请上传正确月份的文件。"),
+    "supplied_schedule_windows_overlap": (
+        "نوافذ الإعداد المختارة متداخلة فعلاً: نافذة تبدأ قبل أن تنتهي الأخرى. راجع أوقات الشيفتات أو ادمجهما.",
+        "The selected schedule windows genuinely overlap: one starts before the other ends. Check the shift times or merge them.",
+        "所选排班时间窗确实重叠：一个在另一个结束前开始。请核对班次时间或将其合并。"),
+    "occurrence_shared_between_windows": (
+        "بصمة واقعة على اللحظة التي تلتقي فيها نافذتان بالضبط. تُحتسب مرة واحدة ولا تُنسب إلى واحدة منهما، ولا تمنع اعتماد اليوم؛ لو كان اتجاه البصمة مهمًا افحصها يدويًا أو افصل بين النافذتين بدقيقة.",
+        "A punch falls exactly on the instant where two windows meet. It is counted once, assigned to neither window, and does not block approving the day; if its direction matters, review it by hand or separate the two windows by a minute.",
+        "有一条打卡正好落在两个时间窗相接的那一刻。它只计一次，不归入任何一个时间窗，也不妨碍批准该日；如方向重要，请人工复核或将两个时间窗错开一分钟。"),
     "missing_date_for_guard": (
         "تاريخ ناقص عند حارس: {date} مش موجود في ورقة {employee}. راجع الورقة واعتمد اليوم بعد المراجعة.",
         "A date is missing for one guard: {date} is not in {employee}'s sheet. Check that sheet and approve the day after review.",
