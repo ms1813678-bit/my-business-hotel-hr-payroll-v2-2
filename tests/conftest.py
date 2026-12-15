@@ -11,6 +11,9 @@ Prepare a test database with ``python -m scripts.initialize_database`` (or
 docs/TESTING.md.
 """
 
+import os
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -281,3 +284,50 @@ def seed_department_files_for_month(db, period_start, period_end):
     from app.department_file_requirement import departments_with_staff
     for name in sorted(departments_with_staff(db, period_start, period_end)):
         seed_department_file(db, period_start, name)
+
+# A session killed at the 1500 s cap used to say only which session it was, because pytest's output was collected in
+# memory and thrown away with the kill (15 Dec 2026). With CI_TEST_PROGRESS=1 every test prints the line it starts on,
+# flushed, so the log names the test that was running; with TEST_HANG_SECONDS set a thread names a test that passes
+# that many seconds and ends the process, because the harness has no per-test timeout and Windows has no SIGALRM.
+_PROGRESS = os.environ.get("CI_TEST_PROGRESS") == "1"
+_HANG_SECONDS = float(os.environ.get("TEST_HANG_SECONDS") or 0)
+_CURRENT = {"nodeid": "", "started": 0.0}
+# pytest captures fd 1 and 2 for the duration of a test, so a line printed from inside one is swallowed when the
+# process is ended abruptly. The runner therefore hands over a file of its own, and the workflow prints that file.
+_PROGRESS_FILE = os.environ.get("CI_TEST_PROGRESS_FILE") or ""
+
+
+def _log(line):
+    if _PROGRESS_FILE:
+        try:
+            with open(_PROGRESS_FILE, "a", encoding="utf-8", errors="replace") as handle:
+                handle.write(line + "\n")
+            return
+        except OSError:
+            pass
+    print(line, flush=True)
+
+
+def pytest_runtest_logstart(nodeid, location):
+    if not _PROGRESS:
+        return
+    _CURRENT["nodeid"] = nodeid
+    _CURRENT["started"] = time.monotonic()
+    _log(f"START {nodeid} {time.strftime('%H:%M:%S')}")
+
+
+def pytest_runtest_logfinish(nodeid, location):
+    _CURRENT["nodeid"] = ""
+
+
+def _watch_for_a_stalled_test():
+    while True:
+        time.sleep(5)
+        started = _CURRENT["started"]
+        if _HANG_SECONDS and started and time.monotonic() - started > _HANG_SECONDS:
+            _log(f"HANG {_CURRENT['nodeid']} after {time.monotonic() - started:.0f}s")
+            os._exit(97)
+
+
+if _HANG_SECONDS:
+    threading.Thread(target=_watch_for_a_stalled_test, daemon=True).start()

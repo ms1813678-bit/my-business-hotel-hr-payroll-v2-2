@@ -221,6 +221,8 @@ LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
 # session count went up because 211 files on one database left rows that failed 22 later files, and one session per
 # six chunks keeps each database smaller.
 SESSION_TIMEOUT=1500
+# One test that never returns should name itself, not take the whole session with it.
+TEST_HANG_SECONDS=300
 LINUX_JOB_CEILING=9600
 LINUX_RESERVE=600
 # A planned session must also fit the cap with headroom, so a slower runner day cannot turn the plan into a
@@ -563,14 +565,20 @@ def main():
             for database,_,_,_,_ in sessions:
                 db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)));created.append(database)
         for database,name,number,group,total in sessions:
-            env=dict(os.environ,DATABASE_URL=url.set(database=database).render_as_string(hide_password=False))
-            print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
-            subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
-            print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             # The session writes straight to a file instead of into this process's memory: a session killed at the
             # cap used to say only "11/12", and the log could not name the file it died in. The file survives the
             # kill, and the tail printed below names the last test that started (15 Dec 2026).
             session_log=root/f'ci-session-{name}-{number}.log'
+            # pytest buffers a test's own output and loses it when the process is ended abruptly, so the tests append
+            # the line they start on to a second file; the harness caps one test so a stall names itself instead of
+            # eating the session (15 Dec 2026).
+            progress_log=root/f'ci-progress-{name}-{number}.log'
+            env=dict(os.environ,DATABASE_URL=url.set(database=database).render_as_string(hide_password=False),
+                     PYTHONUNBUFFERED='1',CI_TEST_PROGRESS='1',CI_TEST_PROGRESS_FILE=str(progress_log),
+                     TEST_HANG_SECONDS=str(TEST_HANG_SECONDS))
+            print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
+            subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
+            print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             try:
                 with session_log.open('w',encoding='utf-8',errors='replace') as handle:
                     completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
@@ -580,6 +588,10 @@ def main():
                 # A failing session must not silently leave later chunks unrun.
                 output=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '') or getattr(exc,'stdout','') or ''
+                progress=(progress_log.read_text(encoding='utf-8',errors='replace')
+                          if progress_log.exists() else '')
+                if progress:
+                    output=f'{output}\n--- test progress ---\n{progress}'
                 if output:
                     if isinstance(exc,subprocess.TimeoutExpired):
                         # The kill is the evidence: say where it happened, with the last lines the session wrote.
