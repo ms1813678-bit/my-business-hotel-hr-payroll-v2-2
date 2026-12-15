@@ -248,7 +248,8 @@ def build_hr_workbook(
     }
     sheet(
         "Leave",
-        ["Employee code", "Employee", "Leave type", "Start", "End", "Calendar days", "Charged days", "Status", "Reason"],
+        ["Employee code", "Employee", "Leave type", "Start", "End", "Calendar days", "Charged days", "Status",
+         "Retroactive for month", "Reason"],
         [
             (
                 employee_map[item.employee_id].code if item.employee_id in employee_map else "",
@@ -259,6 +260,9 @@ def build_hr_workbook(
                 item.calendar_days,
                 float(item.charged_days),
                 item.status,
+                # An entry moved into the open month says which month it was really about, so the report never reads as
+                # a leave that happened in a month it did not (16 Dec 2026).
+                item.retroactive_for_month.strftime("%Y-%m") if item.retroactive_for_month else "",
                 item.reason,
             )
             for item in leave_records
