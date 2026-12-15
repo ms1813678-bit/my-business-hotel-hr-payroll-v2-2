@@ -50,11 +50,15 @@ def test_the_english_sheet_prints_the_generated_name_not_the_arabic_one():
     assert any('Moh' in line for line in en), en
 
 
-def test_the_chinese_sheet_prints_the_generated_name_not_the_arabic_one():
-    """10 Dec 2026: the defect was in two places - the Chinese sentence carried the Arabic name as well."""
+def test_the_chinese_sheet_prints_the_stored_name_not_the_generated_one():
+    """The Latin spelling belongs to the English sheet only (decision of 5 Dec 2026).
+
+    The code had reversed it and the Chinese sentence carried the generated Latin spelling instead of the name on the
+    record. The stored name prints as it is; the generated spelling does not enter this block.
+    """
     _ar, zh, _en = paragraphs(certificate_values())
-    assert not any(ARABIC.search(line) for line in zh), zh
-    assert any('Moh' in line for line in zh), zh
+    assert any('محمد سعيد' in line for line in zh), zh
+    assert not any('Moh' in line for line in zh), zh
 
 
 def test_the_english_sheet_refuses_when_there_is_no_latin_name_to_print():

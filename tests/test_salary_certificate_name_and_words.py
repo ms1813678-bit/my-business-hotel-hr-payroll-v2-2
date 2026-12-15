@@ -83,3 +83,23 @@ def test_every_language_prints_the_figure_with_its_currency_beside_it():
     assert "该员工每月工资为 1,202 埃及镑（壹仟贰佰零贰埃及镑整），含所有津贴。" in " ".join(chinese)
     assert ("The employee's monthly salary is 1,202 Egyptian Pounds only "
             "(One Thousand Two Hundred and Two Egyptian Pounds), including all allowances.") in " ".join(english)
+
+
+def test_the_chinese_block_carries_the_stored_name_and_never_the_latin_spelling():
+    """The Latin name belongs to the English certificate only (decision of 5 Dec 2026).
+
+    The code had reversed it: the Chinese block printed the generated Latin spelling and dropped a stored Arabic name.
+    A stored name with no Arabic letters is the employee's only real name, so it prints as it is - that is the record,
+    not a Latin spelling added to the block.
+    """
+    arabic_stored = _values("1202.00", currency_words(Decimal(1202))[0], "壹仟贰佰零贰整")
+    _ar, chinese, english = paragraphs(arabic_stored)
+    assert NAME in " ".join(chinese)
+    assert "Souad" not in " ".join(chinese), "the Latin spelling is back in the Chinese block"
+    assert "Souad Mahmoud Abdullah" in " ".join(english)
+
+    latin_stored = dict(arabic_stored, employee_name="Souad Mahmoud Abdullah",
+                        latin_name="Souad Mahmoud Abdullah")
+    _ar, chinese, english = paragraphs(latin_stored)
+    assert "Souad Mahmoud Abdullah" in " ".join(chinese), "the only real name on the record was dropped"
+    assert "Souad Mahmoud Abdullah" in " ".join(english)

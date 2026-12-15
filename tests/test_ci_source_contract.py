@@ -474,8 +474,16 @@ import pytest
 
 @pytest.mark.parametrize('failure_kind', ['exit', 'timeout'])
 def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure_kind):
+    """The failure is injected, not borrowed from a file that happens to fail.
+
+    A session that fails must not hide the chunks after it, and the failure has to be this test's own decision: it used
+    to lean on a stub name that did not exist on disk, which made the retry fail for a reason of its own and made the
+    test's outcome depend on the tree rather than on the code it checks (15 Dec 2026).
+    """
     from scripts import run_ci_suite as runner
-    import psycopg, subprocess
+    import psycopg, subprocess, sys
+    # The Linux plan, so the session layout does not depend on which platform runs the suite.
+    monkeypatch.setattr(sys, 'platform', 'linux')
     queries=[]; commands=[]
     class Cursor:
         def fetchone(self): return None
