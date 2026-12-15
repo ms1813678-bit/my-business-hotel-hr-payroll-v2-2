@@ -1,7 +1,11 @@
 """Source-contract checks for complete migrated CI, not hosted execution proof."""
+
+import pytest
 from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/tests.yml'
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
 
 
 def test_linux_ci_migrates_before_complete_suite():
@@ -58,8 +62,14 @@ def test_windows_unicode_database_not_os_ansi_default():
     assert '--encoding=UTF8 --locale=C' in WORKFLOW.read_text(encoding="utf-8")
 
 
-def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
+def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch, tmp_path):
     from scripts import run_ci_suite as runner
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, "workflow_files", lambda root: real_workflow_files(REPO_ROOT))
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, "assignments", lambda root: real_assignments(REPO_ROOT))
+    real_retryable = runner.retryable_files
+    monkeypatch.setattr(runner, "retryable_files", lambda root, files: real_retryable(REPO_ROOT, files))
     import psycopg
     calls=[];commands=[]
     class Cursor:
@@ -71,7 +81,7 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch):
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     monkeypatch.setattr(runner.subprocess,'run',lambda args,**kw:commands.append((args,kw)))
-    runner.main()
+    runner.main(tmp_path)
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
     # One database per session , and one of its own for every workflow acceptance file: those leave
@@ -197,8 +207,14 @@ def test_drop_failure_preserves_primary_child_error(monkeypatch,capsys):
     assert 'cleanup failed for owned databases' in capsys.readouterr().err
 
 
-def test_drop_failure_after_success_is_not_silent(monkeypatch):
+def test_drop_failure_after_success_is_not_silent(monkeypatch, tmp_path):
     from scripts import run_ci_suite as runner
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, "workflow_files", lambda root: real_workflow_files(REPO_ROOT))
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, "assignments", lambda root: real_assignments(REPO_ROOT))
+    real_retryable = runner.retryable_files
+    monkeypatch.setattr(runner, "retryable_files", lambda root, files: real_retryable(REPO_ROOT, files))
     import psycopg,pytest
     class Cursor:
         def fetchone(self):return None
@@ -211,7 +227,7 @@ def test_drop_failure_after_success_is_not_silent(monkeypatch):
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     monkeypatch.setattr(runner.subprocess,'run',lambda *a,**k:None)
-    with pytest.raises(RuntimeError,match='cleanup failed'):runner.main()
+    with pytest.raises(RuntimeError,match='cleanup failed'):runner.main(tmp_path)
 
 
 
@@ -441,11 +457,10 @@ def test_chunk_refuses_empty_or_lost_files():
     with pytest.raises(RuntimeError):runner.chunks(['tests/test_a.py'])
 
 
-import pytest
 
 
 @pytest.mark.parametrize('failure_kind', ['exit', 'timeout'])
-def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure_kind):
+def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, tmp_path, failure_kind):
     """The failure is injected, not borrowed from a file that happens to fail.
 
     A session that fails must not hide the chunks after it, and the failure has to be this test's own decision: it used
@@ -475,10 +490,12 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
     # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
     real_assignments = runner.assignments
-    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
+    monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
     monkeypatch.setattr(runner.subprocess,'run',run)
     with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
-        runner.main()
+        runner.main(tmp_path)
     # The injection has to reach the call it is aimed at. Without this counter a runner that never ran a pytest call
     # would fail the same way for the wrong reason, and a fix to the injection would look like a fix to the runner.
     pytest_calls=[c for c,_ in commands if c[2:3] == ['pytest']]
@@ -490,9 +507,15 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
     assert sum('DROP DATABASE' in q for q in queries)==sessions_expected(runner)
 
 
-def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch):
+def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch, tmp_path):
     """The fallback must not hide a real failure: an ordinary red session is reported red, with no retry at all."""
     from scripts import run_ci_suite as runner
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, "workflow_files", lambda root: real_workflow_files(REPO_ROOT))
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, "assignments", lambda root: real_assignments(REPO_ROOT))
+    real_retryable = runner.retryable_files
+    monkeypatch.setattr(runner, "retryable_files", lambda root, files: real_retryable(REPO_ROOT, files))
     import psycopg, subprocess, pytest as pytest_module
     pytest_calls = []
     class Cursor:
@@ -510,19 +533,25 @@ def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch):
         return None
     monkeypatch.setattr(runner.subprocess,'run',fake_run)
     with pytest_module.raises(RuntimeError,match='CI suite failed in sessions'):
-        runner.main()
+        runner.main(tmp_path)
     # One call per session database, and not one retry: no collision marker, so nothing is re-run alone.
     assert len(pytest_calls) == sessions_expected(runner)
 
 
 @pytest.mark.parametrize("retry_codes,expect_raise,expect_retried", [((0, 0), False, 2), ((0, 1), True, 1)])
-def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried):
+def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys, retry_codes, expect_raise, expect_retried, tmp_path):
     """A file that died because the same row was already there is re-run alone; one that fails alone stays red.
 
     the marker files cannot predict a file that builds a payroll run through a helper, so the fallback
     is by execution. A real failure must never be hidden by it.
     """
     from scripts import run_ci_suite as runner
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, "workflow_files", lambda root: real_workflow_files(REPO_ROOT))
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, "assignments", lambda root: real_assignments(REPO_ROOT))
+    real_retryable = runner.retryable_files
+    monkeypatch.setattr(runner, "retryable_files", lambda root, files: real_retryable(REPO_ROOT, files))
     import psycopg, subprocess, pytest as pytest_module
     from types import SimpleNamespace
     calls, init_calls = [], []
@@ -556,9 +585,9 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
     monkeypatch.setattr(runner.subprocess,'run',fake_run)
     if expect_raise:
         with pytest_module.raises(RuntimeError,match='CI suite failed in sessions: synthetic_leave_ci:1'):
-            runner.main()
+            runner.main(tmp_path)
     else:
-        runner.main()
+        runner.main(tmp_path)
     captured = capsys.readouterr()
     assert f'{expect_retried} isolated on retry' in captured.out, captured.out[-400:]
     if expect_raise:
@@ -842,7 +871,7 @@ def test_a_file_named_in_output_that_is_not_in_the_tree_is_not_retried(tmp_path)
     assert present == ["tests/test_real.py"] and missing == ["tests/a.py"]
 
 
-def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypatch):
+def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypatch, tmp_path):
     """A marker's words inside a test's own name must not turn a red session into a recovery.
 
     The progress log carries the ID of every test that starts, and one of them is "Advance installment schedule already
@@ -871,7 +900,9 @@ def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypa
     # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
     # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
     real_assignments = runner.assignments
-    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
+    monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
     monkeypatch.setattr(runner.subprocess, 'run', run)
     root = WORKFLOW.parents[2]
     progress = root / 'ci-progress-contract_probe_ci-1.log'
@@ -879,12 +910,12 @@ def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypa
         progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
                             'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
         with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
-            runner.main()
+            runner.main(tmp_path)
     finally:
         progress.unlink(missing_ok=True)
 
 
-def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monkeypatch):
+def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monkeypatch, tmp_path):
     """The other half: a real failing file is named, the marker's words are also a test's name, and the retry still fails.
 
     The session log says which file failed; the progress log says a test whose name carries a marker started. The retry
@@ -903,6 +934,9 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
     monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: Connection())
     monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     failing = 'tests/test_absence_weight_accrual.py::test_no_weight_gives_the_same_preview_as_before'
+    # The session logs go to a temporary root, so a file is not "in the tree" there; the retry must still be attempted for
+    # the file the session log named.
+    monkeypatch.setattr(runner, 'retryable_files', lambda root, files: (list(files), []))
     class Retried:
         returncode = 1
         stdout = (f'FAILED {failing}\n'
@@ -926,7 +960,9 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
     # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
     # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
     real_assignments = runner.assignments
-    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
+    monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
     monkeypatch.setattr(runner.subprocess, 'run', run)
     root = WORKFLOW.parents[2]
     progress = root / 'ci-progress-contract_probe_ci-1.log'
@@ -934,7 +970,7 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
         progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
                             'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
         with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
-            runner.main()
+            runner.main(tmp_path)
     finally:
         progress.unlink(missing_ok=True)
     # The named file was retried alone, and its own failure is what the session reported.
@@ -957,3 +993,35 @@ def test_the_stall_watchdog_never_sleeps_through_a_patched_time_sleep():
     source = inspect.getsource(conftest._watch_for_a_stalled_test)
     assert 'time.sleep' not in source, 'the watchdog sleeps through a patched time.sleep and spins instead of waiting'
     assert '_STALL_WATCH_TICK.wait' in source
+
+
+def test_driving_the_runner_never_touches_a_session_log_in_the_repository_root(monkeypatch, tmp_path):
+    """The runner's own logs are the evidence a killed session leaves behind, and a test must not erase them.
+
+    The runner opens `root/ci-session-<name>-<n>.log` for writing. With the default root, driving `main()` from a test
+    truncated the log of the session running in CI at that moment (a 17-byte line became a 0-byte file, measured
+    15 Dec 2026) and left twelve `ci-session-*`/`ci-progress-*` files in the tree. This pins the behaviour: with a root of
+    its own, a full run writes inside that root and leaves the repository root's files exactly as they were.
+    """
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, sys
+
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: type('C', (), {
+        '__enter__': lambda self: self, '__exit__': lambda self, *_: None,
+        'execute': lambda self, *a, **k: type('Cur', (), {'fetchone': lambda self: None})()})())
+    monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    monkeypatch.setattr(runner.subprocess, 'run', lambda args, **kw: None)
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('probe_ci', real_assignments(REPO_ROOT)[0][1])])
+
+    sentinel = REPO_ROOT / 'ci-session-synthetic_leave_ci-1.log'
+    before = sentinel.read_bytes() if sentinel.exists() else None
+    repo_logs = {p.name for p in REPO_ROOT.glob('ci-*.log')}
+
+    runner.main(tmp_path)
+
+    after = sentinel.read_bytes() if sentinel.exists() else None
+    assert after == before, 'the runner truncated or rewrote a session log in the repository root'
+    assert {p.name for p in REPO_ROOT.glob('ci-*.log')} == repo_logs, 'the run left new log files in the repository root'
+    assert list(tmp_path.glob('ci-session-*.log')), 'the run wrote its session logs nowhere'

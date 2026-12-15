@@ -29,3 +29,8 @@ backup_encryption_key*.json
 sync_tls/
 *.pem
 *.key
+
+# The runner writes these beside the tree; a session that dies leaves one behind as evidence, never committed.
+ci-session-*.log
+ci-progress-*.log
+ci_windows_seconds_measured*.json

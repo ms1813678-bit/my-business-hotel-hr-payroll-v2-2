@@ -696,11 +696,18 @@ def retry_alone(root,url,database,files,created,admin_dsn):
     return passed,still_failing
 
 
-def main():
+def main(root=None):
+    """Run the suite. `root` is the tree the sessions write their logs and measurements into.
+
+    A parameter, not a constant read from this file's own location: a test that drives `main()` used to have the session
+    logs written into the repository root - the same files a running CI session keeps, so driving the runner from a test
+    truncated the log of a real session and left twelve stray files behind. With a root of its own, a test writes only
+    inside it (15 Dec 2026).
+    """
     import psycopg
     from psycopg import sql
     from sqlalchemy.engine import make_url
-    root=Path(__file__).resolve().parents[1]
+    root=Path(root) if root is not None else Path(__file__).resolve().parents[1]
     url=make_url(os.environ['DATABASE_URL'])
     if (url.drivername!='postgresql+psycopg' or url.host not in {'localhost','127.0.0.1','::1'}
             or url.query):
