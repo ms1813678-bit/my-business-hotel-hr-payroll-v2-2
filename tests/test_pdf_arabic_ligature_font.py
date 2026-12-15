@@ -129,6 +129,7 @@ def test_a_missing_bundled_font_falls_back_and_says_so(monkeypatch, caplog, tmp_
 
     from app import reports
     monkeypatch.setattr(reports, "BUNDLED_ARABIC_FONT", tmp_path / "absent.ttf")
+    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": ""})
     device_fonts = [Path(p) for p in ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/tahoma.ttf",
                                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                                       "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")]
@@ -137,4 +138,32 @@ def test_a_missing_bundled_font_falls_back_and_says_so(monkeypatch, caplog, tmp_
     with caplog.at_level(logging.WARNING, logger="app.reports"):
         name = reports._pdf_font_name()
     assert name == "MYHotelArabic"
-    assert "the bundled Arabic font is missing" in caplog.text
+    assert "the bundled Arabic font is missing" not in caplog.text   # a lookup says nothing on its own
+    reports._report_font_fallback()
+    assert caplog.text.count("the bundled Arabic font is missing") == 1
+    assert str(tmp_path / "absent.ttf") in caplog.text
+
+
+def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch, caplog, tmp_path):
+    """Twelve documents wrote twenty-one warning lines, which reads as noise. The line comes once, with the count."""
+    from pathlib import Path
+
+    from app import reports
+    monkeypatch.setattr(reports, "BUNDLED_ARABIC_FONT", tmp_path / "absent.ttf")
+    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": ""})
+    device_fonts = [Path(p) for p in ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/tahoma.ttf",
+                                      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                                      "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")]
+    if not any(path.is_file() for path in device_fonts):
+        pytest.skip("no device font on this machine to fall back to")
+    with caplog.at_level(logging.WARNING, logger="app.reports"):
+        for _document in range(3):
+            reports.note_document_start()
+            for _lookup in range(5):          # a payslip asks for the font five times
+                reports._pdf_font_name()
+        reports._report_font_fallback()
+    lines = [record.getMessage() for record in caplog.records
+             if "the bundled Arabic font is missing" in record.getMessage()]
+    assert len(lines) == 1, lines
+    assert "3 document(s)" in lines[0]
+    assert str(tmp_path / "absent.ttf") in lines[0]

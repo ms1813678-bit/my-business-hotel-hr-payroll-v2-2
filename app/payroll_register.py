@@ -339,6 +339,9 @@ def _paid_dates(db: Session, items) -> dict:
 
 
 def build_payroll_register_pdf(db: Session, run: PayrollRun, generated_at, language: str = "ar") -> bytes:
+    from app.reports import note_document_start
+
+    note_document_start()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4, landscape

@@ -269,6 +269,9 @@ def _photo_file(employee: Employee) -> Path | None:
 
 def build_employee_card_pdf(db: Session, employee: Employee, generated_at, language: str = "ar",
                             include_payroll: bool = False, settle_sink: dict | None = None) -> bytes:
+    from app.reports import note_document_start
+
+    note_document_start()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
     from reportlab.lib.pagesizes import A4

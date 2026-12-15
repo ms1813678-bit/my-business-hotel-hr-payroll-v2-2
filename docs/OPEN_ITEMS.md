@@ -161,6 +161,11 @@ order changed: the earnings gap is «تقريب مستحق» / "Earnings roundin
 «تقريب خصم» / "Deductions rounding" / «扣款舍入差额». The payslip keeps its single «فرق التقريب» line, where there is
 only one. Rendered with both columns on the page in Arabic, Chinese and English and read by eye.
 
+Decided 15 Dec 2026 and recorded here so it is not reopened: the payslip and the custom report keep «فرق التقريب» and
+the register keeps the two names. A payslip prints one gap line, so a single title cannot be read as the wrong group,
+and renaming it would make the same figure read differently on two documents the clerk holds at once. The register is
+the only document where both gaps can stand side by side, which is the case the two names exist for.
+
 ## Note on LIM-1: the ceiling only measures the top
 
 `MONEY_COLUMN_CEILING` refuses a figure above what the money columns hold. There is no lower bound: a negative figure is

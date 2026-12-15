@@ -1,4 +1,5 @@
 """Local Excel reports for HR, attendance, leave, advances, staff actions and payroll."""
+import atexit
 import logging
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
@@ -738,6 +739,36 @@ def _legacy_L(text: str, language: str) -> str:
 BUNDLED_ARABIC_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "Amiri-Regular.ttf"
 BUNDLED_ARABIC_FONT_NAME = "MYHotelArabicBundled"
 
+# One line per run, not one per font lookup: a single document asks for the font several times (a payslip asks five),
+# and a print run of twelve documents wrote twenty-one lines, which reads as noise rather than as a machine to check.
+# The count is kept per document and written once, when the program exits.
+_FALLBACK = {"documents": 0, "hit": False, "path": ""}
+
+
+def note_document_start() -> None:
+    """Close the previous printed document for the fallback count. Every document builder calls this once.
+
+    Calling it more often than once per document is harmless: it only counts a document that had a fallback lookup.
+    """
+    if _FALLBACK["hit"]:
+        _FALLBACK["documents"] += 1
+        _FALLBACK["hit"] = False
+
+
+def _report_font_fallback() -> None:
+    """Write the one fallback line for this run, then forget the count so a second call cannot repeat it."""
+    note_document_start()
+    if _FALLBACK["documents"]:
+        logging.getLogger(__name__).warning(
+            "the bundled Arabic font is missing at %s: %d document(s) printed with a device font instead, so a name "
+            "carrying a ligature (U+FDF2, «الله») can print as a box where that font has no glyph for it",
+            _FALLBACK["path"], _FALLBACK["documents"])
+        _FALLBACK["documents"] = 0
+        _FALLBACK["path"] = ""
+
+
+atexit.register(_report_font_fallback)
+
 
 def _pdf_font_name() -> str:
     """The font Arabic is drawn with: the one bundled with the program first, then a device font.
@@ -756,9 +787,8 @@ def _pdf_font_name() -> str:
         if BUNDLED_ARABIC_FONT_NAME not in pdfmetrics.getRegisteredFontNames():
             pdfmetrics.registerFont(TTFont(BUNDLED_ARABIC_FONT_NAME, str(BUNDLED_ARABIC_FONT)))
         return BUNDLED_ARABIC_FONT_NAME
-    logging.getLogger(__name__).warning(
-        "the bundled Arabic font is missing at %s: falling back to a device font, so a name carrying a ligature "
-        "(U+FDF2, «الله») can print as a box where that font has no glyph for it", BUNDLED_ARABIC_FONT)
+    _FALLBACK["hit"] = True
+    _FALLBACK["path"] = str(BUNDLED_ARABIC_FONT)
     candidates = [
         Path("C:/Windows/Fonts/arial.ttf"),
         Path("C:/Windows/Fonts/tahoma.ttf"),
@@ -822,6 +852,7 @@ LAYOUT_REFUSED = "تعذر إكمال العملية."
 
 
 def build_document(document, story, **kwargs):
+    note_document_start()
     """document.build, with reportlab's layout refusal turned into a report refusal.
 
     A flowable that cannot fit even an empty page (a table cell taller than the page, an Arabic paragraph that moves
