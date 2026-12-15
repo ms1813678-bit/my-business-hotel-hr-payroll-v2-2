@@ -25,10 +25,15 @@ def test_arabic_and_chinese_ui_share_one_sheet_and_english_is_separate():
     assert [k for k, _ in blank_sheets("zh")] == ["ar", "zh"] and [k for k, _ in blank_sheets("en")] == ["en"]
 
 
-def test_the_latin_name_is_in_the_english_and_chinese_blocks_and_not_the_arabic_one():
-    """10 Dec 2026: the Latin name was only in the English text, so the Chinese block carried the Arabic name."""
+def test_the_latin_name_is_in_the_english_block_and_the_stored_name_is_in_the_arabic_and_chinese_ones():
+    """The Latin name belongs to the English certificate only (decision of 5 Dec 2026, applied 15 Dec 2026).
+
+    The code had reversed it twice: first the Latin name was only in the English text, then the Chinese block carried
+    the generated spelling and dropped the stored Arabic name.
+    """
     by_language = dict(sheets(VALUES, "zh"))
-    assert "Test Employee" in " ".join(by_language["zh"])
+    assert "موظف تجريبي" in " ".join(by_language["zh"])
+    assert "Test Employee" not in " ".join(by_language["zh"])
     assert "موظف تجريبي" in " ".join(by_language["ar"])
     assert "Test Employee" in " ".join(sheets(VALUES, "en")[0][1])
 
@@ -49,9 +54,10 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     ar, zh, _en = paragraphs(stale)
     arabic = " ".join(ar)
     assert "7,000" in arabic
-    # 11 Dec 2026: the words name the currency and the sentence around them stopped naming it, so «جنيه» appears once.
-    assert "7,000 (سبعة آلاف جنيه لا غير)" in arabic
-    assert arabic.count("جنيه") == 1, arabic
+    # 15 Dec 2026: the figure names its currency and the words name it again - «جنيه مصري فقط» beside the number and
+    # «جنيه» in the words. The repetition is intended on a sheet a bank keeps.
+    assert "7,000 جنيه مصري فقط (سبعة آلاف جنيه لا غير)" in arabic, arabic
+    assert arabic.count("جنيه") == 2, arabic
     assert "مصري لا غير" not in arabic
     assert "ستة آلاف" not in arabic
     assert "柒仟埃及镑整" in " ".join(zh)
@@ -200,8 +206,6 @@ def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
     The record holds no gender and a new field is a new question for Mo, so the name stands alone."""
     chinese = " ".join(sheets(VALUES, "zh")[1][1])
     assert "先生" not in chinese and "女士" not in chinese
-    assert "兹证明，موظف تجريبي（" not in chinese
-    # The Chinese block carries the Latin spelling, never the Arabic name (10 Dec 2026): the Arabic block keeps
-    # the Arabic name, and a bilingual sheet is not an exception to "each block in its own language".
-    assert "兹证明，" in chinese and "（" in chinese
-    assert not any("\u0600" <= c <= "\u06ff" for c in chinese.split("兹证明，")[1].split("（")[0])
+    # The name after 兹证明， is the one the record holds, with no honorific in front of it and no generated spelling.
+    assert "兹证明，موظف تجريبي（" in chinese, chinese
+    assert "Test Employee" not in chinese, chinese

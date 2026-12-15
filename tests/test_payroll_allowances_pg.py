@@ -257,12 +257,10 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
     assert '示例银行' in r.text and 'بنك تجريبي' in r.text
     # Letterhead (Mo, 30 Nov 2026 00:04: hotel name and logo only) and the Arabic sheet is Arabic+Chinese only.
     assert 'M.Y. Business Hotel' in r.text and '/static/hotel-logo-transparent.png' in r.text
-    # The Chinese block carries the generated Latin spelling, and the stored name in brackets beside it when that name
-    # is Latin too (11 Dec 2026): this record stores "PG Employee" and HR typed "Synthetic Employee", so both print and
-    # whoever prints the certificate can compare them. A stored name that carries Arabic is dropped from the Chinese
-    # block - the Arabic block on the same sheet carries it, which the paragraph assertion below measures. The English
-    # sheet is still not printed.
-    assert 'Synthetic Employee (PG Employee)' in r.text
+    # The Chinese block carries the name the record holds: this record stores "PG Employee", and the Latin spelling
+    # generated from it is not in that block (15 Dec 2026). The English sheet is still not printed.
+    assert 'PG Employee' in r.text
+    assert 'Synthetic Employee' not in r.text
     assert 'This is to certify' not in r.text
     # The interface language picks the toolbar word and the sheet, never the direction of an Arabic sheet
     # (5 Dec 2026 19:10). The blank route renders the same sheet and records no issue.
@@ -284,9 +282,9 @@ def test_certificate_issue_audits_print_docx_and_refuses_stale_source(pgapp):
         assert 'M.Y. Business Hotel' in xml and 'name="HotelLogo"' in xml
         assert 'word/media/logo.png' in z.namelist()
         assert z.read('word/media/logo.png') == (Path(__file__).resolve().parents[1]/'app'/'static'/'hotel-logo-transparent.png').read_bytes()
-        # The Arabic certificate carries Arabic+Chinese, not the English block, and the Chinese block holds the stored
-        # Latin name in brackets beside the generated one.
-        assert 'Synthetic Employee (PG Employee)' in xml and 'This is to certify' not in xml
+        # The Arabic certificate carries Arabic+Chinese, not the English block, and the Chinese block holds the name
+        # the record stores, not the generated spelling.
+        assert 'PG Employee' in xml and 'Synthetic Employee' not in xml and 'This is to certify' not in xml
     with c.factory() as db:
         # Scoped to this employee: the file shares one database, and a certificate issued by an earlier test is not
         # this test's row (the two reverted pins now issue, which is what made this count read three).
@@ -432,11 +430,12 @@ def test_certificate_english_words_describe_the_printed_figure():
     english = en[2]
     assert '5,001' in english
     assert 'Piastre' not in english
-    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One". 11 Dec 2026: the words
-    # name the currency and the sentence around them does not, so it reads once - «5,001 (Five Thousand and One
-    # Egyptian Pounds)» - and never twice in the same line.
-    assert '5,001 (Five Thousand and One Egyptian Pounds)' in english
-    assert english.count('Egyptian Pounds') == 1, english
+    # 9 Dec 2026: a remainder under a hundred is joined with 'and' - "Five Thousand and One". 15 Dec 2026: the figure
+    # names its currency and the words name it again - «5,001 Egyptian Pounds only (Five Thousand and One Egyptian
+    # Pounds)» - because a bare figure beside words that carry the currency reads as two different figures on a sheet
+    # a bank keeps.
+    assert '5,001 Egyptian Pounds only (Five Thousand and One Egyptian Pounds)' in english, english
+    assert english.count('Egyptian Pounds') == 2, english
     # The Arabic words already followed the printed figure and still do. 9 Dec 2026: on the certificate the
     # parenthesis names no currency at all (CERT-F). 10 Dec 2026: 5,001 is one number, so it reads «خمسة آلاف وواحد»
     # instead of the head plus a one-pound tail.
@@ -576,8 +575,12 @@ def test_the_certificate_review_page_names_where_the_salary_came_from(pgapp):
     assert _salary_source_label(source['salary_source']) in page.text
 
 
-def test_a_stored_arabic_name_is_dropped_from_the_chinese_block_and_kept_in_the_arabic_one():
-    """The case the fixture above cannot reach: this record stores the name in Arabic (11 Dec 2026)."""
+def test_a_stored_arabic_name_prints_in_the_chinese_block_and_in_the_arabic_one():
+    """The case the fixture above cannot reach: this record stores the name in Arabic.
+
+    The decision of 5 Dec 2026 is that the Latin name appears in the English certificate only and is taken out of the
+    Chinese one, so the Chinese block carries the name the record holds (15 Dec 2026).
+    """
     from app.salary_certificate_text import paragraphs
     arabic, chinese, _english = paragraphs({
         "employee_name": "موظف تجريبي", "latin_name": "Synthetic Employee", "national_id": "29001011234567",
@@ -585,7 +588,6 @@ def test_a_stored_arabic_name_is_dropped_from_the_chinese_block_and_kept_in_the_
         "start_date": "2024-01-01", "date": "2026-12-09",
     })
     sentence = next(line for line in chinese if "兹证明" in line)
-    assert "Synthetic Employee" in sentence, sentence
-    assert "موظف تجريبي" not in sentence, sentence
-    assert not any("\u0600" <= c <= "\u06ff" for line in chinese for c in line), chinese
+    assert "موظف تجريبي" in sentence, sentence
+    assert "Synthetic Employee" not in sentence, sentence
     assert any("موظف تجريبي" in line for line in arabic), arabic
