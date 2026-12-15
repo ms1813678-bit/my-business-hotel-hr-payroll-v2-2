@@ -1032,33 +1032,58 @@ def test_driving_the_runner_never_touches_a_session_log_in_the_repository_root(m
     assert list(tmp_path.glob('ci-session-*.log')), 'the run wrote its session logs nowhere'
 
 
+def _process_is_alive(pid):
+    """True while the process exists, on both platforms: the kill must be observed, not only printed."""
+    import os
+    import subprocess as sp
+    import sys
+    if sys.platform == 'win32':
+        listed = sp.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True)
+        return str(pid) in (listed.stdout or '')
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def test_a_hung_step_is_killed_with_its_whole_tree(monkeypatch, tmp_path):
-    """A step that starts its own child must not be able to keep the runner waiting.
+    """A step that starts its own child must not be able to keep the runner waiting, on Windows too.
 
     `subprocess.run(timeout=...)` kills the process it started and then waits on the pipes. A migration child that started
     workers of its own keeps those pipes open and the wait never returns: the Windows shard sat on one migration for two
-    and a half hours past its 120 s timeout, with the log silent (job 152810509841, 15 Dec 2026). This pins the shape: the
-    child leads its own session, the pid is printed before the wait, the timeout kills the tree, and the kill's result is
-    printed.
+    and a half hours past its 120 s timeout, with the log silent (job 152810509841, 15 Dec 2026). The hang was on Windows,
+    so this runs there as well: the grandchild is spawned for real, the timeout fires, and the test then asks the system
+    whether that grandchild still exists. A `taskkill /T /F` that only looked right would leave it alive and fail here.
     """
+    import os
     import subprocess as sp
     import sys
+    import time
 
     from scripts import run_ci_suite as runner
 
     printed = []
     monkeypatch.setattr(runner, 'print', lambda *a, **k: printed.append(' '.join(str(x) for x in a)), raising=False)
+    pid_file = tmp_path / 'grandchild.pid'
     script = ('import subprocess, sys, time\n'
               'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])\n'
-              'print("grandchild", child.pid, flush=True)\n'
+              f'open(r"{pid_file}", "w").write(str(child.pid))\n'
               'time.sleep(120)\n')
     with pytest.raises(sp.TimeoutExpired):
-        runner.run_killing_the_whole_tree([sys.executable, '-c', script], cwd=tmp_path, env={}, timeout=2,
+        runner.run_killing_the_whole_tree([sys.executable, '-c', script], cwd=tmp_path, env=dict(os.environ), timeout=3,
                                           label='probe')
     text = '\n'.join(printed)
     assert 'pid ' in text, text
     assert 'killing the whole tree' in text, text
     assert 'kill result' in text, text
+    grandchild = int(pid_file.read_text().strip())
+    deadline = time.time() + 20
+    while time.time() < deadline and _process_is_alive(grandchild):
+        time.sleep(0.25)
+    assert not _process_is_alive(grandchild), f'the grandchild {grandchild} outlived the tree kill'
 
 
 def test_the_session_cap_is_the_runners_and_reaches_the_child(monkeypatch):
