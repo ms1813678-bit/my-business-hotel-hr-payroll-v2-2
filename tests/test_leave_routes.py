@@ -594,3 +594,28 @@ def test_negative_opening_writer_refuses_before_ledger_or_audit_mutation(leave_c
         assert (db.scalar(select(func.count()).select_from(LeaveBalanceTransaction)),
                 db.scalar(select(func.count()).select_from(AuditLog))) == before
         assert not db.new and not db.dirty and not db.deleted
+
+def test_the_leave_screen_names_the_month_a_retroactive_entry_was_about(leave_client):
+    """An entry placed in the open month says which month it was really about, and a moved-date collision is shown as
+    a conflict to review rather than hidden (16 Dec 2026)."""
+    client = leave_client
+    login(client)
+    with client.test_session_factory() as db:
+        record = LeaveRecord(
+            employee_id=client.test_employee_id, leave_type_id=client.test_annual_id,
+            start_date=date(2026, 12, 10), end_date=date(2026, 12, 12), calendar_days=3,
+            charged_days=Decimal("3"), reason="Synthetic retroactive entry", status="draft",
+            created_by="leave-admin", retroactive_for_month=date(2026, 11, 1),
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+        db.add(AuditLog(actor="leave-admin", action="leave_retroactive_dates_conflict",
+                        entity_type="leave_record", entity_id=str(record.id),
+                        reason="The moved dates overlap leave record 1."))
+        db.commit()
+    page = client.get("/leave")
+    assert page.status_code == 200
+    assert "بأثر رجعي عن شهر" in page.text
+    assert "11/2026" in page.text or "نوفمبر" in page.text, "the month it was about is on the page"
+    assert "تتعارض مع إجازة أخرى" in page.text

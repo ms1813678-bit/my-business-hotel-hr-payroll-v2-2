@@ -96,7 +96,9 @@
     {% for r in records %}
     <tr><td>{{ employee_codes.get(r.employee_id, "—") }} — {{ employee_names.get(r.employee_id, "—") }}</td>
       <td>{{ type_names.get(r.leave_type_id, "—") }}</td>
-      <td>{{ r.start_date.strftime("%d/%m/%Y") }} – {{ r.end_date.strftime("%d/%m/%Y") }}</td>
+      <td>{{ r.start_date.strftime("%d/%m/%Y") }} – {{ r.end_date.strftime("%d/%m/%Y") }}
+        {% if r.retroactive_for_month %}<div class="muted small"><span>بأثر رجعي عن شهر</span> <span>{{ r.retroactive_for_month|month_label }}</span></div>{% endif %}
+        {% if r.id in retroactive_conflicts %}<div class="warning-text" style="color:#b45309"><span>التواريخ بعد التحريك لشهر الوجهة تتعارض مع إجازة أخرى. السجل محفوظ بتواريخه الأصلية ويحتاج مراجعة.</span></div>{% endif %}</td>
       <td>{{ r.calendar_days }}</td><td>{{ r.charged_days }}</td><td>{{ r.status|status_label }}</td>
       
       <td>

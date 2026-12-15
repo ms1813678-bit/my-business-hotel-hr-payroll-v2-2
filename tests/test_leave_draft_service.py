@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import Base
 from app.models import Employee, Department, LeaveType, LeaveRecord, AuditLog, LeaveBalanceTransaction, CAIRO_TZ
 from app.leave_workflow import LeaveDraftError, create_leave_draft
+from app.open_month import today_cairo
 
 @pytest.fixture
 def draft_db():
@@ -117,7 +118,10 @@ def test_ai_and_route_share_historical_recording_rules_and_keep_audits(draft_db)
         else:
             result=execute_plan(dict(action='create_leave',employee_id=e.id,leave_type_id=t[0].id,start_date=past.isoformat(),end_date=past.isoformat(),charged_days='1',reason='Synthetic historical entry'),actor='ai-admin',db=db)
             record=db.get(LeaveRecord,result.params['record_id'])
-        assert record.status=='draft' and record.start_date==past
+        # The entry is recorded, never refused: a date in a month past its cutoff moves into the open month and keeps
+        # the month it was about, through the route and through the AI plan alike (16 Dec 2026).
+        assert record.status=='draft' and record.retroactive_for_month==date(past.year, past.month, 1)
+        assert (record.start_date.year, record.start_date.month) == (today_cairo().year, today_cairo().month)
     db.flush()
     assert db.scalar(select(func.count()).select_from(LeaveBalanceTransaction))==0
     db.flush()
@@ -142,10 +146,11 @@ def test_request_only_notice_copy_is_absent():
     assert 'Planned leave is normally requested 72' not in (root/'docs/PROJECT_SPEC.md').read_text(encoding='utf-8')
 
 
-def test_a_leave_draft_for_a_closed_month_is_tagged_with_the_month_it_was_about(draft_db):
-    """Mo's rule of 27 Nov 2026: an entry about a month past its cutoff is never refused or lost - it moves to the open
-    month and carries the month it was really about, the way advances and staff actions already do (16 Dec 2026)."""
-    from app.open_month import today_cairo
+def test_a_leave_draft_for_a_closed_month_moves_into_the_open_month_and_keeps_its_days(draft_db):
+    """Mo's rule of 27 Nov 2026: an entry about a month past its cutoff is never refused or lost - it moves into the
+    open month and carries the month it was really about, the way advances and staff actions already do. The dates
+    move with it, because the payroll month is read from them (16 Dec 2026)."""
+    from app.open_month import first_of_month, today_cairo
 
     db, employee, types = draft_db
     today = today_cairo()
@@ -155,10 +160,73 @@ def test_a_leave_draft_for_a_closed_month_is_tagged_with_the_month_it_was_about(
     tagged = command(db, employee, types[0], start_date=closed_month,
                      end_date=date(closed_month.year, closed_month.month, 2), charged_days=Decimal('2'))
     assert tagged.retroactive_for_month == closed_month
-    # The dates do not move: the leave happened when it happened.
-    assert tagged.start_date == closed_month
+    open_month = first_of_month(today)
+    assert (tagged.start_date, tagged.end_date) == (open_month, date(open_month.year, open_month.month, 2))
+    assert tagged.calendar_days == 2
     db.rollback()
 
     open_month = date(today.year, today.month, 1)
     plain = command(db, employee, types[0], start_date=open_month, end_date=open_month, charged_days=Decimal('1'))
     assert plain.retroactive_for_month is None
+    assert plain.start_date == open_month
+
+
+def test_the_same_days_of_the_month_are_kept_and_a_missing_day_moves_back_without_shortening():
+    """The 31st in a 30-day month, and a leave that would run past February's last day, keep their length."""
+    from app.leave_workflow import same_days_in_month
+
+    assert same_days_in_month(date(2026, 1, 10), date(2026, 1, 12), date(2026, 2, 1)) == (
+        date(2026, 2, 10), date(2026, 2, 12))
+    # 31 January for three days: February has no 31st, so the leave sits on its last three days instead.
+    assert same_days_in_month(date(2026, 1, 31), date(2026, 2, 2), date(2026, 2, 1)) == (
+        date(2026, 2, 26), date(2026, 2, 28))
+    assert same_days_in_month(date(2026, 3, 31), date(2026, 3, 31), date(2026, 4, 1)) == (
+        date(2026, 4, 30), date(2026, 4, 30))
+
+
+def test_a_moved_leave_that_collides_stays_where_it_was_and_is_flagged_for_review(draft_db):
+    """A collision after the move does not slide the record and does not refuse it: it stays, and HR is told."""
+    from app.open_month import first_of_month, today_cairo
+
+    db, employee, types = draft_db
+    today = today_cairo()
+    open_month = first_of_month(today)
+    # Someone else's leave already covers the days the retroactive entry would move onto.
+    command(db, employee, types[0], start_date=date(open_month.year, open_month.month, 10),
+            end_date=date(open_month.year, open_month.month, 12), charged_days=Decimal('3'))
+    closed_month = date(today.year, 1, 1) if today.month > 2 else date(today.year - 1, 1, 1)
+    original = (date(closed_month.year, closed_month.month, 10), date(closed_month.year, closed_month.month, 12))
+    tagged = command(db, employee, types[0], start_date=original[0], end_date=original[1],
+                     charged_days=Decimal('3'))
+    assert tagged.retroactive_for_month == closed_month
+    assert (tagged.start_date, tagged.end_date) == original, "a colliding entry keeps its own dates"
+    db.flush()
+    conflict = db.scalars(select(AuditLog).where(AuditLog.action == "leave_retroactive_dates_conflict")).all()
+    assert [row.entity_id for row in conflict] == [str(tagged.id)]
+
+
+def test_the_leave_is_counted_in_the_month_it_moved_to_not_the_month_it_came_from(draft_db):
+    """The payroll reader finds the leave in the open month's run and not in the closed month's run."""
+    from calendar import monthrange
+
+    from app.models import PayrollItem, PayrollRun
+    from app.open_month import first_of_month, today_cairo
+    from app.payroll_workflow import absence_leave_conflicts
+
+    db, employee, types = draft_db
+    types[0].is_paid = True
+    today = today_cairo()
+    closed_month = date(today.year, 1, 1) if today.month > 2 else date(today.year - 1, 1, 1)
+    record = command(db, employee, types[0], start_date=date(closed_month.year, closed_month.month, 10),
+                     end_date=date(closed_month.year, closed_month.month, 12), charged_days=Decimal('3'))
+    record.status = "confirmed"
+    db.flush()
+    item = PayrollItem(employee_id=employee.id, absence_days=Decimal('1'))
+
+    def run_for(month):
+        return PayrollRun(period_start=month, period_end=date(month.year, month.month,
+                                                              monthrange(month.year, month.month)[1]))
+
+    open_month = first_of_month(today)
+    assert absence_leave_conflicts(db, item, run_for(open_month)), "the moved leave belongs to the open month"
+    assert not absence_leave_conflicts(db, item, run_for(closed_month)), "it is no longer read in the closed month"

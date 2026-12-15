@@ -8,7 +8,7 @@ the current leave year belongs to the opening balances and the legacy import, no
 """
 import json
 from decimal import ROUND_HALF_UP, Decimal
-from datetime import date
+from datetime import date, timedelta
 
 
 from sqlalchemy import select, text
@@ -45,6 +45,24 @@ def leave_draft_year(today: date | None = None) -> int:
 def leave_draft_floor(hire_date: date, *, today: date | None = None) -> date:
     """The earliest start date a leave draft may take: the later of the hire date and the current leave year's start."""
     return max(hire_date, date((today if today is not None else today_cairo()).year, 1, 1))
+
+
+def same_days_in_month(start: date, end: date, month: date) -> tuple[date, date]:
+    """The same days of the month, moved into `month`; a day that month does not have is cut to its last day.
+
+    The length never changes: a three-day leave stays three days. A day the target month does not have (the 31st in a
+    30-day month, the 29th or 30th in February) moves back far enough to keep the whole leave inside that month
+    (16 Dec 2026).
+    """
+    from calendar import monthrange
+
+    length = (end - start).days
+    last_day = monthrange(month.year, month.month)[1]
+    day = min(start.day, last_day)
+    if day + length > last_day:
+        day = max(1, last_day - length)
+    moved_start = date(month.year, month.month, day)
+    return moved_start, moved_start + timedelta(days=length)
 
 
 def create_leave_draft(
@@ -90,11 +108,26 @@ def create_leave_draft(
     if overlap is not None:
         raise LeaveDraftError("overlap")
     # Which month this entry belongs to. A month past its cutoff (the whole 5th of the next month) or one whose payroll
-    # run is approved or closed is not open: the entry is kept and tagged with the month it was really about, the way
-    # advances and staff actions already are. Mo's rule of 27 Nov 2026: such an entry is never refused or lost. The
-    # dates do not move - the leave happened when it happened; the tag is what the payroll month reads.
+    # run is approved or closed is not open: the entry moves into the open month and carries the month it was really
+    # about, the way advances and staff actions already place theirs. Mo's rule of 27 Nov 2026: such an entry is never
+    # refused or lost. The dates move with it, because the payroll month is read from them - a record left in a closed
+    # month would never be counted by any run.
     from app.open_month import place_month
-    _target_month, retroactive_for_month = place_month(db, start_date)
+    target_month, retroactive_for_month = place_month(db, start_date)
+    clash = None
+    if retroactive_for_month is not None:
+        moved_start, moved_end = same_days_in_month(start_date, end_date, target_month)
+        if (moved_start, moved_end) != (start_date, end_date):
+            clash = db.scalar(select(LeaveRecord.id).where(
+                LeaveRecord.employee_id == employee_id,
+                LeaveRecord.status != "cancelled",
+                LeaveRecord.start_date <= moved_end,
+                LeaveRecord.end_date >= moved_start,
+            ).limit(1))
+            if clash is None:
+                start_date, end_date = moved_start, moved_end
+            # A collision does not slide the record and does not refuse it: it stays where it was, with its own dates,
+            # and the screen shows it as a conflict to review (16 Dec 2026).
     record = LeaveRecord(
         employee_id=employee_id, leave_type_id=leave_type_id,
         start_date=start_date, end_date=end_date, calendar_days=calendar_days,
@@ -107,6 +140,12 @@ def create_leave_draft(
                     entity_id=str(record.id),
                     new_value=f"{start_date.isoformat()}|{end_date.isoformat()}|{charged_days}",
                     reason=reason.strip()))
+    if clash is not None:
+        db.add(AuditLog(actor=actor, action="leave_retroactive_dates_conflict", entity_type="leave_record",
+                        entity_id=str(record.id),
+                        reason=(f"The entry for {retroactive_for_month.isoformat()} would move to "
+                                f"{moved_start.isoformat()}..{moved_end.isoformat()} and overlaps leave record "
+                                f"{clash}; it stays on its own dates and needs review.")))
     return record
 
 

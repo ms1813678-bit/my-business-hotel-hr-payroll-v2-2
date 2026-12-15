@@ -3215,6 +3215,13 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)).all():
             if str(entity_id).isdigit():
                 overdraft_reasons[int(entity_id)] = reason
+        # A retroactive entry whose moved dates collide with another leave stays on its own dates and is shown as a
+        # conflict to review: it is never slid and never refused (16 Dec 2026).
+        retroactive_conflicts = {}
+        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
+                AuditLog.action == "leave_retroactive_dates_conflict").order_by(AuditLog.id)).all():
+            if str(entity_id).isdigit():
+                retroactive_conflicts[int(entity_id)] = reason
         from app.leave_sick_counter_view import sick_counter_by_employee
         sick_year = today_cairo()
         sick_counter = sick_counter_by_employee(db, [e.id for e in employees], sick_year)
@@ -3240,6 +3247,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 "balances": balances,
                 "after_confirm": after_confirm, "before_confirm": before_confirm, "negative_after": negative_after,
                 "overdraft_reasons": overdraft_reasons,
+                "retroactive_conflicts": retroactive_conflicts,
                 "transactions": transactions,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),
