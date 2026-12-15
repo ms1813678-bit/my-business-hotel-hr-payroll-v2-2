@@ -1386,3 +1386,30 @@ def test_no_two_sessions_share_a_database_and_the_runner_runs_them_one_at_a_time
     source = (root / 'scripts/run_ci_suite.py').read_text(encoding='utf-8')
     for parallel in ('ThreadPool', 'ProcessPool', 'concurrent.futures', 'multiprocessing'):
         assert parallel not in source, f'{parallel} would run sessions at the same time'
+
+
+def test_a_failed_migration_fails_the_session_by_name_with_its_reason(monkeypatch, tmp_path, capsys):
+    """The whole chain, end to end: a migration that raises the lock error, a helper that returns its exit code, and a
+    session failure that names the session, the file it was on and the reason - with no traceback."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+    reason = ('ValueError: migration blocked by a lock: relation alembic_version held by pid 4242 '
+              '(idle in transaction); lock_timeout=30000ms')
+
+    def run(args, **kwargs):
+        if args[-1] == 'scripts.initialize_database':
+            return sp.CompletedProcess(args, 1, reason + '\n', None)
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('= 1 passed in 0.1s =\n')
+        return sp.CompletedProcess(args, 0, None, None)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    text = printed.out + printed.err
+    assert 'migration failed with exit 1' in text, text
+    assert 'relation alembic_version held by pid 4242' in text, text
+    assert 'Traceback' not in text, 'the lock failure arrived as a traceback instead of a named session failure'

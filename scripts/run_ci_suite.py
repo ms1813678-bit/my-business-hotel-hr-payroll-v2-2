@@ -974,9 +974,22 @@ def main(root=None):
             _report_lock_holders(db, database)
             print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             # faulthandler on the migration too: a child that hangs must print where it hangs, not just the tests.
-            run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
-                                       env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,
-                                       label=f'{name} {number}/{total} migration')
+            # Its exit code is checked: a migration that failed left the session to run against an unmigrated database,
+            # and the lock timeout's named error was thrown away with it (16 Dec 2026).
+            try:
+                migrated=run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
+                                                    env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,capture=True,
+                                                    label=f'{name} {number}/{total} migration')
+                if migrated is not None and getattr(migrated,'returncode',0)!=0:
+                    detail=(migrated.stdout or '').strip().splitlines()
+                    raise RuntimeError(f'session {name}:{number} migration failed with exit {migrated.returncode}: '
+                                       f'{detail[-1] if detail else "no output"}')
+            except RuntimeError as migration_error:
+                # Named and recorded where the session is, not raised out of the loop: a session whose database was never
+                # migrated must fail as that session, and the reason travels with it (16 Dec 2026).
+                suite_failures.append((name,number,migration_error))
+                print(f'CI session failed: {name} {number}/{total} ({migration_error})',file=sys.stderr,flush=True)
+                continue
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             started=time.monotonic()
             # Wall clock before the database exists: the first START line minus this is what the session paid before
@@ -994,7 +1007,7 @@ def main(root=None):
                     # A stand-in may hand back its own result object; the real helper hands back a CompletedProcess
                     # carrying the child's exit code.
                     completed=(ran if ran is not None else subprocess.CompletedProcess(session_args,0,None,None))
-            except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired,RuntimeError) as exc:
                 # A failing session must not silently leave later chunks unrun.
                 output=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '') or getattr(exc,'stdout','') or ''
