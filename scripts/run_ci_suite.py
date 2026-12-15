@@ -804,6 +804,30 @@ def session_totals_line(name,number,total,files,output):
             f'{counts["errors"]} error(s)')
 
 
+def _report_lock_holders(db, database):
+    """Say who else is waiting on a lock in a session's database, before its migration starts.
+
+    A migration waiting on another backend's lock looks exactly like a hung process in a log, and the job sits there with
+    nothing to show for it (job 152943899327, 16 Dec 2026). This is a read on the connection the runner already holds: it
+    prints what is waiting and decides nothing.
+    """
+    try:
+        db.execute("SET lock_timeout = '5s'")
+        rows = db.execute(
+            "SELECT l.pid, a.state, l.locktype, l.relation::regclass::text, a.query "
+            "FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+            "WHERE l.granted IS FALSE AND a.datname = %s LIMIT 5", (database,)).fetchall()
+    except Exception as error:                              # noqa: BLE001 - a probe that fails must not stop a session
+        print(f'  lock probe for {database} skipped: {type(error).__name__}: {error}', flush=True)
+        return
+    if rows:
+        print(f'  lock probe for {database}: {len(rows)} waiting backend(s)', flush=True)
+        for pid, state, locktype, relation, query in rows:
+            print(f'    waiting pid {pid} state {state} {locktype} {relation}: {str(query)[:120]}', flush=True)
+    else:
+        print(f'  lock probe for {database}: nothing waiting', flush=True)
+
+
 def last_started_file(output):
     """The file of the last START line in a session's own output, or None.
 
@@ -947,6 +971,7 @@ def main(root=None):
             env=dict(os.environ,DATABASE_URL=url.set(database=database).render_as_string(hide_password=False),
                      PYTHONUNBUFFERED='1',CI_TEST_PROGRESS='1',CI_TEST_PROGRESS_FILE=str(progress_log),
                      TEST_HANG_SECONDS=str(TEST_HANG_SECONDS))
+            _report_lock_holders(db, database)
             print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             # faulthandler on the migration too: a child that hangs must print where it hangs, not just the tests.
             run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,

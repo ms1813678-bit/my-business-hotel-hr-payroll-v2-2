@@ -37,10 +37,15 @@ def run_migrations_online():
         _run_with_connection(supplied_connection)
         return
 
+    # A migration that waits on a lock waits forever by default: one Linux job showed a session's migration quiet for
+    # minutes while the whole suite waited on it (job 152943899327, 16 Dec 2026). The lock wait and the statement are
+    # bounded here, on the connection that runs them, so a blocked migration fails with the table and the holder named
+    # instead of hanging. The values are generous enough for every migration this project has.
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args={"options": "-c lock_timeout=30000 -c statement_timeout=300000"},
     )
     with connectable.connect() as connection:
         _run_with_connection(connection)
