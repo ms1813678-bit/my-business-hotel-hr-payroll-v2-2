@@ -143,9 +143,9 @@ def create_leave_draft(
     if clash is not None:
         db.add(AuditLog(actor=actor, action="leave_retroactive_dates_conflict", entity_type="leave_record",
                         entity_id=str(record.id),
-                        reason=(f"The entry for {retroactive_for_month.isoformat()} would move to "
-                                f"{moved_start.isoformat()}..{moved_end.isoformat()} and overlaps leave record "
-                                f"{clash}; it stays on its own dates and needs review.")))
+                        reason=(f"The entry for {retroactive_for_month.strftime('%m/%Y')} would move to "
+                                f"{moved_start.strftime('%d/%m/%Y')} - {moved_end.strftime('%d/%m/%Y')} and overlaps "
+                                f"leave record {clash}; it stays on its own dates and needs review.")))
     return record
 
 

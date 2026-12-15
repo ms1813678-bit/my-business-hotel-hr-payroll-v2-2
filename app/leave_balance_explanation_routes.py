@@ -16,6 +16,22 @@ from app.models import AdminAccount,Employee
 from app.restore_lock import takes_exclusive_credential_gate
 
 
+def retroactive_months_for(db, result) -> dict:
+    """Which month each linked record was really about, for the records a page shows.
+
+    A record moved into the open month keeps its label; without it the page explains a balance from dates that are not
+    the dates the leave was about, and the question "why is the balance like this" has no answer on the page
+    (16 Dec 2026).
+    """
+    ids = [c.leave_record_id for c in (result.all_overlap_candidates if result is not None else ())]
+    if not ids:
+        return {}
+    from sqlalchemy import select
+    from app.models import LeaveRecord
+    return {rid: month for rid, month in db.execute(
+        select(LeaveRecord.id, LeaveRecord.retroactive_for_month).where(LeaveRecord.id.in_(ids))).all() if month}
+
+
 def balance_explanation_router(templates):
     router=APIRouter()
     def identity(request,admin):
@@ -40,7 +56,8 @@ def balance_explanation_router(templates):
         months=[date(target.year,m,1) for m in range(1,target.month+1)] if target else []
         response=templates.TemplateResponse(request=request,name='leave_balance_explanation.html',context=dict(
             admin=admin.username,csrf_token=get_csrf_token(request),selection_id=selection_id,month=month,months=months,
-            employee=employee,result=result,submitted=submitted or {},issue_labels={
+            employee=employee,result=result,submitted=submitted or {},
+            retroactive_months=retroactive_months_for(db,result),issue_labels={
                 'cancelled_record_still_linked_in_register':'السجل ملغى، لكن أيامه ما زالت مرتبطة بسجل الأيام.',
                 'fractional_charge_cannot_map_to_whole_register_days':'الخصم كسري ولا يطابق عدد أيام كاملة دون توزيع صريح.',
                 'record_not_confirmed':'السجل المرتبط غير مؤكد.',

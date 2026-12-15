@@ -63,3 +63,23 @@ def test_cancelled_linked_raw_usage_kept_but_verified_total_unknown(history_cont
     assert a.registered_usage==1 and a.nonconflicting_raw_usage is None
     assert a.legacy_ledger_separate==0 and a.current_balance is None
     assert a.overlap_candidates[0].state=='cancelled_record_requires_review'
+
+def test_the_page_says_which_month_a_linked_retroactive_record_was_about(history_context):
+    """The balance explanation shows a moved record with the month it was really about (16 Dec 2026)."""
+    from app.leave_balance_explanation_routes import retroactive_months_for
+    from app.models import LeaveRecord
+
+    db, e, args = setup_source(history_context, end=date(2026, 3, 31))
+    kind = db.scalar(select(LeaveType).where(LeaveType.code == 'annual'))
+    record = LeaveRecord(employee_id=e.id, leave_type_id=kind.id, start_date=date(2026, 3, 2),
+                         end_date=date(2026, 3, 2), calendar_days=1, charged_days=Decimal('1'),
+                         reason='Synthetic retroactive entry', status='confirmed', created_by='synthetic',
+                         retroactive_for_month=date(2026, 1, 1))
+    db.add(record)
+    db.flush()
+    result = explain_selected_balance(db, release_evaluated_on=date(2026, 3, 31), **args)
+    assert record.id in [c.leave_record_id for c in result.all_overlap_candidates], "the record must be a candidate"
+    assert retroactive_months_for(db, result) == {record.id: date(2026, 1, 1)}
+    record.retroactive_for_month = None
+    db.flush()
+    assert retroactive_months_for(db, result) == {}, "an ordinary entry carries no label"
