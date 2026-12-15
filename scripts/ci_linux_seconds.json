@@ -914,6 +914,6 @@
     "tests/test_zero_ui_owner_adversarial.py": 1,
     "tests/test_zh_pdf_font_embedded.py": 5,
     "tests/test_ci_hang_watchdog.py": 20,
-    "tests/test_ci_windows_plan.py": 3
+    "tests/test_ci_windows_plan.py": 4
   }
 }

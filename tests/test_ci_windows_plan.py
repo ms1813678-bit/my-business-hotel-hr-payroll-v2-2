@@ -50,3 +50,20 @@ def test_without_a_map_the_measured_table_stands_and_is_still_checked(tmp_path, 
     # An entry for a file that is not in the inventory is refused even before a map exists.
     with pytest.raises(RuntimeError, match="no longer exist"):
         runner.check_windows_inventory(["tests/test_absent_from_every_inventory.py"])
+
+
+def test_the_gap_between_two_tests_belongs_to_the_file_the_earlier_one_is_in():
+    """The map is measured from the START lines, so the attribution rule has to be pinned, not assumed."""
+    progress = "\n".join([
+        "START tests/test_a.py::test_one 10:00:00",
+        "START tests/test_a.py::test_two 10:00:30",
+        "START tests/test_b.py::test_three 10:01:10",
+        "START tests/test_a.py::test_four 10:01:15",
+    ])
+    # 30 s then 40 s of test_a's own tests, then 5 s of test_b before the next file starts.
+    assert runner.measured_file_seconds(progress) == {"tests/test_a.py": 70, "tests/test_b.py": 5}
+
+
+def test_a_progress_file_with_no_start_lines_measures_nothing():
+    assert runner.measured_file_seconds("") == {}
+    assert runner.measured_file_seconds("some other output\n") == {}

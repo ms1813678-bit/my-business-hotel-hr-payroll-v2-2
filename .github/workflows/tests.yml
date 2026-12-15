@@ -315,6 +315,18 @@ jobs:
             Write-Host ("=== {0} (last 60 lines)" -f $_.Name)
             Get-Content -LiteralPath $_.FullName -Tail 60
           }
+      - name: Publish the measured Windows seconds
+        # A hosted run is the only place Windows time can be measured, and the printed tail of the progress file holds
+        # sixty lines, not the 902 the map needs. The runner writes every file's measured seconds and this prints them:
+        # the whole file, because the map is the next plan. Uploading is refused by this repository's own guard against
+        # hosted artifact storage, so the log is the carrier.
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path . -Filter "ci_windows_seconds_measured*.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("=== {0}" -f $_.Name)
+            Get-Content -LiteralPath $_.FullName
+          }
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()
         shell: pwsh

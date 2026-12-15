@@ -6,9 +6,11 @@ this dispatcher does not enable manual acceptance or certify skipped checks.
 Only fresh fixed-name loopback databases are created. Existing DBs are refused.
 """
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
+import time
 
 CYCLE_FILES=frozenset({'tests/test_return_register_cycle.py'})
 # Measured wall seconds per file from hosted Windows runs (maximum over runs ab 45879745669, d2 45886513215,
@@ -399,6 +401,33 @@ def linux_chunks(files):
     return groups
 
 
+def math_ceil(seconds):
+    """Whole planning seconds, never below one."""
+    return max(1,int(seconds)+ (1 if seconds>int(seconds) else 0))
+
+
+def measured_file_seconds(progress_text):
+    """Per-file wall seconds from the START lines, so the Windows map can be measured from a real run.
+
+    Each line's time belongs to the file the line before it names: the gap between one test starting and the next is
+    the time the earlier test took, whichever file the later one is in. The last line's time is not attributed - the
+    totals line after it is the only thing that follows.
+    """
+    starts=[]
+    for line in progress_text.splitlines():
+        parts=line.split()
+        if len(parts)>=3 and parts[0]=='START' and parts[-1].count(':')==2:
+            hours,minutes,seconds=(int(part) for part in parts[-1].split(':'))
+            starts.append((parts[1].split('::')[0],hours*3600+minutes*60+seconds))
+    totals={}
+    for (earlier,started),(_,next_started) in zip(starts,starts[1:]):
+        elapsed=next_started-started
+        if elapsed<0:
+            elapsed+=86400
+        totals[earlier]=totals.get(earlier,0)+elapsed
+    return totals
+
+
 def requested_shard(argv):
     """`--shard N/M`: run only session group N of M. Sessions, never files: a session owns one fresh database."""
     if '--shard' not in argv:
@@ -596,6 +625,7 @@ def main():
         sessions=shard_sessions(sessions,shard[0],shard[1])
     # Refuse collisions before doing any work or dropping anything.
     created=[]
+    measured={}
     isolated_by_marker=sum(len(subset) for _,_,_,subset,_ in sessions if len(subset)==1)
     isolated_on_retry=[]
     failure=None
@@ -622,6 +652,7 @@ def main():
             print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
+            started=time.monotonic()
             try:
                 with session_log.open('w',encoding='utf-8',errors='replace') as handle:
                     completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
@@ -633,6 +664,9 @@ def main():
                         if session_log.exists() else '') or getattr(exc,'stdout','') or ''
                 progress=(progress_log.read_text(encoding='utf-8',errors='replace')
                           if progress_log.exists() else '')
+                for path,seconds in measured_file_seconds(progress).items():
+                    measured[path]=measured.get(path,0)+seconds
+                print(f'  session {name} {number}/{total} ended after {time.monotonic()-started:.1f}s',flush=True)
                 if progress:
                     output=f'{output}\n--- test progress ---\n{progress}'
                 if output:
@@ -658,6 +692,10 @@ def main():
                 suite_failures.append((name,number,exc))
                 print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
             else:
+                for path,seconds in measured_file_seconds(progress_log.read_text(encoding='utf-8',errors='replace')
+                                                          if progress_log.exists() else '').items():
+                    measured[path]=measured.get(path,0)+seconds
+                print(f'  session {name} {number}/{total} took {time.monotonic()-started:.1f}s',flush=True)
                 logged=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '')
                 # A stubbed run in the contract tests returns its output on the object instead of writing a file.
@@ -665,6 +703,18 @@ def main():
                                           logged or getattr(completed,'stdout','') or ''),flush=True)
         print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
               f'{len(isolated_on_retry)} isolated on retry',flush=True)
+        # The measured seconds per file, written where the workflow can print and upload them: a hosted run is the only
+        # place Windows time can be measured, and the map is what the next plan is built from (15 Dec 2026).
+        if measured and not sys.platform.startswith('linux'):
+            measured_path=root/(f'ci_windows_seconds_measured-{shard[0]}of{shard[1]}.json' if shard
+                                else 'ci_windows_seconds_measured.json')
+            measured_path.write_text(json.dumps({
+                'qualification':('Measured from the START lines of this run: the gap between one test starting and the '
+                                 'next belongs to the earlier test\'s file. Sessions that never started a test are not '
+                                 'represented, so a file with no entry was not reached.'),
+                'sources':[f'{os.environ.get("GITHUB_SHA","unknown-sha")}/{os.environ.get("GITHUB_RUN_ID","unknown-run")}'],
+                'seconds':dict(sorted((path,math_ceil(seconds)) for path,seconds in measured.items()))},indent=2))
+            print(f'Measured Windows seconds for {len(measured)} file(s) written to {measured_path.name}',flush=True)
         if suite_failures:
             raise RuntimeError('CI suite failed in sessions: '+', '.join(f'{name}:{number}' for name,number,_ in suite_failures))
     except BaseException as exc:
