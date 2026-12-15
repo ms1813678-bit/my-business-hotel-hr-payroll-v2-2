@@ -80,7 +80,7 @@ def test_dispatcher_migrates_and_runs_every_file_and_cleans(monkeypatch, tmp_pat
         def execute(self,query,params=None):calls.append((str(query),params));return Cursor()
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
-    monkeypatch.setattr(runner.subprocess,'run',lambda args,**kw:commands.append((args,kw)))
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',lambda args,**kw:commands.append((args,kw)))
     runner.main(tmp_path)
     pytest_runs=[c for c in commands if c[0][2:3]==['pytest']]
     inits=[c for c in commands if c[0][-1]=='scripts.initialize_database']
@@ -132,7 +132,7 @@ def test_dispatcher_failure_still_cleans_owned_databases(monkeypatch):
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     def failure(*a,**k):raise subprocess.CalledProcessError(1,a[0])
-    monkeypatch.setattr(runner.subprocess,'run',failure)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',failure)
     with pytest.raises(subprocess.CalledProcessError):runner.main()
     # One database per session, not one per shard: sessions in one database polluted each other, so
     # every session now gets its own freshly migrated database and the runner drops exactly the ones it created.
@@ -201,7 +201,7 @@ def test_drop_failure_preserves_primary_child_error(monkeypatch,capsys):
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     original=subprocess.CalledProcessError(7,['synthetic-child'])
     def fail(*a,**k):raise original
-    monkeypatch.setattr(runner.subprocess,'run',fail)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',fail)
     with pytest.raises(subprocess.CalledProcessError) as caught:runner.main()
     assert caught.value is original and len(drops)==sessions_expected(runner)
     assert 'cleanup failed for owned databases' in capsys.readouterr().err
@@ -226,7 +226,7 @@ def test_drop_failure_after_success_is_not_silent(monkeypatch, tmp_path):
             return Cursor()
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
-    monkeypatch.setattr(runner.subprocess,'run',lambda *a,**k:None)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',lambda *a,**k:None)
     with pytest.raises(RuntimeError,match='cleanup failed'):runner.main(tmp_path)
 
 
@@ -245,8 +245,13 @@ def test_windows_cleanup_does_not_stop_never_started_cluster():
 def test_children_have_bounded_migration_and_suite_timeouts():
     from scripts import run_ci_suite as runner
     source=(WORKFLOW.parents[2]/'scripts/run_ci_suite.py').read_text(encoding="utf-8")
-    assert 'check=True,timeout=120' in source
-    assert 'check=True,timeout=SESSION_TIMEOUT' in source and runner.SESSION_TIMEOUT==1500
+    # Both children go through the tree-killing helper: the migration at 120 s, the suite at the session cap. A plain
+    # `subprocess.run(timeout=...)` kills the child and then waits on pipes a grandchild still holds open, which is how a
+    # Windows shard sat on one migration for two and a half hours past its timeout (job 152810509841, 15 Dec 2026).
+    assert 'timeout=120' in source
+    assert 'timeout=SESSION_TIMEOUT' in source and runner.SESSION_TIMEOUT==1500
+    assert 'check=True,timeout=120' not in source, 'the migration still runs through subprocess.run'
+    assert 'check=True,timeout=SESSION_TIMEOUT' not in source, 'a session still runs through subprocess.run'
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 45')==1
     assert WORKFLOW.read_text(encoding="utf-8").count('timeout-minutes: 75')==0
     # Windows job raised from 90 to 105 after run 45935465700 took about 85 min, then to 180 after three runs were cancelled at 105 on slower runners.
@@ -377,7 +382,7 @@ def test_cleanup_connection_failure_preserves_primary(monkeypatch,capsys):
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
     failure=subprocess.TimeoutExpired('synthetic-child',1)
     def fail(*a,**k):raise failure
-    monkeypatch.setattr(runner.subprocess,'run',fail)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',fail)
     with pytest.raises(subprocess.TimeoutExpired) as caught:runner.main()
     assert caught.value is failure
     assert 'cleanup failed for owned databases' in capsys.readouterr().err
@@ -493,7 +498,7 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, tmp_pat
     real_workflow_files = runner.workflow_files
     monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
     monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
-    monkeypatch.setattr(runner.subprocess,'run',run)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',run)
     with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
         runner.main(tmp_path)
     # The injection has to reach the call it is aimed at. Without this counter a runner that never ran a pytest call
@@ -531,7 +536,7 @@ def test_a_failure_without_a_collision_marker_is_never_retried(monkeypatch, tmp_
             pytest_calls.append(list(args[4:]))
             raise subprocess.CalledProcessError(1,args,output='FAILED tests/a.py::test_one\nassert 1 == 2\n')
         return None
-    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',fake_run)
     with pytest_module.raises(RuntimeError,match='CI suite failed in sessions'):
         runner.main(tmp_path)
     # One call per session database, and not one retry: no collision marker, so nothing is re-run alone.
@@ -582,7 +587,7 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
             return SimpleNamespace(returncode=0,stdout='',stderr='')
         init_calls.append(args)
         return None
-    monkeypatch.setattr(runner.subprocess,'run',fake_run)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree',fake_run)
     if expect_raise:
         with pytest_module.raises(RuntimeError,match='CI suite failed in sessions: synthetic_leave_ci:1'):
             runner.main(tmp_path)
@@ -903,7 +908,7 @@ def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypa
     real_workflow_files = runner.workflow_files
     monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
     monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
-    monkeypatch.setattr(runner.subprocess, 'run', run)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
     root = WORKFLOW.parents[2]
     progress = root / 'ci-progress-contract_probe_ci-1.log'
     try:
@@ -946,9 +951,9 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
         commands.append((args, kw))
         if args[2:3] != ['pytest']:
             return None
-        if kw.get('capture_output'):
+        if kw.get('capture'):
             return Retried()          # the retry runs the file alone, and it fails alone too
-        handle = kw.get('stdout')
+        handle = kw.get('stdout_handle')
         if handle is not None:
             handle.write(f'FAILED {failing}\n')
             handle.write('E   psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "uq_x"\n')
@@ -963,7 +968,7 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
     real_workflow_files = runner.workflow_files
     monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
     monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
-    monkeypatch.setattr(runner.subprocess, 'run', run)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
     root = WORKFLOW.parents[2]
     progress = root / 'ci-progress-contract_probe_ci-1.log'
     try:
@@ -1011,7 +1016,7 @@ def test_driving_the_runner_never_touches_a_session_log_in_the_repository_root(m
         '__enter__': lambda self: self, '__exit__': lambda self, *_: None,
         'execute': lambda self, *a, **k: type('Cur', (), {'fetchone': lambda self: None})()})())
     monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
-    monkeypatch.setattr(runner.subprocess, 'run', lambda args, **kw: None)
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', lambda args, **kw: None)
     real_assignments = runner.assignments
     monkeypatch.setattr(runner, 'assignments', lambda root: [('probe_ci', real_assignments(REPO_ROOT)[0][1])])
 
@@ -1025,3 +1030,56 @@ def test_driving_the_runner_never_touches_a_session_log_in_the_repository_root(m
     assert after == before, 'the runner truncated or rewrote a session log in the repository root'
     assert {p.name for p in REPO_ROOT.glob('ci-*.log')} == repo_logs, 'the run left new log files in the repository root'
     assert list(tmp_path.glob('ci-session-*.log')), 'the run wrote its session logs nowhere'
+
+
+def test_a_hung_step_is_killed_with_its_whole_tree(monkeypatch, tmp_path):
+    """A step that starts its own child must not be able to keep the runner waiting.
+
+    `subprocess.run(timeout=...)` kills the process it started and then waits on the pipes. A migration child that started
+    workers of its own keeps those pipes open and the wait never returns: the Windows shard sat on one migration for two
+    and a half hours past its 120 s timeout, with the log silent (job 152810509841, 15 Dec 2026). This pins the shape: the
+    child leads its own session, the pid is printed before the wait, the timeout kills the tree, and the kill's result is
+    printed.
+    """
+    import subprocess as sp
+    import sys
+
+    from scripts import run_ci_suite as runner
+
+    printed = []
+    monkeypatch.setattr(runner, 'print', lambda *a, **k: printed.append(' '.join(str(x) for x in a)), raising=False)
+    script = ('import subprocess, sys, time\n'
+              'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])\n'
+              'print("grandchild", child.pid, flush=True)\n'
+              'time.sleep(120)\n')
+    with pytest.raises(sp.TimeoutExpired):
+        runner.run_killing_the_whole_tree([sys.executable, '-c', script], cwd=tmp_path, env={}, timeout=2,
+                                          label='probe')
+    text = '\n'.join(printed)
+    assert 'pid ' in text, text
+    assert 'killing the whole tree' in text, text
+    assert 'kill result' in text, text
+
+
+def test_the_session_cap_is_the_runners_and_reaches_the_child(monkeypatch):
+    """The cap has to be the runner's own: the tests inside a hung session never start, so they cannot enforce it."""
+    from scripts import run_ci_suite as runner
+    import inspect
+
+    source = inspect.getsource(runner)
+    assert 'timeout=SESSION_TIMEOUT' in source, 'the test step is not driven at the session cap'
+    assert "PYTHONFAULTHANDLER='1'" in source, 'a hung child must print where it hangs'
+    assert 'run_killing_the_whole_tree' in source.split('def run_killing_the_whole_tree')[1]
+    # And the cap itself is still the one the acceptance journey agreed.
+    assert runner.SESSION_TIMEOUT == 1500
+
+
+def test_the_fixed_cost_before_a_first_test_is_never_a_day(monkeypatch):
+    """A stale progress file made the runner print 86,394 s before a session's first test, which is a day."""
+    from scripts import run_ci_suite as runner
+
+    # An old START line, a day behind this clock, reads as negative and must not be turned into 86,400 s.
+    assert runner.fixed_cost_seconds(100, 'START tests/test_x.py::test_y 23:59:00') is None
+    assert runner.fixed_cost_seconds(100, '') is None
+    # A real session: the START line is 30 s after the clock was read.
+    assert runner.fixed_cost_seconds(10 * 3600, 'START tests/test_x.py::test_y 10:00:30') == 30

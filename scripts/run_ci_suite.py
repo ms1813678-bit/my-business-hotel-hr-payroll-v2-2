@@ -437,6 +437,58 @@ def measured_file_seconds(progress_text, end_seconds=None):
     return totals
 
 
+def run_killing_the_whole_tree(args, *, cwd, env, timeout, stdout_handle=None, capture=False, label='step'):
+    """Run a child in a session of its own, and on timeout kill its whole tree, not just the process.
+
+    `subprocess.run(timeout=...)` kills the process it started and then waits on its pipes. A migration child that started
+    workers of its own keeps those pipes open, so the wait never returns: the Windows shard sat on one migration for two
+    and a half hours past its 120 s timeout with the log silent (job 152810509841, 15 Dec 2026). The child now leads its
+    own process group, the pid is printed before the wait, and the timeout kills the group: `os.killpg` on POSIX,
+    `taskkill /T /F` on Windows. The kill's result and the return code are printed, so a step that had to be killed says so
+    in the log instead of disappearing.
+    """
+    import signal
+    import subprocess as sp
+
+    kwargs = dict(cwd=str(cwd), env=env, text=True)
+    if stdout_handle is not None:
+        kwargs['stdout'] = stdout_handle
+        kwargs['stderr'] = sp.STDOUT
+    elif capture:
+        kwargs['stdout'] = sp.PIPE
+        kwargs['stderr'] = sp.PIPE
+    if os.name == 'nt':
+        kwargs['creationflags'] = sp.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs['start_new_session'] = True
+    print(f'  {label}: starting pid tree for {args[1:]}', flush=True)
+    child = sp.Popen(args, **kwargs)
+    print(f'  {label}: pid {child.pid}', flush=True)
+    try:
+        return child.communicate(timeout=timeout)
+    except sp.TimeoutExpired:
+        print(f'  {label}: pid {child.pid} passed {timeout}s, killing the whole tree', flush=True)
+        killed = 'not attempted'
+        try:
+            if os.name == 'nt':
+                result = sp.run(['taskkill', '/T', '/F', '/PID', str(child.pid)],
+                                capture_output=True, text=True, timeout=60)
+                killed = f'taskkill {result.returncode}'
+            else:
+                os.killpg(os.getpgid(child.pid), signal.SIGKILL)
+                killed = 'killpg SIGKILL'
+        except Exception as error:                      # noqa: BLE001 - the message is the point
+            killed = f'{type(error).__name__}: {error}'
+        print(f'  {label}: pid {child.pid} kill result: {killed}', flush=True)
+        try:
+            child.kill()
+        except Exception:                               # noqa: BLE001
+            pass
+        child.wait(timeout=60)
+        print(f'  {label}: pid {child.pid} exited with {child.returncode} after the kill', flush=True)
+        raise sp.TimeoutExpired(args, timeout)
+
+
 def time_of_day():
     """Seconds since midnight, the same clock the tests stamp their START lines with."""
     now=time.localtime()
@@ -453,7 +505,12 @@ def fixed_cost_seconds(fixed_from, progress_text):
     if first is None:
         return None
     elapsed=first-fixed_from
-    return elapsed+86400 if elapsed<0 else elapsed
+    elapsed=elapsed+86400 if elapsed<0 else elapsed
+    # A session cannot spend a day before its first test. A number that large is a stale progress file or a clock that
+    # moved, and printing it puts an impossible figure into the plan (86,394 s was printed on 15 Dec 2026).
+    if elapsed<0 or elapsed>SESSION_TIMEOUT:
+        return None
+    return elapsed
 
 
 def first_start_seconds(progress_text):
@@ -684,9 +741,14 @@ def retry_alone(root,url,database,files,created,admin_dsn):
         created.append(retry_database)
         env=dict(os.environ,DATABASE_URL=url.set(database=retry_database).render_as_string(hide_password=False))
         print(f'  collision retry: {file} alone in {retry_database}',flush=True)
-        subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
-        result=subprocess.run([sys.executable,'-m','pytest','-v',file],cwd=root,env=env,timeout=SESSION_TIMEOUT,
-                              capture_output=True,text=True)
+        run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
+                                   env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,
+                                   label=f'collision retry {file} migration')
+        retry_args=[sys.executable,'-m','pytest','-v',file]
+        ran=run_killing_the_whole_tree(retry_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
+                                       timeout=SESSION_TIMEOUT,capture=True,label=f'collision retry {file}')
+        result=(ran if ran is not None and not isinstance(ran,tuple)
+                else subprocess.CompletedProcess(retry_args,0,*(ran or (None,None))))
         print(result.stdout,flush=True)
         if result.returncode==0:
             passed.append(file)
@@ -756,7 +818,10 @@ def main(root=None):
                      PYTHONUNBUFFERED='1',CI_TEST_PROGRESS='1',CI_TEST_PROGRESS_FILE=str(progress_log),
                      TEST_HANG_SECONDS=str(TEST_HANG_SECONDS))
             print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
-            subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
+            # faulthandler on the migration too: a child that hangs must print where it hangs, not just the tests.
+            run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
+                                       env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,
+                                       label=f'{name} {number}/{total} migration')
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             started=time.monotonic()
             # Wall clock before the database exists: the first START line minus this is what the session paid before
@@ -765,9 +830,15 @@ def main(root=None):
             fixed_from=time_of_day()
             try:
                 with session_log.open('w',encoding='utf-8',errors='replace') as handle:
-                    completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
-                                             stdout=handle,stderr=subprocess.STDOUT,text=True,
-                                             check=True,timeout=SESSION_TIMEOUT)
+                    # The same tree kill: a pytest child that leaves a helper running keeps the log handle open and the
+                    # session hangs past its cap with nothing in the log to say why.
+                    session_args=[sys.executable,'-m','pytest','-v',*group]
+                    ran=run_killing_the_whole_tree(session_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
+                                                   timeout=SESSION_TIMEOUT,stdout_handle=handle,
+                                                   label=f'{name} {number}/{total} tests')
+                    # A stand-in may hand back its own result object; the real helper hands back (stdout, stderr).
+                    completed=(ran if ran is not None and not isinstance(ran,tuple)
+                               else subprocess.CompletedProcess(session_args,0,*(ran or (None,None))))
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                 # A failing session must not silently leave later chunks unrun.
                 output=(session_log.read_text(encoding='utf-8',errors='replace')
