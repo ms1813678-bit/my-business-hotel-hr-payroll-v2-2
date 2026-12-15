@@ -30,15 +30,14 @@ from app.models import (
     StaffAction,
 )
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 
 @pytest.fixture()
-def payroll_client(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def payroll_client(monkeypatch, tmp_path):
+    # A file per test: the application's own threads share this factory, and a rollback in one of them used to
+    # wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "payroll.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
 

@@ -14,6 +14,7 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, Department, Employee, EmployeeCodeCounter
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 def _today_cairo():
     """The Cairo date, read when a test uses it rather than when this module was imported.
@@ -63,12 +64,10 @@ class _ArabicUiTextProbe(HTMLParser):
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def client(monkeypatch, tmp_path):
+    # A file per test: the application's own threads share this factory, and a rollback in one of them used to
+    # wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "security.db")
     TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
 

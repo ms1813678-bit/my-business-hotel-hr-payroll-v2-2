@@ -14,13 +14,16 @@ from app.main import app
 from app.models import AdminAccount, Department, Employee, PayrollItem, PayrollRun
 from app.payslip import build_payslip_pdf
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 PASSWORD = "Payslip-Test-Password-123!"
 
 
 @pytest.fixture()
-def factory(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def factory(monkeypatch, tmp_path):
+    # A file per test: the application's own threads share this factory, and a rollback in one of them used to
+    # wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "payslip.db")
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with session_factory() as db:

@@ -17,6 +17,7 @@ from app.main import app
 from app.models import AdminAccount, Department, Employee, EmployeeChange, PayrollRun
 from app.open_month import SALARY_CHANGE_CLOSED_MONTH_MESSAGE, first_of_month, salary_change_blocked, today_cairo
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 PW = "Salary-Block-Admin-Pass-123!"
 
@@ -29,8 +30,10 @@ def _months_back(n):
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, tmp_path):
+    # A file per test: the application's own threads share this factory, and a rollback in one of them used to
+    # wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "salary_change.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:
