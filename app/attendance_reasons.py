@@ -13,6 +13,16 @@ logger = logging.getLogger(__name__)
 
 _LANGS = {"ar": 0, "en": 1, "zh": 2}
 
+# A sentence carries its values as named fields and is filled from the code's own values. When the values did not
+# arrive, the owner must not be shown the template: `{date}` and `{employee}` were drawn as they are on the approval
+# screen of a security day (16 Dec 2026), which tells the HR user nothing and looks like a broken page.
+_PLACEHOLDER = re.compile(r"\{[a-z_][a-z0-9_]*\}")
+UNFILLED_REASON_TEXT = {
+    "ar": "ملاحظة في هذا السطر تحتاج مراجعة قبل اعتماد اليوم.",
+    "en": "A note on this row needs review before the day is approved.",
+    "zh": "此行有一条备注，需在批准该日之前复核。",
+}
+
 def _file_limits_reason() -> tuple[str, str, str]:
     """The upload-cap sentence, with the four limits read from the constants the parser compares against.
 
@@ -47,9 +57,21 @@ def format_reason(code, language, **params):
         return code
     index = _LANGS.get(language, 0)
     try:
-        return entry[index].format(**params)
+        text = entry[index].format(**params)
     except (KeyError, IndexError):
-        return entry[index]
+        return _unfilled_reason(code, language)
+    return _no_template(text, code, language)
+
+
+def _unfilled_reason(code, language: str) -> str:
+    """A sentence whose values could not be filled is replaced by one the owner can act on, and the code goes to the log."""
+    logger.warning("reason %s was drawn without its values; showing the general sentence", code)
+    return UNFILLED_REASON_TEXT[language if language in UNFILLED_REASON_TEXT else "ar"]
+
+
+def _no_template(text, code, language: str) -> str:
+    """Never hand a `{field}` template to a page: either it was filled, or the general sentence replaces it."""
+    return _unfilled_reason(code, language) if _PLACEHOLDER.search(text or "") else text
 
 
 REASONS: dict[str, tuple[str, str, str]] = {
@@ -590,7 +612,7 @@ def attendance_reason(exc, language: str) -> str | None:
         from app.threeway_text import sentence_triplet
         entry = sentence_triplet(code)
     if entry is not None:
-        return entry[index]
+        return _no_template(entry[index], code, language)
     from app.ai_error_display import known_reason
     return known_reason(exc, language) if isinstance(exc, BaseException) else None
 
@@ -622,6 +644,28 @@ def reason_text(value, language: str) -> str:
         logger.warning("stored code shown to the owner without a label: %s", value)
         return UNMAPPED_CODE_TEXT[language if language in UNMAPPED_CODE_TEXT else "ar"]
     return value
+
+
+def issue_reason(issue, language: str) -> str:
+    """The sentence for an import issue, written from its code and its own values.
+
+    An issue travels as a code plus the values that belong to it, and every screen that draws one has to fill them.
+    Only the preview route did, so the approval route redrew the freshly parsed list untouched and the HR user read
+    `{date}` and `{employee}` on the screen that approves a security day (16 Dec 2026).
+    """
+    if isinstance(issue, dict):
+        code = issue.get("code")
+        params = issue.get("params") or {}
+        fallback = issue.get("reason")
+    else:
+        code = getattr(issue, "code", None)
+        params = getattr(issue, "params", None) or {}
+        fallback = getattr(issue, "reason", None)
+    if isinstance(code, str) and code and isinstance(params, dict):
+        text = format_reason(code, language, **params)
+        if text != code:
+            return text
+    return reason_text(fallback if isinstance(fallback, str) else code, language)
 
 
 def reason_for(exc, request) -> str:

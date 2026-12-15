@@ -2,7 +2,7 @@ import os
 from app.pay_basis_routes import pay_basis_router
 from app.payroll_math import money
 from app.audit_values import audit_change_text, audit_value
-from app.attendance_reasons import REASONS, attendance_reason, is_reason_text, reason_for, reason_text
+from app.attendance_reasons import REASONS, attendance_reason, is_reason_text, issue_reason, reason_for, reason_text
 from app.employee_identifier_guard import fingerprint_clash
 from app.attendance_aliases import StrongAliasClash, build_aliases
 from app.leave_balance_explanation_routes import balance_explanation_router
@@ -510,7 +510,13 @@ templates.env.filters["doc_name"] = _doc_name_filter
 @jinja2.pass_context
 def _reason_text_filter(context, value):
     request = context.get("request")
-    return reason_text(value, getattr(getattr(request, "state", None), "language", "ar"))
+    language = getattr(getattr(request, "state", None), "language", "ar")
+    if isinstance(value, dict):
+        # A whole issue carries its code and the values that belong to it, so the page fills its own sentence whichever
+        # route handed the list over. Reading only `issue.reason` drew `{date}` and `{employee}` on the approval screen
+        # (16 Dec 2026).
+        return issue_reason(value, language)
+    return reason_text(value, language)
 
 
 @jinja2.pass_context
@@ -2713,7 +2719,6 @@ def security_roster_preview(
             aliases = _security_roster_aliases(db)
             parsed = parse_security_roster_xlsx(raw, aliases)
             prepared = prepare_security_roster(db, parsed)
-        from app.attendance_reasons import format_reason
         from app.security_month_workbook import check_exported_month
         # Every date the file carries, including rows whose shift cells are empty or wrong: the month is checked on the
         # dates, not on whether the row could be read.
@@ -2721,8 +2726,7 @@ def security_roster_preview(
         # back out of a joined string.
         language = getattr(request.state, "language", "ar")
         for issue in parsed["issues"]:
-            if issue.get("code"):
-                issue["reason"] = format_reason(issue["code"], language, **(issue.get("params") or {}))
+            issue["reason"] = issue_reason(issue, language)
         seen_dates = [record["work_date"] for record in parsed["records"]]
         seen_dates += [date.fromisoformat(issue["date"]) for issue in parsed["issues"] if issue.get("date")]
         exported_month, outside = check_exported_month(raw, seen_dates)
@@ -2825,6 +2829,12 @@ def security_roster_confirm(
                 if day["work_date"] in approved_dates:
                     day["can_confirm"] = False
                     day["already_approved"] = True
+            # The notes on this page are written here too: the preview filled them, and this route drew the freshly
+            # parsed list as it came, so the guard's date and name reached the approver as `{date}` and `{employee}`
+            # (16 Dec 2026).
+            language = getattr(request.state, "language", "ar")
+            for issue in refreshed_preview["import_issues"]:
+                issue["reason"] = issue_reason(issue, language)
         return templates.TemplateResponse(
             request=request,
             name="security_roster.html",

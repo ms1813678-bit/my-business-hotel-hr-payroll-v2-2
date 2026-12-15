@@ -1562,6 +1562,69 @@ def test_a_hand_made_one_sheet_per_guard_file_is_refused_for_a_date_outside_its_
     assert "مُصدَّر" not in refused.text, refused.text
 
 
+def test_the_approval_screen_writes_each_import_note_from_its_own_values(client, monkeypatch, tmp_path):
+    """A note on the approval screen names its date and its guard; it never reaches the approver as `{date}`.
+
+    The preview filled the notes and the approval route drew the freshly parsed list as it came, so approving a clean
+    day answered with «تاريخ ناقص عند حارس: {date} مش موجود في ورقة {employee}» in Arabic (16 Dec 2026). The file here
+    is a one-sheet-per-guard December file with 02/12 missing for Yasser, and the day approved is 03/12.
+    """
+    from datetime import time
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    from app.main import SessionLocal
+    from app.models import ShiftPattern
+
+    monkeypatch.setattr("app.main.SECURITY_ROSTER_STAGING_DIR", tmp_path / "staging")
+    assert login(client).status_code == 303
+    with SessionLocal.begin() as db:
+        department = Department(name="Security", active=True)
+        db.add(department)
+        db.flush()
+        for index, name in enumerate(("Fayez", "Yasser", "Walid"), start=1):
+            db.add(Employee(code=f"SEC-{index}", full_name=name, fingerprint_id=f"FP-{index}",
+                            department_id=department.id, position="Security", hire_date=date(2024, 1, 1),
+                            basic_salary=Decimal("5000"), daily_hours=Decimal("8"), status="active"))
+        for code, start, end in (("NIGHT", time(0, 0), time(8, 0)), ("MORNING", time(8, 0), time(16, 0)),
+                                 ("EVENING", time(16, 0), time(0, 0))):
+            db.add(ShiftPattern(department_id=department.id, code=code, name=code, start_time=start,
+                                end_time=end, active=True, match_before_minutes=60, match_after_minutes=60))
+
+    # Three shifts across the day so the day itself is clean and can be approved; the only note is the missing date.
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for name, shift in (("Fayez", "00:00"), ("Yasser", "08:00"), ("Walid", "16:00")):
+        sheet = workbook.create_sheet(name)
+        sheet.append(["Date", name])
+        for day in range(1, 32):
+            if name == "Yasser" and day == 2:
+                continue
+            sheet.append([date(2026, 12, day), shift])
+    payload = BytesIO()
+    workbook.save(payload)
+
+    csrf = csrf_from(client.get("/security-roster"))
+    preview = client.post(
+        "/security-roster/preview", data={"csrf_token": csrf},
+        files={"file": ("security.xlsx", payload.getvalue(),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert preview.status_code == 200, preview.text
+    assert "{date}" not in preview.text and "{employee}" not in preview.text, preview.text
+    assert "02/12/2026" in preview.text and "Yasser" in preview.text, preview.text
+
+    token_match = re.search(r'name="stage_token" value="([^"]+)"', preview.text)
+    assert token_match
+    confirmation = client.post(
+        "/security-roster/confirm",
+        data={"csrf_token": csrf, "work_date": "2026-12-03", "stage_token": token_match.group(1), "reviewed": "yes"},
+    )
+    assert confirmation.status_code == 200, confirmation.text
+    assert "{date}" not in confirmation.text and "{employee}" not in confirmation.text, confirmation.text
+    assert "02/12/2026" in confirmation.text and "Yasser" in confirmation.text, confirmation.text
+
+
 def test_security_roster_upload_preview_and_daily_confirmation(client):
     from datetime import time
     from io import BytesIO

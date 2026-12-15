@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from app.attendance_reasons import REASONS, attendance_reason
+from app.attendance_reasons import REASONS, UNFILLED_REASON_TEXT, attendance_reason, format_reason, issue_reason, reason_text
 
 LANGUAGES = ("ar", "en", "zh")
 
@@ -51,3 +51,28 @@ def test_the_months_page_shows_a_count_not_the_word_none():
     assert "{{ month.unrepresented_employee_days }}" not in source, "a NULL count printed the word None on an Arabic page"
     guarded = re.search(r"\{\{ month\.unrepresented_employee_days[^}]*\}\}", source)
     assert guarded and "0" in guarded.group(0), guarded.group(0) if guarded else "the count is not on the page"
+
+def test_a_note_reads_with_the_date_and_the_name_it_belongs_to():
+    """The sentence is written from the issue's own values, in the language of the screen."""
+    issue = {"code": "missing_date_for_guard", "reason": "missing_date_for_guard",
+             "params": {"date": "02/12/2026", "employee": "Yasser"}}
+    for language in LANGUAGES:
+        shown = issue_reason(issue, language)
+        assert "02/12/2026" in shown and "Yasser" in shown, (language, shown)
+        assert "{" not in shown and "}" not in shown, (language, shown)
+    assert "05/12/2026" in format_reason("missing_date_in_the_month", "ar", date="05/12/2026")
+
+
+def test_a_note_drawn_without_its_values_is_a_sentence_never_a_template():
+    """The screen is handed a sentence, not `{date}`: an unfilled note is replaced by one the owner can act on.
+
+    This is the path the approval page took: it drew the stored code through the filter, and the filter returned the
+    sentence with its fields still in it (16 Dec 2026).
+    """
+    for code, entry in REASONS.items():
+        if not any("{" in text for text in entry):
+            continue
+        for language in LANGUAGES:
+            shown = reason_text(code, language)
+            assert "{" not in shown and "}" not in shown, (code, language, shown)
+            assert shown == UNFILLED_REASON_TEXT[language], (code, language, shown)

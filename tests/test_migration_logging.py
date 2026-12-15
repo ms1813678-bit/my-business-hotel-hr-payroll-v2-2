@@ -63,6 +63,27 @@ def test_every_down_revision_points_at_a_real_migration():
     assert broken == {}, f"down_revision pointing at a migration that is not in the chain: {broken}"
 
 
+def _postgres_server() -> str:
+    """The PostgreSQL server this run talks to, read from the environment, never a fixed port.
+
+    The probe created its database on 127.0.0.1:55432 - this laptop's port. The Linux job exposes PostgreSQL on 5432,
+    so the check failed with `connection refused` on a head whose single revision was correct: the assertion before it
+    passed (16 Dec 2026). The address comes from DATABASE_URL, or from PGPORT when only that is set.
+    """
+    import os
+    from urllib.parse import urlsplit
+
+    raw = os.environ.get("DATABASE_URL", "")
+    if raw:
+        parts = urlsplit(raw.replace("postgresql+psycopg", "postgresql", 1))
+        user = parts.username or "postgres"
+        auth = f"{user}:{parts.password}" if parts.password else user
+        host = parts.hostname or "127.0.0.1"
+        port = parts.port or int(os.environ.get("PGPORT") or 5432)
+        return f"postgresql://{auth}@{host}:{port}/"
+    return f"postgresql://postgres@127.0.0.1:{os.environ.get('PGPORT') or 55432}/"
+
+
 def test_one_head_from_an_empty_database_to_head():
     """`alembic upgrade head` on an empty database must land on exactly one head, and alembic_version must say so.
 
@@ -78,7 +99,7 @@ def test_one_head_from_an_empty_database_to_head():
     from tests.migration_head import HEAD, heads
 
     assert heads() == [HEAD], heads()
-    base = 'postgresql://postgres@127.0.0.1:55432/'
+    base = _postgres_server()
     name = 'migration_head_probe'
     with psycopg.connect(base + 'postgres', autocommit=True) as db:
         db.execute(f'DROP DATABASE IF EXISTS {name}')
