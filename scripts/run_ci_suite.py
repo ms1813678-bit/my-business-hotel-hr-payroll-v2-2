@@ -59,7 +59,6 @@ WINDOWS_SECONDS_8E1={
     'tests/test_l8_completed_year_adversarial.py':7,
     'tests/test_l8_consumer_v1_bounds_negative.py':47,
     'tests/test_l8_consumption_guard_roles.py':59,
-    'tests/test_l8_earlier_year_cash_guard_forgery.py':41,
     'tests/test_l8_expired_cash_backdate.py':8,
     'tests/test_l8_expiry_adversarial.py':97,
     'tests/test_l8_month_correction_pg.py':6,
@@ -172,7 +171,6 @@ WINDOWS_SECONDS_8E1={
     'tests/test_zero_independent_review.py':8,
     'tests/test_zero_ui_owner_adversarial.py':12,
     'tests/test_fingerprint_windows_job.py':7,
-    'tests/test_return_register_cycle.py':33,
     'tests/test_alert_outage_and_latency_pg.py':4,
     'tests/test_alert_queue_contracts_pg.py':12,
     'tests/test_alert_retry.py':17,
@@ -213,6 +211,11 @@ DEFAULT_SECONDS=2
 CHUNKS=12
 LINUX_CHUNKS=6
 LINUX_TIMING_FILE=Path(__file__).with_name("ci_linux_seconds.json")
+# The Windows weights, once measured from the START lines of a hosted run. While the file is absent the hardcoded table
+# above stands in and an unmeasured file falls back to DEFAULT_SECONDS; once it is present the plan is held to the same
+# rule as Linux, because a silent 2 s default planned 720 of 902 files at two seconds and a shard ran 85 minutes against
+# a 31-minute plan (15 Dec 2026).
+WINDOWS_TIMING_FILE=Path(__file__).with_name("ci_windows_seconds.json")
 # The per-session cap and the Linux job ceiling have to agree, or a session that hits the cap is killed by the
 # job instead of being reported by the suite. Run 47643395646 lost session 3 of 5 to the cap at 73% with every
 # test passing, and the 90-minute job had no room left to say so. Six sessions at the cap plus the checkout,
@@ -233,10 +236,48 @@ LINUX_PLAN_HEADROOM=0.7
 LINUX_BALANCE_TOLERANCE=1.02
 
 
+def windows_seconds(files):
+    """Windows planning seconds per file, and whether they were measured.
+
+    Measured weights come from ci_windows_seconds.json, in the same shape as the Linux map. Until that file exists the
+    hardcoded table above is all there is, and an unmeasured file is planned at DEFAULT_SECONDS.
+    """
+    import json
+    files=list(files)
+    if WINDOWS_TIMING_FILE.is_file():
+        profile=json.loads(WINDOWS_TIMING_FILE.read_text())
+        unmeasured=[f for f in files if f not in profile['seconds']]
+        if unmeasured:
+            raise RuntimeError(
+                f'{WINDOWS_TIMING_FILE.name} has no measured weight for {len(unmeasured)} tracked test file(s), so the '
+                f'plan cannot be balanced before distribution: {", ".join(unmeasured)}. '
+                f'Measure each file and add its seconds to the map.')
+        return [profile['seconds'][f] for f in files], True
+    return [WINDOWS_SECONDS_8E1.get(f,DEFAULT_SECONDS) for f in files], False
+
+
+def check_windows_inventory(files):
+    """Refuse a Windows plan whose map and inventory disagree, in either direction.
+
+    Called with the whole tracked group, not a subset: an entry that no file matches carries weight nothing runs, and a
+    file with no entry used to be planned at two seconds without a word (15 Dec 2026).
+    """
+    import json
+    files=set(files)
+    source=WINDOWS_TIMING_FILE.name if WINDOWS_TIMING_FILE.is_file() else 'WINDOWS_SECONDS_8E1'
+    entries=set(json.loads(WINDOWS_TIMING_FILE.read_text())['seconds']) if WINDOWS_TIMING_FILE.is_file() \
+        else set(WINDOWS_SECONDS_8E1)
+    stale=sorted(entries-files)
+    if stale:
+        raise RuntimeError(
+            f'{source} carries weights for {len(stale)} file(s) that no longer exist: {", ".join(stale)}. '
+            f'Remove them, or the plan carries weight nothing runs.')
+
+
 def chunks(files,count=CHUNKS):
     """Contiguous, order-preserving split: smallest possible largest chunk, then the largest possible smallest chunk."""
     files=list(files)
-    weights=[WINDOWS_SECONDS_8E1.get(f,DEFAULT_SECONDS) for f in files]
+    weights,_measured=windows_seconds(files)
     size=len(files)
     if size<count:raise RuntimeError('Every test file must run exactly once in a non-empty chunk.')
     prefix=[0]
@@ -406,7 +447,9 @@ def shard_sessions(sessions,index,total):
 def session_groups(files):
     # Windows retains its existing weights, chunk count and splitting algorithm.
     if len(files)<CHUNKS*10:return [files]
-    return linux_chunks(files) if sys.platform.startswith('linux') else chunks(files)
+    if sys.platform.startswith('linux'):return linux_chunks(files)
+    check_windows_inventory(files)
+    return chunks(files)
 
 
 def assignments(root):
