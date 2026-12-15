@@ -313,12 +313,15 @@ def test_the_three_new_notes_read_in_every_language_and_name_what_they_say():
     """A note that renders "{date}" is a note nobody can act on, and a note without the guard's name sends HR hunting."""
     from app.attendance_reasons import reason_text
 
-    for language, date_text, guard in (("ar", "02/12/2026", "Yasser"), ("en", "02/12/2026", "Yasser"),
-                                       ("zh", "02/12/2026", "Yasser")):
-        guard_note = reason_text(f"missing_date_for_guard:{date_text}:{guard}", language)
+    from app.attendance_reasons import format_reason
+
+    for language, date_text in (("ar", "02/12/2026"), ("en", "02/12/2026"), ("zh", "02/12/2026")):
+        # A guard's name is a value, not a field of a joined string: this one carries a colon and must survive whole.
+        guard = "Yasser: Night Shift"
+        guard_note = format_reason("missing_date_for_guard", language, date=date_text, employee=guard)
         assert date_text in guard_note and guard in guard_note, (language, guard_note)
         assert "{" not in guard_note, (language, guard_note)
-        day_note = reason_text(f"missing_date_in_the_month:{date_text}", language)
+        day_note = format_reason("missing_date_in_the_month", language, date=date_text)
         assert date_text in day_note and "{" not in day_note, (language, day_note)
     # The wrong-month sentence must not tell a hand-made file it was exported.
     wrong_month = reason_text("security_roster_month_mismatch:2026-12:01/01/2027", "ar")

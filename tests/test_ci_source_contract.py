@@ -1271,3 +1271,32 @@ def test_a_session_with_no_pytest_summary_line_is_a_named_failure(monkeypatch, t
         runner.main(tmp_path)
     printed = capsys.readouterr()
     assert 'without a pytest summary line' in printed.err + printed.out, printed
+
+
+def test_a_retry_killed_at_its_cap_is_a_named_session_failure(monkeypatch, tmp_path, capsys):
+    """The retry's cap used to escape as a traceback from inside main()'s own except branch: red either way, but the log
+    lost the session's name and the file, which is the one thing needed when something fails (16 Dec 2026)."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+
+    def run(args, **kwargs):
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('FAILED tests/test_absence_weight_accrual.py::test_x\n'
+                         'E   psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "uq_x"\n')
+            raise sp.CalledProcessError(1, args)
+        if args[-1] == 'scripts.initialize_database':
+            return sp.CompletedProcess(args, 0, None, None)
+        # The retry itself passes the cap.
+        raise sp.TimeoutExpired(args, kwargs.get('timeout'))
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    # The retry is reached even though the probe root has no such file: the point here is the cap inside the retry.
+    monkeypatch.setattr(runner, 'retryable_files', lambda root, files: (list(files), []))
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    text = printed.out + printed.err
+    assert 'collision retry for tests/test_absence_weight_accrual.py was killed at the' in text, text
+    assert 'Traceback' not in text, 'the cap arrived as a traceback instead of a named failure'

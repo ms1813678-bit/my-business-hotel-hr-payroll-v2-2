@@ -2713,9 +2713,16 @@ def security_roster_preview(
             aliases = _security_roster_aliases(db)
             parsed = parse_security_roster_xlsx(raw, aliases)
             prepared = prepare_security_roster(db, parsed)
+        from app.attendance_reasons import format_reason
         from app.security_month_workbook import check_exported_month
         # Every date the file carries, including rows whose shift cells are empty or wrong: the month is checked on the
         # dates, not on whether the row could be read.
+        # A note is written here, in the language of the screen, from the code and its own values: nothing is parsed
+        # back out of a joined string.
+        language = getattr(request.state, "language", "ar")
+        for issue in parsed["issues"]:
+            if issue.get("code"):
+                issue["reason"] = format_reason(issue["code"], language, **(issue.get("params") or {}))
         seen_dates = [record["work_date"] for record in parsed["records"]]
         seen_dates += [date.fromisoformat(issue["date"]) for issue in parsed["issues"] if issue.get("date")]
         exported_month, outside = check_exported_month(raw, seen_dates)

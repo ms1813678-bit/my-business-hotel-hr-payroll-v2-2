@@ -36,6 +36,22 @@ _FILE_LIMIT_TEXTS = (
 )
 
 
+def format_reason(code, language, **params):
+    """The sentence for a code, with its values passed in as values.
+
+    Assembling a sentence by splitting a string cut a guard's name in half the moment the header carried a colon: the
+    name is a value, never a field of a joined string (16 Dec 2026).
+    """
+    entry = REASONS.get(code)
+    if entry is None:
+        return code
+    index = _LANGS.get(language, 0)
+    try:
+        return entry[index].format(**params)
+    except (KeyError, IndexError):
+        return entry[index]
+
+
 REASONS: dict[str, tuple[str, str, str]] = {
     # ---- backup run messages stored as English text ----
     "No external backup drive has been configured.": (
@@ -552,11 +568,6 @@ def attendance_reason(exc, language: str) -> str | None:
         return AMBIGUOUS_WITH_NAMES[index].format(names=shown)
     if text == "employee_identifiers_are_ambiguous_for_attendance_import":
         return REASONS["ambiguous_employees"][index]
-    if text.startswith("missing_date_in_the_month:"):
-        return REASONS["missing_date_in_the_month"][index].format(date=text.split(":", 1)[1])
-    if text.startswith("missing_date_for_guard:"):
-        parts = text.split(":")
-        return REASONS["missing_date_for_guard"][index].format(date=parts[1], employee=parts[2])
     if text.startswith("security_roster_month_mismatch:"):
         parts = text.split(":")
         return REASONS["security_roster_month_mismatch"][index].format(month=parts[1], date=parts[2])

@@ -194,7 +194,9 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
                     issues.append({"row": row_of.get((guard_id, work_date)),
                                    "date": work_date.isoformat(), "month": f"{month[0]:04d}-{month[1]:02d}",
                                    "employee_id": guard_id, "employee_header": found[guard_id],
-                                   "code": "date_outside_the_month", "reason": "date_outside_the_month"})
+                                   "code": "date_outside_the_month", "reason": "date_outside_the_month",
+                                   "params": {"month": f"{month[0]:04d}-{month[1]:02d}",
+                                              "date": work_date.strftime('%d/%m/%Y')}})
     in_month = {work_date for dates in guard_dates.values() for work_date in dates
                 if month is None or (work_date.year, work_date.month) == month}
     for work_date in sorted(in_month):
@@ -203,8 +205,10 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
                 continue
             issues.append({"row": _nearest_row(row_of, guard_id, work_date, in_month),
                            "date": work_date.isoformat(), "employee_id": guard_id, "employee_header": title,
-                           "code": "missing_date_for_guard",
-                           "reason": f"missing_date_for_guard:{work_date.strftime('%d/%m/%Y')}:{title}"})
+                           "code": "missing_date_for_guard", "reason": "missing_date_for_guard",
+                           # The guard's name travels as its own value: a header with a colon in it was cut in half when
+                           # the sentence was assembled by splitting a string (16 Dec 2026).
+                           "params": {"date": work_date.strftime('%d/%m/%Y'), "employee": title}})
     records = [{"work_date": work_date, "roster": roster}
                for work_date, roster in sorted(rows.items()) if len(roster) == len(found)]
     return {
@@ -370,8 +374,8 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
             # the month reads as one day shorter. Every day between the first and last date the sheet carries is named.
             for missing_date, missing_row in _missing_days_in_the_grid(seen_dates, row_rows):
                 issues.append({"row": missing_row, "date": missing_date.isoformat(),
-                               "code": "missing_date_in_the_month",
-                               "reason": f"missing_date_in_the_month:{missing_date.strftime('%d/%m/%Y')}"})
+                               "code": "missing_date_in_the_month", "reason": "missing_date_in_the_month",
+                               "params": {"date": missing_date.strftime('%d/%m/%Y')}})
             if not records and not issues:
                 empty_header_result = {
                     "sheet_name": sheet.title,

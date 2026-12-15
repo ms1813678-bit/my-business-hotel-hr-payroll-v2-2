@@ -862,12 +862,20 @@ def retry_alone(root,url,database,files,created,admin_dsn):
         created.append(retry_database)
         env=dict(os.environ,DATABASE_URL=url.set(database=retry_database).render_as_string(hide_password=False))
         print(f'  collision retry: {file} alone in {retry_database}',flush=True)
-        run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
-                                   env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,
-                                   label=f'collision retry {file} migration')
+        # A retry that is itself killed at its cap must arrive as a named failure. Raised from inside main()'s own
+        # except branch, a TimeoutExpired there left the log with a traceback and no session name (16 Dec 2026).
+        try:
+            run_killing_the_whole_tree([sys.executable,'-m','scripts.initialize_database'],cwd=root,
+                                       env=dict(env,PYTHONFAULTHANDLER='1'),timeout=120,
+                                       label=f'collision retry {file} migration')
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f'collision retry for {file} was killed at the {error.timeout}s cap while migrating') from error
         retry_args=[sys.executable,'-m','pytest','-v',file]
-        ran=run_killing_the_whole_tree(retry_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
-                                       timeout=SESSION_TIMEOUT,capture=True,label=f'collision retry {file}')
+        try:
+            ran=run_killing_the_whole_tree(retry_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
+                                           timeout=SESSION_TIMEOUT,capture=True,label=f'collision retry {file}')
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f'collision retry for {file} was killed at the {error.timeout}s cap') from error
         result=(ran if ran is not None else subprocess.CompletedProcess(retry_args,1,None,None))
         print(result.stdout,flush=True)
         # A file that fails alone stays red. The retry exists to separate a collision from a real failure, never to turn
@@ -1006,7 +1014,13 @@ def main(root=None):
                 # A retry needs a file pytest named. Markers with nothing named retried nothing and reported a recovery,
                 # which is the same silence in another shape.
                 if named and any(marker in session_text for marker in COLLISION_MARKERS):
-                    retried_now,still_failing=retry_alone(root,url,database,named,created,admin)
+                    try:
+                        retried_now,still_failing=retry_alone(root,url,database,named,created,admin)
+                    except RuntimeError as retry_error:
+                        # The retry's own cap, said as a session failure with the session's name on it.
+                        suite_failures.append((name,number,retry_error))
+                        print(f'CI session failed: {name} {number}/{total} ({retry_error})',file=sys.stderr,flush=True)
+                        continue
                     retried.update(retried_now)
                     isolated_on_retry.extend(retried_now)
                     if not still_failing:

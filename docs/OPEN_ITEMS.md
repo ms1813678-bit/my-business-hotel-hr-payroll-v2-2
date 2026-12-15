@@ -1156,3 +1156,21 @@ employees and days are returned to the review screen, and the original bytes are
 
 The rule this leaves: a reader may drop a row only after it has recorded why, and a reason that names nothing (no date, no
 row, no guard) is not a reason - it blocks the whole workbook instead of a day.
+
+
+## Known limits of the security month reader
+
+These are limits, not defects waiting to be fixed: each is a decision with a reason, written down so the next reader does
+not rediscover it as a surprise (16 Dec 2026).
+
+1. **A one-sheet-per-guard file that spans beyond its month is refused whole.** The reader is given no month of its own, so
+   it takes the month most of the dated rows fall in. A file covering, say, 28 December to 5 January has no single month,
+   and the January rows are reported as outside the December file it is read as. Splitting such a file is the answer, not
+   widening the reader.
+2. **For a tampered export, the month named is the file's own month, not the export reference's.** A system-exported file
+   whose majority of rows was moved to another month is reported against the month its rows agree on. The export reference
+   is still read, but the row evidence is what the message names.
+3. **In the older single-grid layout, deleting the last row of the month leaves no trace.** The grid is dated row by row,
+   so a gap in the middle is named with the row that follows it; a missing final day has no row after it to point at, and
+   the month simply ends earlier. The one-sheet-per-guard layout has no such blind spot: it names every date a guard is
+   missing.
