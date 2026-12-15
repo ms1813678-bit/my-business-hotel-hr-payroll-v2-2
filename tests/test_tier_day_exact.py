@@ -254,3 +254,41 @@ def test_29_february_birthday_turns_50_on_28_february_in_a_common_year():
     born, hired = date(1976, 2, 29), date(2020, 1, 1)
     assert seg(AGE, hired, date(2026, 2, 1), born=born) == ((21, 1, 27), (30, 28, 28))
     assert seg(AGE, hired, date(2026, 3, 1), born=born) == ((30, 1, 31),)
+
+def test_a_last_day_anniversary_switches_on_the_last_day_only():
+    """The boundary at the end of the month: the old tier holds every day before it and the new one takes the last day."""
+    hired = date(2026, 3, 31)
+    assert seg(OFF, hired, date(2027, 3, 1)) == ((15, 1, 30), (21, 31, 31))
+    assert seg(OFF, hired, date(2027, 4, 1)) == ((21, 1, 30),)
+    assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=date(2027, 3, 30)) == 15
+    assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=date(2027, 3, 31)) == 21
+
+
+@pytest.mark.parametrize("month,expected", [
+    (date(2027, 1, 1), ((15, 1, 31),)),
+    (date(2027, 2, 1), ((15, 1, 27), (21, 28, 28))),
+    (date(2027, 3, 1), ((21, 1, 31),)),
+    (date(2027, 5, 1), ((21, 1, 31),)),
+    (date(2028, 2, 1), ((21, 1, 29),)),
+])
+def test_the_months_split_matches_the_rule_on_every_single_day(month, expected):
+    """Day by day: the run that covers a day gives the tier that day carries, the runs are adjacent, and equal
+    neighbours are merged. The split is read from the same rule, so a month can never print a total its own days do
+    not add up to (parent's call, 16 Dec 2026)."""
+    from calendar import monthrange
+
+    hired = date(2026, 2, 28)
+    runs = seg(OFF, hired, month)
+    # The expectation is written from the anniversary itself, not read back out of the function being tested.
+    assert runs == expected, runs
+    last_day = monthrange(month.year, month.month)[1]
+    assert runs[0][1] == 1, runs
+    assert runs[-1][2] == last_day, runs
+    for position, (tier, first, last) in enumerate(runs):
+        if position + 1 < len(runs):
+            following = runs[position + 1]
+            assert following[1] == last + 1, "the runs must be adjacent"
+            assert following[0] != tier, "two equal tiers in a row must be one run"
+        for n in range(first, last + 1):
+            day = date(month.year, month.month, n)
+            assert day_tier(policy=OFF, hired=hired, born=None, insured=None, day=day) == tier, (month, n)
