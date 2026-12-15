@@ -90,3 +90,13 @@ def test_shards_are_balanced_on_the_platform_that_runs_them(tmp_path, monkeypatc
     monkeypatch.setattr(sys, "platform", "linux")
     linux = runner.session_planning_seconds(["tests/test_a.py", "tests/test_b.py"])
     assert linux == 30 + 30  # neither file is in the Linux map, so each takes the Linux default
+
+
+def test_the_fixed_cost_of_a_session_is_what_it_paid_before_its_first_test():
+    """655 of shard 2's 704 sessions ran one file, so the cost before the first test is the number that matters."""
+    progress = "START tests/test_a.py::test_one 10:00:30\nSTART tests/test_a.py::test_two 10:00:40"
+    assert runner.fixed_cost_seconds(10 * 3600, progress) == 30
+    # A session that crosses midnight is a day, not a negative number.
+    assert runner.fixed_cost_seconds(23 * 3600 + 59 * 60 + 50, "START tests/test_a.py::test_one 00:00:10") == 20
+    # No test started: nothing to measure, and zero would read as a free session.
+    assert runner.fixed_cost_seconds(10 * 3600, "") is None

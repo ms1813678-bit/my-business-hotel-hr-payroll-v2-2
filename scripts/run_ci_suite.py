@@ -431,6 +431,35 @@ def measured_file_seconds(progress_text, end_seconds=None):
     return totals
 
 
+def time_of_day():
+    """Seconds since midnight, the same clock the tests stamp their START lines with."""
+    now=time.localtime()
+    return now.tm_hour*3600+now.tm_min*60+now.tm_sec
+
+
+def fixed_cost_seconds(fixed_from, progress_text):
+    """What a session paid before its first test: process start, database create, migration.
+
+    None when the session never started a test, because then there is nothing to subtract from and a zero would read as
+    a free session.
+    """
+    first=first_start_seconds(progress_text)
+    if first is None:
+        return None
+    elapsed=first-fixed_from
+    return elapsed+86400 if elapsed<0 else elapsed
+
+
+def first_start_seconds(progress_text):
+    """The time of day of the first START line, or None. The session's fixed cost is measured from it."""
+    for line in (progress_text or '').splitlines():
+        parts=line.split()
+        if len(parts)>=3 and parts[0]=='START' and parts[-1].count(':')==2:
+            hours,minutes,seconds=(int(part) for part in parts[-1].split(':'))
+            return hours*3600+minutes*60+seconds
+    return None
+
+
 def merge_measurement(totals, session_seconds):
     """Keep the slowest appearance of a file: a plan built on the average under-plans the run that was slow."""
     for path,seconds in session_seconds.items():
@@ -691,6 +720,10 @@ def main():
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
             started=time.monotonic()
+            # Wall clock before the database exists: the first START line minus this is what the session paid before
+            # its first test - process start, database create, migration. The plan needs that number separately from
+            # the tests, because 655 of shard 2's 704 sessions ran a single file (15 Dec 2026).
+            fixed_from=time_of_day()
             try:
                 with session_log.open('w',encoding='utf-8',errors='replace') as handle:
                     completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
@@ -705,7 +738,9 @@ def main():
                 finished=time.localtime()
                 merge_measurement(measured,measured_file_seconds(
                     progress,finished.tm_hour*3600+finished.tm_min*60+finished.tm_sec))
-                print(f'  session {name} {number}/{total} ended after {time.monotonic()-started:.1f}s',flush=True)
+                fixed=fixed_cost_seconds(fixed_from,progress)
+                print(f'  session {name} {number}/{total} ended after {time.monotonic()-started:.1f}s'
+                      + (f', {fixed}s before its first test' if fixed is not None else ''),flush=True)
                 if progress:
                     output=f'{output}\n--- test progress ---\n{progress}'
                 if output:
@@ -735,7 +770,11 @@ def main():
                 merge_measurement(measured,measured_file_seconds(
                     progress_log.read_text(encoding='utf-8',errors='replace') if progress_log.exists() else '',
                     finished.tm_hour*3600+finished.tm_min*60+finished.tm_sec))
-                print(f'  session {name} {number}/{total} took {time.monotonic()-started:.1f}s',flush=True)
+                finished_progress=(progress_log.read_text(encoding='utf-8',errors='replace')
+                                   if progress_log.exists() else '')
+                fixed=fixed_cost_seconds(fixed_from,finished_progress)
+                print(f'  session {name} {number}/{total} took {time.monotonic()-started:.1f}s'
+                      + (f', {fixed}s before its first test' if fixed is not None else ''),flush=True)
                 logged=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '')
                 # A stubbed run in the contract tests returns its output on the object instead of writing a file.
