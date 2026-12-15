@@ -175,7 +175,7 @@ def _en(n):
 
 
 def currency_words_en(amount, unit=True):
-    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026).
+    """The amount in English words, for the payslip line 'Only <words>' (Mo, 5 Dec 2026).
 
     unit=False leaves "Egyptian Pounds" out, for a certificate sentence that names the currency beside the figure
     (CERT-F, 9 Dec 2026). A piastre amount keeps both names: they are what tells pounds from piastres.

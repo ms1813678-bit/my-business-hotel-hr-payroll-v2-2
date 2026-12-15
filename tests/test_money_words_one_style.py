@@ -4,7 +4,7 @@ History, because this file pinned three different rules in four days:
 - 15:12 10 Dec  Instinct: default `unit=False`, every caller leaves the currency out.
 - 16:09 10 Dec  Instinct: the default is `unit=True`, and the certificate is the exception by name, because its own
   sentence already says «جنيه مصري فقط» / «埃及镑» / "Egyptian Pounds".
-- 9 Dec   CERT-F, ruled by the owner through Main: the sentence names the currency beside the figure and the words in the
+- 9 Dec   CERT-F, ruled by the owner: the sentence names the currency beside the figure and the words in the
   parenthesis do not - «5,001 جنيه مصري فقط (خمسة آلاف وجنيه واحد لا غير)». That is the rule this file now holds.
 - 11 Dec  a rewrite removed the flag and made every caller take the name out of its sentence; the certificate then
   printed a bare figure. Restored on 15 Dec.
