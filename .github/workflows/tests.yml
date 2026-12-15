@@ -284,6 +284,13 @@ jobs:
           $env:DATABASE_URL = $env:DATABASE_URL -replace '/hotel_test$', '/synthetic_cycle_probe'
           python -m scripts.initialize_database
           python -m pytest -v tests/test_return_register_cycle.py
+      - name: Print the Arabic font checks by name on Windows
+        # The shard session prints one totals line, so a green run cannot show whether these checks ran or skipped:
+        # they skip when pdftotext is missing, and a skip proves nothing. Run on their own with -v, every test name is
+        # in the log and a skip is visible. Shard 1 only; the three files take seconds.
+        if: matrix.shard == 1
+        timeout-minutes: 10
+        run: python -m pytest -v tests/test_pdf_arabic_ligature_font.py tests/test_pdf_lam_alef_ligature.py tests/test_zh_pdf_font_embedded.py
       - name: Run Windows test suite (shard ${{ matrix.shard }}/3)
         # faulthandler prints the stack of any test that runs longer than ten minutes, so a stall is named in the log.
         env:
