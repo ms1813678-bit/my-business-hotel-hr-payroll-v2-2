@@ -385,6 +385,11 @@ async def _app_lifespan(application):
             await cleanup_task
         except asyncio.CancelledError:
             pass
+        # A stopped server never reaches an atexit handler: uvicorn closes cleanly, re-raises the signal and the
+        # process ends with 143 (measured 15 Dec 2026). The line that counts the documents printed without the
+        # bundled Arabic font is written here instead, and writing it twice is not possible.
+        from app.reports import report_font_fallback
+        report_font_fallback()
 
 
 EMPLOYEE_PHOTO_DIR = Path("var") / "employee_photos"

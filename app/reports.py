@@ -756,8 +756,14 @@ def note_document_start() -> None:
         _FALLBACK["hit"] = False
 
 
-def _report_font_fallback() -> None:
-    """Write the one fallback line for this run, then forget the count so a second call cannot repeat it."""
+def report_font_fallback() -> None:
+    """Write the count line for this run, then forget it so a second call cannot repeat it.
+
+    Called from the application's shutdown: uvicorn stops on SIGTERM, closes cleanly and re-raises the signal, so the
+    process ends with 143 and atexit handlers never run (measured 15 Dec 2026). The atexit registration below stays for
+    the processes that are not a server - a script that prints one document - and this function forgets the count, so
+    a run that reaches both writes the line once.
+    """
     note_document_start()
     if _FALLBACK["documents"]:
         logging.getLogger(__name__).warning(
@@ -769,7 +775,7 @@ def _report_font_fallback() -> None:
     _FALLBACK["announced"] = False
 
 
-atexit.register(_report_font_fallback)
+atexit.register(report_font_fallback)
 
 
 def _pdf_font_name() -> str:

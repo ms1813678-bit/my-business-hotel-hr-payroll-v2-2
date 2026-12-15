@@ -161,7 +161,7 @@ def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch,
             reports.note_document_start()
             for _lookup in range(5):          # a payslip asks for the font five times
                 reports._pdf_font_name()
-        reports._report_font_fallback()
+        reports.report_font_fallback()
     lines = [record.getMessage() for record in caplog.records
              if "the bundled Arabic font is missing" in record.getMessage()]
     assert len(lines) == 2, lines          # one at the first fallback, one with the count when the program exits
