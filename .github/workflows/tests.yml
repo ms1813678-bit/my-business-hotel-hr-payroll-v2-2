@@ -290,7 +290,7 @@ jobs:
         # in the log and a skip is visible. Shard 1 only; the three files take seconds.
         if: matrix.shard == 1
         timeout-minutes: 10
-        run: python -m pytest -v tests/test_pdf_arabic_ligature_font.py tests/test_pdf_lam_alef_ligature.py tests/test_zh_pdf_font_embedded.py
+        run: python -m pytest -v tests/test_pdf_arabic_ligature_font.py tests/test_pdf_lam_alef_ligature.py tests/test_zh_pdf_font_embedded.py tests/test_leave_request_form.py
       - name: Run Windows test suite (shard ${{ matrix.shard }}/3)
         # faulthandler prints the stack of any test that runs longer than ten minutes, so a stall is named in the log.
         env:
