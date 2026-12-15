@@ -411,56 +411,26 @@ def test_linux_next_step_verifies_effective_path_not_only_candidate_binary():
 
 
 def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
+    """The Linux plan is complete, contiguous and balanced on the Linux map; the Windows split fits its own target.
+
+    This test used to measure `chunks()` against the hardcoded Windows table, because that table was the only weight
+    there was. With the measured Windows map in place, `chunks()` is the Windows split and the Linux plan is
+    `linux_chunks` - so each is checked against its own map (15 Dec 2026).
+    """
     from scripts import run_ci_suite as runner
-    files=runner.assignments(WORKFLOW.parents[2])[0][1]
-    groups=runner.chunks(files)
-    assert len(groups)==runner.CHUNKS and all(groups)
-    assert [f for g in groups for f in g]==files and len({f for g in groups for f in g})==len(files)
-    weight=lambda g:sum(runner.WINDOWS_SECONDS_8E1.get(f,runner.DEFAULT_SECONDS) for f in g)
-    weights=[weight(g) for g in groups]
-    # Measured basis: one 900s session timed out at ~96%; every chunk must stay far below the cap.
-    # Contract revised after run 45924941573: the 11 chunks cannot reach 1.35 because single l8 files measure 353 s and 419 s.
-    # The largest chunk stays at or below 540 s (0.6 of the cap); balance is bounded at 1.45.
-    # 4 Dec 2026: the payroll-deduction test files grew the inventory and the 12-chunk optimum is now
-    # 541 s, so the bound moves to 545 s (60.6% of the cap, margin unchanged); 13 chunks was refused.
-    # 4 Dec 2026, three-source batch: the schedule and three-way test files grew it again and the 12-chunk
-    # optimum measures 553 s, so the bound moves to 560 s (62.2% of the cap); the balance ratio is 1.16.
-    # 13 chunks stays refused.
-    # 6 Dec 2026, batch 45: tests/test_payslip_printed_text.py joined the inventory and the 12-chunk optimum measures 561 s,
-    # so the bound moves to 565 s (62.8% of the cap); 13 chunks stays refused.
-    # 8 Dec 2026, queue items 4 and 5: tests/test_article_125.py and tests/test_unpaid_accruals.py joined the
-    # inventory and the 12-chunk optimum measures 566 s, so the bound moves to 566 s; 13 chunks stays refused.
-    # 8 Dec 2026, monthly overtime gate: tests/test_monthly_overtime_gate.py joined the inventory and the 12-chunk
-    # optimum measures 567 s, so the bound moves to 567 s (63% of the cap); 13 chunks stays refused.
-    # 9 Dec 2026, reopened-installment migration: tests/test_reopened_installment_migration_pg.py joined the inventory
-    # at a measured 4 s and the 12-chunk optimum measures 568 s, so the bound moves to 568 s (63.1% of the cap);
-    # 13 chunks stays refused and the balance ratio is 1.19.
-    # 9 Dec 2026, overtime divisor migration: tests/test_overtime_divisor_migration_pg.py joined the inventory at a
-    # measured 4 s (Linux; the Windows map has no measurement for it yet and weighs it at the default 2 s), and the
-    # 12-chunk optimum measures 569 s, so the bound moves to 569 s (63.2% of the cap); 13 chunks stays refused.
-    # 9 Dec 2026, item 2 and the leave-sheet notices: tests/test_leave_overdraft_approval_pg.py,
-    # tests/test_leave_sheet_expiry_notice.py and tests/test_leave_type_in_use_cannot_be_deleted_pg.py joined the inventory,
-    # and the 12-chunk optimum measures 582 s, so the bound moves to 582 s (64.7% of the cap); 13 chunks stays refused.
-    # 9 Dec 2026, sync baseline and skipped-rows screen: tests/test_sync_baseline_pg.py, tests/test_sync_conflicts_screen.py
-    # and tests/test_carry_expiry_owner_messages.py joined the inventory (each measured on Linux), and the 12-chunk
-    # optimum measures 583 s, so the bound moves to 583 s (64.8% of the cap); 13 chunks stays refused.
-    # 9 Dec 2026: the refusal-message tests add 5 s of planned work, so the optimum measures 585 s and the bound moves
-    # with it (65.0% of the cap); 13 chunks still refused.
-    # 9 Dec 2026, delete travels between devices: tests/test_sync_delete_travels.py joined the inventory at a measured
-    # 2 s and the 12-chunk optimum measures 587 s, so the bound moves to 587 s (65.2% of the cap); the balance ratio is
-    # 1.22 and 13 chunks stays refused.
-    # 9 Dec 2026, timing map completeness: tests/test_sync_status_sentences_not_codes.py was tracked but missing from the
-    # map; it joins at a measured 2 s and the 12-chunk optimum measures 589 s, so the bound moves to 589 s (65.4% of the
-    # cap); the balance ratio is 1.23 and 13 chunks stays refused.
-    # 10 Dec 2026, timing map completeness again: tests/test_money_imports.py, tests/test_restore_gate_authority_exempt.py
-    # and tests/test_templates_guard.py joined the inventory at measured 3 s, 1 s and 2 s, so the 12-chunk optimum
-    # measures 591 s and the bound moves with it (65.7% of the cap); the balance ratio is 1.23 and 13 chunks stays refused.
-    # 10 Dec 2026, the salary-certificate ceiling test: tests/test_salary_certificate_ceiling.py joins at a measured
-    # 1 s, so the 12-chunk optimum measures 593 s and the bound moves with it (65.9% of the cap); 13 chunks stays refused.
-    # 10 Dec 2026: the measured optimum is 593 s, and a bound set to the measurement exactly goes red the moment any
-    # file gains a second. The bound carries a margin now (620 s, 68.9% of the cap) and only moves when the margin is
-    # used up; 13 chunks stays refused. The balance ratio is 1.24, still under 1.45.
-    assert max(weights)<=620 and max(weights)<=1.45*min(weights)
+
+    files = runner.assignments(WORKFLOW.parents[2])[0][1]
+    groups = runner.linux_chunks(files)
+    assert all(groups)
+    assert [f for g in groups for f in g] == files and len({f for g in groups for f in g}) == len(files)
+    weights = [runner.session_planning_seconds(group) for group in groups]
+    # The plan keeps the same quarter of headroom under the 1,500 s cap that the session timeout is set to.
+    assert max(weights) <= runner.LINUX_PLAN_HEADROOM * runner.SESSION_TIMEOUT
+    assert max(weights) <= 1.45 * min(weights), weights
+
+    windows = runner.windows_chunks(files)
+    assert [f for g in windows for f in g] == files
+    assert max(runner.windows_group_longest(group) for group in windows) <= runner.WINDOWS_SESSION_TARGET
 
 
 def test_chunk_refuses_empty_or_lost_files():

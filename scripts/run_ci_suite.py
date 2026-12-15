@@ -265,7 +265,13 @@ def check_windows_inventory(files):
     file with no entry used to be planned at two seconds without a word (15 Dec 2026).
     """
     import json
-    files=set(files)
+    # The inventory is the whole tracked set, never the subset a caller happens to plan: a test that plans one group would
+    # otherwise see every other file's weight as stale and refuse a map that is complete.
+    if WINDOWS_TIMING_FILE.is_file():
+        root=Path(__file__).resolve().parents[1]
+        files={p.relative_to(root).as_posix() for p in (root/'tests').rglob('test_*.py')}
+    else:
+        files=set(files)
     source=WINDOWS_TIMING_FILE.name if WINDOWS_TIMING_FILE.is_file() else 'WINDOWS_SECONDS_8E1'
     entries=set(json.loads(WINDOWS_TIMING_FILE.read_text())['seconds']) if WINDOWS_TIMING_FILE.is_file() \
         else set(WINDOWS_SECONDS_8E1)
@@ -523,12 +529,38 @@ def shard_sessions(sessions,index,total):
     return kept
 
 
+# What a Windows session may plan to, against the 1500 s cap. The cap is not moved: a session that plans close to it is
+# a session that can be killed by the cap on a slow runner day, and the run then loses the tests after it with every one
+# of them passing. 1200 s leaves the same quarter of headroom the Linux plan keeps.
+WINDOWS_SESSION_TARGET=1200
+
+
+def windows_group_longest(group, root=None):
+    """The planned seconds of the longest session this group produces, after the workflow files get databases of their own."""
+    root=root or Path(__file__).resolve().parents[1]
+    isolated=workflow_files(root)
+    return max((session_planning_seconds(subset) for _name,subset in database_runs('plan',group,isolated)),default=0)
+
+
+def windows_chunks(files, root=None):
+    """The smallest chunk count whose every Windows session plans within WINDOWS_SESSION_TARGET.
+
+    Twelve chunks were chosen when the weights were a hardcoded table with a silent two-second default. With the measured
+    map the same twelve leave sessions far above the target, so the count is chosen from the map: the least split that fits,
+    because every extra chunk is another migrated database and another session's fixed cost.
+    """
+    for count in range(CHUNKS,CHUNKS*4+1):
+        groups=chunks(files,count)
+        if max(windows_group_longest(group,root) for group in groups)<=WINDOWS_SESSION_TARGET:
+            return groups
+    raise RuntimeError(f'No Windows split of {len(files)} file(s) fits {WINDOWS_SESSION_TARGET}s per session.')
+
+
 def session_groups(files):
-    # Windows retains its existing weights, chunk count and splitting algorithm.
     if len(files)<CHUNKS*10:return [files]
     if sys.platform.startswith('linux'):return linux_chunks(files)
     check_windows_inventory(files)
-    return chunks(files)
+    return windows_chunks(files)
 
 
 def assignments(root):
