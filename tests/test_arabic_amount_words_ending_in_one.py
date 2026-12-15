@@ -61,16 +61,17 @@ def test_no_amount_splits_into_a_head_and_a_one_pound_tail():
         assert rejected not in words, (pounds, words)
 
 
-def test_every_shape_names_the_currency_and_no_flag_can_take_it_out():
-    """The certificate parenthesis used to print these words without «جنيه»; the flag that allowed it is gone.
+def test_every_shape_names_the_currency_by_default_and_can_leave_it_out_on_request():
+    """CERT-F (9 Dec 2026): a sentence that names the currency beside the figure prints these words without it.
 
-    The check is on the result, so it holds whatever the signature becomes: a caller that gets words back without the
-    currency has broken the paper, and a parameter that lets a caller ask for that must not come back.
+    The default names it - the payslip line, the receipt and the advance form rely on that - and `unit=False` leaves it
+    out for the salary certificate, whose sentence carries «جنيه مصري فقط» beside the figure. Both halves are pinned,
+    because a guard on one half let the defect come back twice.
     """
     for amount in ('1', '2', '3', '11', '101', '203', '5001', '7401', '1234.56'):
         words = currency_words(D(amount))[0]
         assert 'جنيه' in words, (amount, words)
-    assert list(inspect.signature(currency_words).parameters) == ['amount'], (
-        'a caller can ask for a number without its currency again')
-    assert currency_words(D('5001'))[0] != 'خمسة آلاف وواحد لا غير', (
-        'the bare-number form the certificate parenthesis used to print is back')
+    assert 'unit' in inspect.signature(currency_words).parameters
+    assert currency_words(D('5001'), unit=False)[0] == 'خمسة آلاف وواحد لا غير'
+    # A piastre amount keeps both names even then: they are what tells pounds from piastres in one parenthesis.
+    assert 'قرش' in currency_words(D('1234.56'), unit=False)[0]

@@ -56,11 +56,11 @@ def test_the_words_always_describe_the_amount_that_is_printed():
     assert "7,000" in arabic
     # 15 Dec 2026: the figure names its currency and the words name it again - «جنيه مصري فقط» beside the number and
     # «جنيه» in the words. The repetition is intended on a sheet a bank keeps.
-    assert "7,000 جنيه مصري فقط (سبعة آلاف جنيه لا غير)" in arabic, arabic
-    assert arabic.count("جنيه") == 2, arabic
+    assert "7,000 جنيه مصري فقط (سبعة آلاف لا غير)" in arabic, arabic
+    assert arabic.count("جنيه") == 1, arabic
     assert "مصري لا غير" not in arabic
     assert "ستة آلاف" not in arabic
-    assert "柒仟埃及镑整" in " ".join(zh)
+    assert "该员工每月工资为 7,000 埃及镑（柒仟整），含所有津贴。" in " ".join(zh)
 
 
 def test_the_arabic_word_file_carries_the_complex_script_size_and_direction():

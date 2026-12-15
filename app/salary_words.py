@@ -84,7 +84,7 @@ def _ar_construct(n):
     return ' '.join(words)
 
 
-def _ar_counted(n, singular, dual, plural, accusative):
+def _ar_counted(n, singular, dual, plural, accusative, named=True):
     """A number with the counted noun in the case Arabic gives it (source: none - inherited from b66f2123).
 
     1 -> جنيه واحد, 2 -> جنيهان, 3..10 -> ثلاثة جنيهات, 11..99 -> خمسة وأربعون جنيهًا, and a number that ends in a
@@ -99,48 +99,48 @@ def _ar_counted(n, singular, dual, plural, accusative):
     noun it counts comes straight after it, which is the round case below (200 is مائتا جنيه) and never this one
     (10 Dec 2026).
 
-    The counted noun is always there: there is no way to ask for a number without its currency, because an amount in
-    words on a paper an employee hands to a bank has to say what it is counting (11 Dec 2026). A sentence that prints
-    these words therefore does not name the currency beside them - it would print it twice.
+    `named=False` leaves the counted noun out, for a sentence that already names the currency beside the figure: the
+    certificate prints «5,200 جنيه مصري فقط (خمسة آلاف ومائتا لا غير)», so the name appears once on each side of the
+    parenthesis and not twice inside it (CERT-F, 9 Dec 2026).
     """
     if n <= 0:
         return ''
     if n == 1:
-        return f'{singular} واحد'
+        return f'{singular} واحد' if named else _ar(1)
     if n == 2:
-        return dual
+        return dual if named else _ar(2)
     last2 = n % 100
     if 3 <= last2 <= 10:
-        return f'{_ar(n)} {plural}'
+        return f'{_ar(n)} {plural}' if named else _ar(n)
     if 11 <= last2 <= 99:
-        return f'{_ar(n)} {accusative}'
+        return f'{_ar(n)} {accusative}' if named else _ar(n)
     if last2 == 1:                           # 101, 401, 1,001: one number, so the noun is the accusative singular
-        return f'{_ar(n)} {accusative}'
+        return f'{_ar(n)} {accusative}' if named else _ar(n)
     if last2 == 2:                           # 102, 202, 1,002: a two-pound tail is its own counted amount, the dual
-        return f'{_ar(n - last2)} و{dual}'
-    return f'{_ar_construct(n)} {singular}'
+        return f'{_ar(n - last2)} و{dual}' if named else f'{_ar(n - last2)} و{_ar(2)}'
+    return f'{_ar_construct(n)} {singular}' if named else _ar_construct(n)
 
 
-def currency_words(amount):
-    """The amount in words, always naming the currency.
+def currency_words(amount, unit=True):
+    """The amount in words, naming the currency unless the sentence around it already does.
 
-    There is no flag to leave it out. A caller that could ask for a bare number produced words without «جنيه» on a
-    paper an employee hands to a bank, and the sentence around them cannot be relied on to name it: the salary
-    certificate said «جنيه مصري فقط» beside words that named nothing, so the same figure read two ways on two papers
-    (decision of 11 Dec 2026). Every caller now prints the named form and takes the currency name out of its own
-    sentence instead.
+    CERT-F (9 Dec 2026): a sentence that names the currency beside the figure prints the words without it, so
+    «5,001 جنيه مصري فقط (خمسة آلاف وجنيه واحد لا غير)» - the name once on each side of the parenthesis is a defect.
+    A piastre amount keeps both names even then, because the two names are what tells pounds from piastres inside one
+    parenthesis, and the one-pound tail keeps its noun because there it is the amount, not the unit of the sentence.
     """
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
-    ar = _ar_counted(pounds, 'جنيه', 'جنيهان', 'جنيهات', 'جنيهًا') or 'صفر جنيه'
+    named = unit or bool(cents)
+    ar = _ar_counted(pounds, 'جنيه', 'جنيهان', 'جنيهات', 'جنيهًا', named) or ('صفر جنيه' if named else 'صفر')
     if cents:
-        ar += ' و' + _ar_counted(cents, 'قرش', 'قرشان', 'قروش', 'قرشًا')
+        ar += ' و' + _ar_counted(cents, 'قرش', 'قرشان', 'قروش', 'قرشًا', named)
     ar += ' لا غير'
-    zh = _zh(pounds) + '埃及镑'
+    zh = _zh(pounds) + ('埃及镑' if named else '')
     if cents:
-        zh += _zh(cents) + '皮阿斯特'
+        zh += _zh(cents) + ('皮阿斯特' if named else '')
     else:
         zh += '整'
     return ar, zh
@@ -170,17 +170,19 @@ def _en(n):
             return _en_small(count) + ' ' + name + tail
 
 
-def currency_words_en(amount):
-    """The amount in English words, for the payslip line 'Only <words>' (source: none - inherited from f852b4d5).
+def currency_words_en(amount, unit=True):
+    """The amount in English words, for the payslip line 'Only <words>' (Mo through Main, 5 Dec 2026).
 
-    It always names the currency, for the same reason `currency_words` does (11 Dec 2026).
+    unit=False leaves "Egyptian Pounds" out, for a certificate sentence that names the currency beside the figure
+    (CERT-F, 9 Dec 2026). A piastre amount keeps both names: they are what tells pounds from piastres.
     """
     amount = Decimal(amount)
     if not amount.is_finite() or amount < 0 or amount > Decimal('9999999999.99') or amount != amount.quantize(Decimal('.01')):
         raise ValueError('Exact nonnegative currency amount required.')
     pounds, cents = divmod(int(amount * 100), 100)
+    named = unit or bool(cents)
     # One pound is a pound, two are pounds: the words follow the figure that is printed (review of 8 Dec 2026).
-    words = _en(pounds) + (' Egyptian Pound' if pounds == 1 else ' Egyptian Pounds')
+    words = _en(pounds) + ((' Egyptian Pound' if pounds == 1 else ' Egyptian Pounds') if named else '')
     if cents:
-        words += ' and ' + _en(cents) + (' Piastre' if cents == 1 else ' Piastres')
+        words += ' and ' + _en(cents) + ((' Piastre' if cents == 1 else ' Piastres') if named else '')
     return words

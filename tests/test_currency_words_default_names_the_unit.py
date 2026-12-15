@@ -12,12 +12,17 @@ from decimal import Decimal
 from app.salary_words import currency_words, currency_words_en
 
 
-def test_the_words_name_the_currency_and_no_flag_can_take_it_out():
-    assert "unit" not in inspect.signature(currency_words).parameters, "the currency flag is back"
-    assert "unit" not in inspect.signature(currency_words_en).parameters, "the currency flag is back"
+def test_the_words_name_the_currency_by_default_and_the_flag_leaves_it_out():
+    """CERT-F (9 Dec 2026): the default names the currency; `unit=False` is for a sentence that names it beside the
+    figure, which is the salary certificate and nothing else."""
+    assert "unit" in inspect.signature(currency_words).parameters
+    assert "unit" in inspect.signature(currency_words_en).parameters
     arabic, chinese = currency_words(Decimal("1500"))
     assert "جنيه" in arabic and "埃及镑" in chinese
     assert "Egyptian Pounds" in currency_words_en(Decimal("1500"))
+    unnamed_arabic, unnamed_chinese = currency_words(Decimal("1500"), unit=False)
+    assert "جنيه" not in unnamed_arabic and "埃及镑" not in unnamed_chinese
+    assert "Egyptian Pounds" not in currency_words_en(Decimal("1500"), unit=False)
 
 
 def test_the_two_pound_tail_names_the_currency_it_counts():

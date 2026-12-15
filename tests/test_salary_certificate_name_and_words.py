@@ -20,16 +20,15 @@ def _values(salary: str, arabic_words: str, chinese_words: str) -> dict:
                 latin_name=transliterate(NAME), bank_ar="البنك التجريبي", bank_zh="测试银行")
 
 
-def test_the_arabic_sheet_states_the_amount_in_words_with_the_currency_named_once():
+def test_the_arabic_sheet_names_the_currency_beside_the_figure_and_not_inside_the_words():
     arabic_words = currency_words(Decimal(1202))[0]
     assert arabic_words == "ألف ومائتان وجنيهان لا غير"
     arabic, _zh, _en = paragraphs(_values("1202.00", arabic_words, "壹仟贰佰零贰整"))
     page = " ".join(arabic)
-    # The sheet printed «1,202 جنيه مصري فقط (ألف ومائتا وجنيهان لا غير)»: a correct figure beside words that put
-    # «مائتا» where no noun follows it. The figure names its currency and the words name it too - the repetition is
-    # intended on a sheet a bank keeps (15 Dec 2026).
-    assert "1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير)" in page, page
-    assert page.count("جنيه") == 2, page
+    # CERT-F (9 Dec 2026): the name stands beside the figure and not inside the parenthesis, so «جنيه» appears once.
+    # The words are right too - «مائتان» is the form that stands on its own, «مائتا» only before a noun.
+    assert "1,202 جنيه مصري فقط (ألف ومائتان واثنان لا غير)" in page, page
+    assert page.count("جنيه") == 1, page
     # «مائتا» is a substring of «مائتان», so the check is on the word as it stands, not on the letters.
     assert "مائتا " not in page and not page.endswith("مائتا")
 
@@ -41,15 +40,15 @@ def test_the_english_sheet_states_the_latin_name_of_the_same_employee():
     page = " ".join(en)
     assert "Souad Mahmoud Abdullah" in page, page
     assert "Sad" not in page.split()
-    assert "1,202 Egyptian Pounds only (One Thousand Two Hundred and Two Egyptian Pounds)" in page, page
-    assert page.count("Egyptian Pounds") == 2, page
+    assert "1,202 Egyptian Pounds only (One Thousand Two Hundred and Two)" in page, page
+    assert page.count("Egyptian Pounds") == 1, page
 
 
 def test_both_fields_are_right_on_the_same_document():
     arabic_words = currency_words(Decimal(1202))[0]
     values = _values("1202.00", arabic_words, "壹仟贰佰零贰整")
     arabic, _zh, en = paragraphs(values)
-    assert "1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير)" in " ".join(arabic)
+    assert "1,202 جنيه مصري فقط (ألف ومائتان واثنان لا غير)" in " ".join(arabic)
     assert "Souad Mahmoud Abdullah" in " ".join(en)
     assert values["latin_name"] == "Souad Mahmoud Abdullah"
 
@@ -78,11 +77,11 @@ def test_every_language_prints_the_figure_with_its_currency_beside_it():
     """
     arabic_words = currency_words(Decimal(1202))[0]
     arabic, chinese, english = paragraphs(_values("1202.00", arabic_words, "壹仟贰佰零贰整"))
-    assert ("ويتقاضى المذكور راتبًا شهريًا قدره 1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير) شاملًا جميع البدلات."
+    assert ("ويتقاضى المذكور راتبًا شهريًا قدره 1,202 جنيه مصري فقط (ألف ومائتان واثنان لا غير) شاملًا جميع البدلات."
             in " ".join(arabic))
-    assert "该员工每月工资为 1,202 埃及镑（壹仟贰佰零贰埃及镑整），含所有津贴。" in " ".join(chinese)
+    assert "该员工每月工资为 1,202 埃及镑（壹仟贰佰零贰整），含所有津贴。" in " ".join(chinese)
     assert ("The employee's monthly salary is 1,202 Egyptian Pounds only "
-            "(One Thousand Two Hundred and Two Egyptian Pounds), including all allowances.") in " ".join(english)
+            "(One Thousand Two Hundred and Two), including all allowances.") in " ".join(english)
 
 
 def test_the_chinese_block_carries_the_stored_name_and_never_the_latin_spelling():

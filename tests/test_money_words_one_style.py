@@ -1,21 +1,17 @@
-"""An amount in words always names the currency, and the sentence that prints it never names it again.
+"""The currency is named once on each side of a certificate parenthesis, and once only anywhere else.
 
-History, because this file pinned the opposite rule twice:
+History, because this file pinned three different rules in four days:
 - 15:12 10 Dec  Instinct: default `unit=False`, every caller leaves the currency out.
 - 16:09 10 Dec  Instinct: the default is `unit=True`, and the certificate is the exception by name, because its own
   sentence already says «جنيه مصري فقط» / «埃及镑» / "Egyptian Pounds".
-- 11 Dec  the decision on the reviewer's finding: one style everywhere, the named one. 5,002 read «خمسة آلاف وجنيهان»
-  on the receipt and the advance form and «خمسة آلاف واثنان» on the certificate, which goes to a bank. The certificate
-  without the currency name is the ambiguous one, so the certificate says «جنيهان» too.
-- 15 Dec  a reviewer of the printed sheet found the opposite defect: the certificate now printed «1,202» with no currency
-  beside it, because the sentence gave its currency name up when the words took it. A figure handed to a bank names its
-  currency, and the certificate names it twice on purpose - once beside the figure, once in the words. The certificate is
-  the one place the sentence keeps the name, and the guard below says so by name.
+- 9 Dec   CERT-F, ruled by the owner through Main: the sentence names the currency beside the figure and the words in the
+  parenthesis do not - «5,001 جنيه مصري فقط (خمسة آلاف وجنيه واحد لا غير)». That is the rule this file now holds.
+- 11 Dec  a rewrite removed the flag and made every caller take the name out of its sentence; the certificate then
+  printed a bare figure. Restored on 15 Dec.
 
-So there is no flag left to pass. `currency_words` and `currency_words_en` name the currency, and every sentence that
-prints the words takes its own currency name out. The guard measures the sentence, not the flag: a flag can be passed
-correctly inside a sentence that names the currency, and that prints the name twice - the defect the review called
-CERT-F. A call sitting inside a sentence that names a currency fails here, whatever the call itself looks like.
+So `currency_words` and `currency_words_en` take `unit`: True names the currency (the payslip line, the receipt, the
+advance form), False leaves it out for a sentence that names it beside the figure (the salary certificate). The guards
+here pin both halves at once - a guard on one half is what let the defect come back twice.
 """
 import ast
 import inspect
@@ -41,46 +37,28 @@ def _calls(path):
             yield node, source
 
 
-def test_the_words_always_name_the_currency():
-    assert 'unit' not in inspect.signature(currency_words).parameters, 'the flag that leaves the currency out is back'
-    assert 'unit' not in inspect.signature(currency_words_en).parameters, 'the flag that leaves the currency out is back'
+def test_the_words_name_the_currency_by_default_and_can_leave_it_out_for_a_sentence_that_names_it():
+    assert 'unit' in inspect.signature(currency_words).parameters
+    assert 'unit' in inspect.signature(currency_words_en).parameters
     assert currency_words(5002)[0] == 'خمسة آلاف وجنيهان لا غير'
-    assert currency_words(1202)[0] == 'ألف ومائتان وجنيهان لا غير'
+    assert currency_words(5002, unit=False)[0] == 'خمسة آلاف واثنان لا غير'
     assert currency_words_en(5002) == 'Five Thousand and Two Egyptian Pounds'
-    assert words_from_amount('1202') == ('ألف ومائتان وجنيهان لا غير', '壹仟贰佰零贰埃及镑整'), (
-        'the certificate field stopped printing the named words')
+    assert currency_words_en(5002, unit=False) == 'Five Thousand and Two'
+    # The certificate builds its words without the name, because its sentence carries it beside the figure.
+    assert words_from_amount('1202') == ('ألف ومائتان واثنان لا غير', '壹仟贰佰零贰整'), (
+        'the certificate field stopped printing the words the sentence expects')
 
 
-def test_no_module_passes_a_unit_flag():
-    """A flag nobody needs is a flag somebody sets. The parameter is gone; a call that still passes it is dead code."""
-    found = []
-    for path in sorted((ROOT / 'app').rglob('*.py')):
-        for node, _source in _calls(path):
-            for keyword in node.keywords:
-                if keyword.arg == 'unit':
-                    found.append(f'{path.relative_to(ROOT).as_posix()}:{node.lineno}')
-    assert not found, 'these calls still pass a unit flag to a function that has none: ' + repr(found)
-
-
-def test_no_call_sits_in_a_sentence_that_names_the_currency():
-    """The words carry the currency, so a sentence that names it beside them prints it twice.
-
-    The salary certificate is the decided exception: a figure on a sheet handed to a bank names its currency, and there
-    the words repeat it on purpose (15 Dec 2026). Every other caller takes the name out of its own sentence.
-    """
-    offenders = []
-    for path in sorted((ROOT / 'app').rglob('*.py')):
-        if path.name == 'salary_certificate_text.py':
-            continue
-        for node, source in _calls(path):
-            # The line the call is written in, not the whole function: a function may print the words in one sentence
-            # and the currency in another, and only the same sentence doubles it.
-            lines = source.splitlines()
-            line = lines[node.lineno - 1] if node.lineno - 1 < len(lines) else ''
-            if any(name in line for name in CURRENCY_NAMES):
-                offenders.append(f'{path.relative_to(ROOT).as_posix()}:{node.lineno}: {line.strip()[:120]}')
-    assert not offenders, (
-        'these calls print the currency twice - the words name it and so does the line around them: ' + repr(offenders))
+def test_the_certificate_sentences_name_the_currency_beside_the_figure_and_not_inside_the_words():
+    """Both halves at once, which is CERT-F: the name outside the parenthesis, absent inside it."""
+    source = (ROOT / 'app' / 'salary_certificate_text.py').read_text(encoding='utf-8')
+    sentences = [block.strip() for block in _logical_lines(source) if '{amount}' in block]
+    assert len(sentences) == 3, f'expected the three certificate sentences, found {len(sentences)}: {sentences}'
+    for sentence in sentences:
+        assert any(name in sentence for name in CURRENCY_NAMES), (
+            'the certificate prints a figure with no currency beside it: ' + sentence[:160])
+    # And the words inside the parenthesis are built with unit=False, or the name would appear on both sides.
+    assert source.count('unit=False') >= 2, 'a certificate words call names the currency inside the parenthesis again'
 
 
 def _logical_lines(source):

@@ -54,9 +54,10 @@ def words_from_amount(salary):
     """
     from app.salary_words import currency_words
 
-    # The words name the currency and the sentence that prints them no longer does, so it appears once (11 Dec 2026).
-    # Printing it in both places is the defect the review called CERT-F (Mo, 9 Dec 2026).
-    return currency_words(printed_pounds(Decimal(salary)))
+    # CERT-F (9 Dec 2026): the sentence names the currency beside the figure, so the words inside the parenthesis do
+    # not. «5,200 جنيه مصري فقط (خمسة آلاف ومائتا لا غير)» - the name once on each side of the parenthesis, never twice
+    # inside it.
+    return currency_words(printed_pounds(Decimal(salary)), unit=False)
 
 
 def validate(values):
@@ -147,6 +148,7 @@ def paragraphs(values, blank=False):
     # a Latin spelling added to the block. The pair "Latin (stored)" is gone: two names side by side was never the
     # decision, and a stored Arabic name inside the Chinese sentence was what the old rule dropped.
     _stored = (v.get('employee_name') or '').strip()
+    _stored_is_arabic = any('\u0600' <= c <= '\u06ff' for c in _stored)
     named_zh = _stored or named
     ar = [
         f"التاريخ: {ad(issued)}",
@@ -174,12 +176,18 @@ def paragraphs(values, blank=False):
     from app.salary_words import currency_words_en
     en = [
         f"Date: {ed(issued)}",
-        f"This is to certify that {named}, {id_label['en']} {v['national_id']}, "
+        # The approved English sentence carries the stored name in brackets beside the Latin spelling (5 Dec 2026), so a
+        # bank can match the certificate to the record. Two limits: a stored name that is already the spelling is not
+        # repeated, and a stored name carrying Arabic letters is not put inside an English sentence - each block speaks
+        # its own language, and that name is on the same sheet in the Arabic block.
+        f"This is to certify that {named}"
+        + (f" ({_stored})" if (_stored and latin and _stored != latin and not _stored_is_arabic) else "")
+        + f", {id_label['en']} {v['national_id']}, "
         f"has been working at our hotel since {ed(start)} and remains employed as of the date of this certificate.",
         f"The employee's monthly salary is {amount} Egyptian Pounds only "
         # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot
         # read "...and Fifty Piastres" beside it (review of 8 Dec 2026, CERT-2).
-        f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')))}), "
+        f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')), unit=False)}), "
         f"including all allowances.",
     ]
     return ar, zh, en
