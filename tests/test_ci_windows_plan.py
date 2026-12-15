@@ -80,3 +80,13 @@ def test_a_file_seen_twice_keeps_its_slowest_appearance():
     totals = runner.merge_measurement({}, {"tests/test_a.py": 40})
     runner.merge_measurement(totals, {"tests/test_a.py": 90, "tests/test_b.py": 5})
     assert totals == {"tests/test_a.py": 90, "tests/test_b.py": 5}
+
+
+def test_shards_are_balanced_on_the_platform_that_runs_them(tmp_path, monkeypatch):
+    """The shard balance used the Linux map on Windows, so a shard could carry sessions Windows never spends."""
+    _map(tmp_path, monkeypatch, {"tests/test_a.py": 500, "tests/test_b.py": 10})
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert runner.session_planning_seconds(["tests/test_a.py", "tests/test_b.py"]) == 510
+    monkeypatch.setattr(sys, "platform", "linux")
+    linux = runner.session_planning_seconds(["tests/test_a.py", "tests/test_b.py"])
+    assert linux == 30 + 30  # neither file is in the Linux map, so each takes the Linux default

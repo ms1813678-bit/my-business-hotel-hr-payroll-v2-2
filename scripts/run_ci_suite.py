@@ -454,6 +454,19 @@ def requested_shard(argv):
     return index,total
 
 
+def session_planning_seconds(subset):
+    """Planned seconds for one session on this platform.
+
+    Shards were balanced on the Linux map on every platform, so on Windows a shard could carry sessions planned from
+    seconds Windows does not spend (15 Dec 2026).
+    """
+    import json
+    if sys.platform.startswith('linux'):
+        profile=json.loads(LINUX_TIMING_FILE.read_text())
+        return sum(profile['seconds'].get(f,30) for f in subset)
+    return sum(windows_seconds(subset)[0])
+
+
 def shard_sessions(sessions,index,total):
     """Split whole sessions across M shards, balanced by planned weight, and keep shard `index`.
 
@@ -465,9 +478,7 @@ def shard_sessions(sessions,index,total):
     tests/sync_uid_test_support.py:20) and turned eleven tests red for a naming convention.
     Widening those guards to accept a CI prefix was refused for the same reason.
     """
-    import json
-    profile=json.loads(LINUX_TIMING_FILE.read_text())
-    weights=[sum(profile['seconds'].get(f,30) for f in subset) for _,_,_,subset,_ in sessions]
+    weights=[session_planning_seconds(subset) for _,_,_,subset,_ in sessions]
     order=sorted(range(len(sessions)),key=lambda i:-weights[i])
     loads=[0]*total
     buckets=[[] for _ in range(total)]
