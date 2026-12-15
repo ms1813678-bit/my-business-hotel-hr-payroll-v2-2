@@ -10,3 +10,12 @@
 @font-face{font-family:'MYHotelArabicBundled';src:url('/static/fonts/IBMPlexSansArabic-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:block}
 @font-face{font-family:'MYHotelCJK';src:url('/static/fonts/DroidSansFallbackFull.ttf') format('truetype');font-weight:400;font-style:normal;font-display:block}
 </style>
+<script>
+// A face that never resolves would leave the sheet in the fallback, and the page would say nothing. Say it in the
+// browser console instead of staying silent, so a print that came out wrong has a line to look for.
+setTimeout(function(){
+  if (!(document.fonts && document.fonts.check && document.fonts.check("12px 'MYHotelArabicBundled'"))) {
+    console.warn('MYHotelArabicBundled did not load: this sheet is printing in the fallback font.');
+  }
+}, 3000);
+</script>

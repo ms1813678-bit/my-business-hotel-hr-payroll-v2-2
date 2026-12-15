@@ -53,6 +53,23 @@ SHEET_TEXT = {
 }
 
 
+
+# The month is printed by name, like every other sheet the system prints («نوفمبر 2026» on the payslip and the register):
+# a bare 2026-12 on one page and a month name on the next reads as two different documents (15 Dec 2026). The export
+# reference stays a number - it is not a date.
+MONTHS = {
+    'ar': ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'),
+    'en': ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+           'November', 'December'),
+    'zh': ('1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'),
+}
+
+
+def _month_label(language: str, month_start: date) -> str:
+    """The month as the other sheets print it: the name in the sheet's own language, then the year."""
+    name = MONTHS[language][month_start.month - 1]
+    return f'{month_start.year}年{name}' if language == 'zh' else f'{name} {month_start.year}'
+
 # Weekday column, Monday first: the sheet prints it in its own language and the reader accepts all three vocabularies.
 WEEKDAYS = {
     'ar': ('الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'),
@@ -152,7 +169,7 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     _text(cover.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
     cover.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
     cover.row_dimensions[1].height = 58
-    shown_month = _ltr(f"{month_start:%Y-%m}") if language == 'ar' else f"{month_start:%Y-%m}"
+    shown_month = _month_label(language, month_start)
     _text(cover.cell(2, 1), f"{text['month']}{text['colon']}{shown_month}")
     ltr = _ltr if language == 'ar' else str
     _text(cover.cell(3, 1), text['instruction'].format(time=ltr('08:00'), off=ltr(OFF)))
