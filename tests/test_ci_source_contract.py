@@ -410,27 +410,29 @@ def test_linux_next_step_verifies_effective_path_not_only_candidate_binary():
     assert linux.index('Select PostgreSQL 16 client tools') < linux.index('Verify effective PostgreSQL client selection') < linux.index('python -m scripts.initialize_database')
 
 
-def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced():
-    """The Linux plan is complete, contiguous and balanced on the Linux map; the Windows split fits its own target.
+def test_leave_shard_chunks_are_complete_disjoint_ordered_and_balanced(monkeypatch):
+    """Each platform's plan is complete, contiguous and inside its own ceiling, measured on its own map.
 
-    This test used to measure `chunks()` against the hardcoded Windows table, because that table was the only weight
-    there was. With the measured Windows map in place, `chunks()` is the Windows split and the Linux plan is
-    `linux_chunks` - so each is checked against its own map (15 Dec 2026).
+    This test used to plan with `linux_chunks` and measure with `session_planning_seconds`, which reads the Linux map on
+    Linux and the Windows map on Windows. On a Windows runner the Linux plan was then checked against the Linux ceiling
+    using Windows seconds: 1,817 s against 1,050 s, red on Windows only, with nothing wrong with either plan. The plan is
+    now the one the runner itself uses for that platform, measured by the same function that balances it, against that
+    platform's ceiling - and both platforms are checked here, so the test says the same thing wherever it runs.
     """
     from scripts import run_ci_suite as runner
 
     files = runner.assignments(WORKFLOW.parents[2])[0][1]
-    groups = runner.linux_chunks(files)
-    assert all(groups)
-    assert [f for g in groups for f in g] == files and len({f for g in groups for f in g}) == len(files)
-    weights = [runner.session_planning_seconds(group) for group in groups]
-    # The plan keeps the same quarter of headroom under the 1,500 s cap that the session timeout is set to.
-    assert max(weights) <= runner.LINUX_PLAN_HEADROOM * runner.SESSION_TIMEOUT
-    assert max(weights) <= 1.45 * min(weights), weights
+    assert len(files) >= runner.CHUNKS * 10, 'the leave group is planned in chunks only above this size'
 
-    windows = runner.windows_chunks(files)
-    assert [f for g in windows for f in g] == files
-    assert max(runner.windows_group_longest(group) for group in windows) <= runner.WINDOWS_SESSION_TARGET
+    for platform, ceiling in (('linux', runner.LINUX_PLAN_HEADROOM * runner.SESSION_TIMEOUT),
+                              ('win32', runner.WINDOWS_SESSION_TARGET)):
+        monkeypatch.setattr(runner.sys, 'platform', platform)
+        groups = runner.session_groups(files)
+        assert [f for g in groups for f in g] == files, platform
+        assert len({f for g in groups for f in g}) == len(files), platform
+        weights = [runner.session_planning_seconds(group) for group in groups]
+        assert max(weights) <= ceiling, (platform, max(weights), ceiling)
+        assert max(weights) <= 1.45 * min(weights), (platform, weights)
 
 
 def test_chunk_refuses_empty_or_lost_files():
@@ -468,8 +470,14 @@ def test_failed_session_does_not_hide_later_chunks_or_cycle(monkeypatch, failure
         if args[2:3] == ['pytest'] and len([x for x,_ in commands if x[2:3] == ['pytest']]) == 1:
             if failure_kind == 'exit': raise subprocess.CalledProcessError(1,args)
             raise subprocess.TimeoutExpired(args,1800)
+    # A session name of this test's own: the runner writes ci-session-<name>-<n>.log and ci-progress-<name>-<n>.log in
+    # the repository root, and a test that reuses a real session's name writes its fake failure into the file a real
+    # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
+    # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
     monkeypatch.setattr(runner.subprocess,'run',run)
-    with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
         runner.main()
     # The injection has to reach the call it is aimed at. Without this counter a runner that never ran a pytest call
     # would fail the same way for the wrong reason, and a fix to the injection would look like a fix to the runner.
@@ -858,13 +866,19 @@ def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypa
         commands.append((args, kw))
         if args[2:3] == ['pytest'] and len([x for x, _ in commands if x[2:3] == ['pytest']]) == 1:
             raise subprocess.CalledProcessError(1, args)
+    # A session name of this test's own: the runner writes ci-session-<name>-<n>.log and ci-progress-<name>-<n>.log in
+    # the repository root, and a test that reuses a real session's name writes its fake failure into the file a real
+    # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
+    # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
     monkeypatch.setattr(runner.subprocess, 'run', run)
     root = WORKFLOW.parents[2]
-    progress = root / 'ci-progress-synthetic_leave_ci-1.log'
+    progress = root / 'ci-progress-contract_probe_ci-1.log'
     try:
         progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
                             'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
-        with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
+        with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
             runner.main()
     finally:
         progress.unlink(missing_ok=True)
@@ -907,13 +921,19 @@ def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monk
         if len([x for x, _ in commands if x[2:3] == ['pytest']]) == 1:
             raise subprocess.CalledProcessError(1, args)
         return None
+    # A session name of this test's own: the runner writes ci-session-<name>-<n>.log and ci-progress-<name>-<n>.log in
+    # the repository root, and a test that reuses a real session's name writes its fake failure into the file a real
+    # session reads. On the Windows runner that is exactly what happened: the fake FAILED line named a real test file, the
+    # runner treated it as a collision, retried that file alone and reported it red (15 Dec 2026).
+    real_assignments = runner.assignments
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(root)[0][1])])
     monkeypatch.setattr(runner.subprocess, 'run', run)
     root = WORKFLOW.parents[2]
-    progress = root / 'ci-progress-synthetic_leave_ci-1.log'
+    progress = root / 'ci-progress-contract_probe_ci-1.log'
     try:
         progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
                             'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
-        with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
+        with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
             runner.main()
     finally:
         progress.unlink(missing_ok=True)
