@@ -2,15 +2,14 @@ name: "Integrated synthetic Windows parser candidate (control: IFEO loader snaps
 # Control run: identical to windows-integrated-candidate.yml except the qualification block runs WITHOUT the temporary loader-snaps registry scope. Diagnostic only, not acceptance.
 # Paired full source/product closure control, both variants intentionally run on this head.
 on:
-  push:
-    branches: [ui-overhaul]
-    paths:
-      - .github/workflows/windows-integrated-candidate-ifeo-off.yml
-      - verification/windows_integrated_candidate/**
-      - app/attendance_import.py
-      - app/fingerprint_bounded_parse.py
-      - app/fingerprint_evidence.py
-      - app/__init__.py
+  workflow_dispatch:
+# Manual only, as of 16 Dec 2026. This harness does not run on the current Windows runner: the staged runtime dies with
+# DLL_INIT_FAILED (0xC0000142) under the launcher's minimal environment, job object and restricted token, and the duplex
+# wait times out (error 121) - identically with the loader-snaps registry scope off, so the flag is not the cause.
+# It covers nothing in the product: the product parses in process with openpyxl, and nothing in app/ or the installer calls
+# this launcher. It was red on every push from 4 December, and a workflow that is always red teaches a team to read past
+# red - which is how a red session read green elsewhere. Run it by hand when someone works on it.
+# Inputs it pins: verification/windows_integrated_candidate/**, app/attendance_import.py, app/fingerprint_bounded_parse.py, app/fingerprint_evidence.py, app/__init__.py
 permissions:
   contents: read
 jobs:

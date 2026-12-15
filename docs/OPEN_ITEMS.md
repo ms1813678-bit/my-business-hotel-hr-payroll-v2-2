@@ -1205,3 +1205,7 @@ runner image.
 nothing in this repository currently demonstrates it works. Before a hotel device, that has to be either fixed on a Windows
 host and proven by a green run, or replaced by a check that runs where the product runs, and the workflow's own comment
 ("security/network acceptance remains separate and NOT_ESTABLISHED") kept true in fact rather than in wording.
+
+The two workflows are now manual dispatch only (16 Dec 2026): they were red on every push from 4 December for a harness
+that does not run on the current Windows runner, and a workflow that is always red teaches a team to read past red. Run
+them by hand when someone works on them.

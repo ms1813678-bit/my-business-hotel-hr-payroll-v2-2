@@ -12,28 +12,30 @@ def workflow_relative_path(path, root):
 
 
 def paths(name):
+    """The inputs the workflow's own comment names, since it no longer carries a push filter."""
     text = (ROOT / '.github/workflows' / name).read_text()
-    block = text.split('    paths:\n', 1)[1].split('permissions:', 1)[0]
-    return [line.strip()[2:] for line in block.splitlines() if line.strip().startswith('- ')]
+    line = next(line for line in text.splitlines() if line.startswith('# Inputs it pins:'))
+    return [item.strip() for item in line.split(':', 1)[1].split(',') if item.strip()]
 
 
-def test_both_workflows_cover_all_pinned_inputs_and_preserve_narrow_trigger():
+def test_both_workflows_are_manual_only_and_name_the_inputs_they_pin():
     inputs = {'app/__init__.py'}
     for manifest in ('SOURCE-SHA256.json', 'PRODUCT-SHA256.json'):
         p = ROOT / 'verification/windows_integrated_candidate' / manifest
         inputs.update(json.loads(p.read_text()))
         inputs.add(workflow_relative_path(p, ROOT))
     for name in NAMES:
-        filters = paths(name)
-        assert filters == ['.github/workflows/' + name, 'verification/windows_integrated_candidate/**',
-                           'app/attendance_import.py', 'app/fingerprint_bounded_parse.py',
-                           'app/fingerprint_evidence.py', 'app/__init__.py']
-        for source in inputs:
-            assert any(fnmatch.fnmatchcase(source, pattern) for pattern in filters), (name, source)
-        assert not any(fnmatch.fnmatchcase('docs/unrelated.md', pattern) for pattern in filters)
-        assert not any(fnmatch.fnmatchcase('app/payroll.py', pattern) for pattern in filters)
         text = (ROOT / '.github/workflows' / name).read_text()
-        assert 'branches: [ui-overhaul]' in text and 'timeout-minutes: 15' in text
+        # Manual only: always red on a harness that covers nothing in the product teaches the team to read past red
+        # (16 Dec 2026). The pinned inputs are still named, as the list to check when someone runs it by hand.
+        assert 'workflow_dispatch:' in text
+        assert 'push:' not in text and 'branches: [ui-overhaul]' not in text
+        assert 'DLL_INIT_FAILED' in text and 'Manual only' in text
+        named = paths(name)
+        for source in inputs:
+            assert source in named or any(
+                source.startswith(pattern.rstrip('*')) for pattern in named), (name, source)
+        assert 'timeout-minutes: 15' in text
         assert 'permissions:\n  contents: read' in text
 
 
