@@ -1112,8 +1112,8 @@ synthetic-register flags. A test that reads a module attribute through a second 
 
 ## The Windows plan on the measured map: the numbers the shards run
 
-Read from the shard logs of run 49619410446 on `b34178ad`, jobs 152810509841 / 152810509974 / 152810510027. The runner
-printed, in its own words:
+Read from the shard logs of run 49634742762 on `d14f07f9`, jobs 152865407624 / 152865407716 / 152865408302. The same
+three lines were printed by the run before it (49619410446 on `b34178ad`). The runner's own words:
 
 ```
 CI shard 1/3: 54 of 162 sessions, planned 3265s (all shards: [3265, 3264, 3264])
@@ -1127,3 +1127,7 @@ session the log names took 691.2 s (shard 3).
 
 A count of 161 sessions came from planning the leave group alone (903 files) and leaving the cycle file out; the runner
 counts that file inside the plan, which is why its own line says 162. Quote the runner's line, not a hand computation.
+
+The map those lines were planned from has since been replaced with the measurements of run `d14f07f9` itself
+(`scripts/ci_windows_seconds.json`, 942 entries over the whole tracked set, slowest appearance per file). A different map
+plans a different split, so the next run's plan is read from its own shard logs; no figure here is recomputed by hand.
