@@ -156,7 +156,10 @@ def paragraphs(values, blank=False):
         f"السادة / {v['bank_ar']}",
         'تحية طيبة وبعد،،',
         f"تشهد إدارة الفندق بأن السيد / {v['employee_name']} ({id_label['ar']}: {v['national_id']}) يعمل لدينا بالفندق اعتبارًا من تاريخ {ad(start)}، ولا يزال يعمل لدينا حتى تاريخه.",
-        f"ويتقاضى المذكور راتبًا شهريًا قدره {amount} ({words_ar}) شاملًا جميع البدلات.",
+        # The figure names its currency and the words name it too. The repetition is intended on a certificate that is
+        # handed to a bank: a bare figure beside words that carry the currency reads as two different figures, and a
+        # reviewer of a printed sheet asked for the name back beside the number (15 Dec 2026).
+        f"ويتقاضى المذكور راتبًا شهريًا قدره {amount} جنيه مصري فقط ({words_ar}) شاملًا جميع البدلات.",
         f"وقد تم إصدار هذه الشهادة بناءً على طلبه لتقديمها إلى {v['bank_ar']}، دون أدنى مسؤولية أو التزام على الفندق تجاه أي استخدام أو إجراءات أو التزامات تترتب على تقديم هذه الشهادة، ويتحمل مقدم الطلب كامل المسؤولية عن استخدامها والجهة المقدمة إليها.",
     ]
     zh = [
@@ -165,7 +168,9 @@ def paragraphs(values, blank=False):
         # female employee was certified to her bank as a man. The record holds no gender, and a new field is a new
         # question for Mo, so the name stands alone - the usual shape in a Chinese certificate and never wrong.
         f"兹证明，{named_zh}（{id_label['zh']}：{v['national_id']}），自{zd(start)}起在我酒店工作，截至本证明出具之日仍在我酒店工作。",
-        f"该员工每月工资为 {amount}（{words_zh}），含所有津贴。",
+        # 埃及镑 beside the figure, as on the Arabic sheet. Chinese has no separate word for "only" in an amount: the
+        # 整 that closes the words is what says the figure is exact, and printing it twice would read as a typo.
+        f"该员工每月工资为 {amount} 埃及镑（{words_zh}），含所有津贴。",
         f"本证明应员工本人要求出具，仅供其提交至{v['bank_zh']}使用。酒店对本证明的任何使用、相关手续或由此产生的任何责任和义务不承担任何责任，申请人对本证明的使用及提交承担全部责任。",
         '此致敬礼！',
     ]
@@ -174,7 +179,7 @@ def paragraphs(values, blank=False):
         f"Date: {ed(issued)}",
         f"This is to certify that {named}, {id_label['en']} {v['national_id']}, "
         f"has been working at our hotel since {ed(start)} and remains employed as of the date of this certificate.",
-        f"The employee's monthly salary is {amount} "
+        f"The employee's monthly salary is {amount} Egyptian Pounds only "
         # The words describe the figure that is printed, not the raw form value: 5,000.50 prints 5,001, so it cannot
         # read "...and Fifty Piastres" beside it (review of 8 Dec 2026, CERT-2).
         f"({BLANK if blank else currency_words_en(Decimal(str(amount).replace(',', '')))}), "

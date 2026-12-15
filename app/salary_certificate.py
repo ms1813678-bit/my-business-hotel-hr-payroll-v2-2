@@ -129,7 +129,8 @@ def certificate_source(db, employee_id):
     shown = printed_pounds(salary)
     # The field shows the same words the sheet prints, both generated from the figure: the screen used to fill it with
     # a form the cashier could edit while the sheet recomputed the words and ignored the edit (10 Dec 2026). The words
-    # now name the currency and the certificate's own sentence no longer does, so it prints once (11 Dec 2026).
+    # name the currency and the certificate's sentence names it again beside the figure - a sheet handed to a bank names
+    # its currency twice on purpose (15 Dec 2026).
     ar, zh = currency_words(shown)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
     # 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under

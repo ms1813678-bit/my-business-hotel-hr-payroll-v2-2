@@ -26,9 +26,10 @@ def test_the_arabic_sheet_states_the_amount_in_words_with_the_currency_named_onc
     arabic, _zh, _en = paragraphs(_values("1202.00", arabic_words, "壹仟贰佰零贰整"))
     page = " ".join(arabic)
     # The sheet printed «1,202 جنيه مصري فقط (ألف ومائتا وجنيهان لا غير)»: a correct figure beside words that put
-    # «مائتا» where no noun follows it. The words name the currency and the sentence no longer does (11 Dec 2026).
-    assert "1,202 (ألف ومائتان وجنيهان لا غير)" in page
-    assert page.count("جنيه") == 1, page
+    # «مائتا» where no noun follows it. The figure names its currency and the words name it too - the repetition is
+    # intended on a sheet a bank keeps (15 Dec 2026).
+    assert "1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير)" in page, page
+    assert page.count("جنيه") == 2, page
     # «مائتا» is a substring of «مائتان», so the check is on the word as it stands, not on the letters.
     assert "مائتا " not in page and not page.endswith("مائتا")
 
@@ -40,14 +41,15 @@ def test_the_english_sheet_states_the_latin_name_of_the_same_employee():
     page = " ".join(en)
     assert "Souad Mahmoud Abdullah" in page, page
     assert "Sad" not in page.split()
-    assert page.count("Egyptian Pounds") == 1, page
+    assert "1,202 Egyptian Pounds only (One Thousand Two Hundred and Two Egyptian Pounds)" in page, page
+    assert page.count("Egyptian Pounds") == 2, page
 
 
 def test_both_fields_are_right_on_the_same_document():
     arabic_words = currency_words(Decimal(1202))[0]
     values = _values("1202.00", arabic_words, "壹仟贰佰零贰整")
     arabic, _zh, en = paragraphs(values)
-    assert "1,202 (ألف ومائتان وجنيهان لا غير)" in " ".join(arabic)
+    assert "1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير)" in " ".join(arabic)
     assert "Souad Mahmoud Abdullah" in " ".join(en)
     assert values["latin_name"] == "Souad Mahmoud Abdullah"
 
@@ -65,3 +67,19 @@ def test_the_field_the_cashier_sees_is_the_line_the_sheet_prints_and_cannot_be_e
     for field in ("salary_words_ar", "salary_words_zh"):
         line = next(line for line in page.splitlines() if f'name="{field}"' in line)
         assert "readonly" in line and "required" not in line, line
+
+
+def test_every_language_prints_the_figure_with_its_currency_beside_it():
+    """The whole sentence, in three languages, not the figure alone: this is the shape a bank keeps.
+
+    A reviewer of the printed sheet found «1,202» with no currency beside it on 15 Dec 2026, after the sentence gave its
+    currency name up when the words took it. The figure names the currency and the words name it again; the repetition
+    is intended. Chinese has no separate word for "only" in an amount - the 整 closing the words carries it.
+    """
+    arabic_words = currency_words(Decimal(1202))[0]
+    arabic, chinese, english = paragraphs(_values("1202.00", arabic_words, "壹仟贰佰零贰整"))
+    assert ("ويتقاضى المذكور راتبًا شهريًا قدره 1,202 جنيه مصري فقط (ألف ومائتان وجنيهان لا غير) شاملًا جميع البدلات."
+            in " ".join(arabic))
+    assert "该员工每月工资为 1,202 埃及镑（壹仟贰佰零贰埃及镑整），含所有津贴。" in " ".join(chinese)
+    assert ("The employee's monthly salary is 1,202 Egyptian Pounds only "
+            "(One Thousand Two Hundred and Two Egyptian Pounds), including all allowances.") in " ".join(english)
