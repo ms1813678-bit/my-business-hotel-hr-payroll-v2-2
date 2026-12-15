@@ -543,25 +543,28 @@ def _parse_att_log_matrix(sheet_name: str, rows: list, aliases: dict, *, raw_evi
         raw_code = first_after(id_marker)
         raw_name = first_after(name_marker)
         identity_name = None if raw_evidence else raw_name
-        if raw_evidence and isinstance(raw_code,(int,float)) and (isinstance(raw_code,bool) or not math.isfinite(raw_code)):
+        if isinstance(raw_code,(int,float)) and (isinstance(raw_code,bool) or not math.isfinite(raw_code)):
+            # An identity that is not a number cannot be matched, and it must not fall back to the name in either path.
             issues.append({'reason':'invalid_employee_identity','sheet':sheet_name,'row':header_index+1,
-                'employee_id':None,'work_date':None,'raw_employee_code':str(raw_code),'raw_employee_name':str(raw_name)})
+                'employee_id':None,'work_date':None,'raw_employee_code':str(raw_code) if raw_evidence else None,
+                'raw_employee_name':str(raw_name) if raw_evidence else None})
             raw_code = None
             raw_name = None  # Invalid supplied identity must not silently fall back to name.
         if header_index + 1 >= len(rows):
-            if raw_evidence:
-                issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
-                    'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
-                    'raw_employee_code':str(raw_code), 'raw_employee_name':str(raw_name)})
+            # Reported in both paths: an employee's block with no data row under it used to disappear without a word
+            # whenever the caller was not collecting raw evidence (15 Dec 2026). The raw fields are the evidence copy's,
+            # the issue itself belongs to every reader.
+            issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
+                'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
+                'raw_employee_code':str(raw_code) if raw_evidence else None, 'raw_employee_name':str(raw_name) if raw_evidence else None})
             continue
         data_row_index = header_index + 1
         data_row = rows[data_row_index]
         # Do not consume another employee's metadata row as punch data.
         if any(normalize(value) in {"id:", "id"} for value in data_row):
-            if raw_evidence:
-                issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
-                    'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
-                    'raw_employee_code':str(raw_code), 'raw_employee_name':str(raw_name)})
+            issues.append({'reason':'missing_employee_data_row', 'sheet':sheet_name,
+                'row':header_index+1, 'employee_id':aliases.get(canonical_key(raw_code if raw_code not in (None, '') else identity_name)), 'work_date':None,
+                'raw_employee_code':str(raw_code) if raw_evidence else None, 'raw_employee_name':str(raw_name) if raw_evidence else None})
             continue
 
         identity = raw_code if raw_code not in (None, "") else identity_name

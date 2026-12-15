@@ -408,3 +408,25 @@ def test_import_issue_line_is_a_translated_sentence_not_a_local_arabic_dict():
         out = translate_html(render(language), language)
         assert expected in out, (language, expected)
         assert not re.search('[\u0600-\u06ff]', out), re.findall('[\u0600-\u06ff][^<]*', out)
+
+
+def test_an_employee_block_with_no_data_row_is_reported_without_raw_evidence():
+    """The ordinary reader reported nothing when an employee's block had no data row under it: the issues were only
+    recorded in the raw-evidence copy, so a guard whose row was missing simply vanished (15 Dec 2026)."""
+    days = list(range(1, 32))
+    rows = [
+        ["Attendance Record Report"],
+        ["Stat.Date:", "2026-10-01 ~ 2026-10-31"],
+        ["Att. Time", None, "2026-10-01 ~ 2026-10-31"],
+        days,
+        ["ID:", None, 1.0, None, None, None, None, None, "Name:", None, "Employee One"],
+        ["08:00"] + [None] * 30,
+        ["ID:", None, "FP-02", None, None, None, None, None, "Name:", None, "Yasser"],
+        ["ID:", None, "FP-03", None, None, None, None, None, "Name:", None, "Walid"],
+        ["09:00"] + [None] * 30,
+    ]
+    raw = workbook_bytes([("Att.log report", rows)])
+    parsed = parse_attendance_workbook(raw, "1_StandardReport.xlsx", "fingerprint", ALIASES)
+    missing = [issue for issue in parsed["issues"] if issue["reason"] == "missing_employee_data_row"]
+    assert missing and missing[0]["row"] == 7, parsed["issues"]
+    assert missing[0]["employee_id"] == 2, missing[0]
