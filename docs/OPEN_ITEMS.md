@@ -1174,3 +1174,34 @@ not rediscover it as a surprise (16 Dec 2026).
    so a gap in the middle is named with the row that follows it; a missing final day has no row after it to point at, and
    the month simply ends earlier. The one-sheet-per-guard layout has no such blind spot: it names every date a guard is
    missing.
+
+
+## The integrated synthetic Windows parser candidate is red, and why
+
+Both variants of the workflow (`windows-integrated-candidate.yml` and its `-ifeo-off` control) have failed on every push
+since 4 December: f2ccf0e9, 24e50d5c, 75c9b67c, 1e634225, 401e3a22, 3e8ac057, 45f11299, 7fde0db3, and the two heads of
+15-16 December. It is not "the usual": it is a red that has not been read, and it must not travel to a hotel device as
+though it had passed.
+
+**What it is meant to prove.** A contained, debugger-observed parse of a synthetic workbook by the real parser: a pinned
+Python 3.14 runtime and pinned packages acquired under a lock, a native launcher that creates the child suspended with a
+restricted token in a job object, verifies the child's image path, and exchanges one bounded request and response over
+duplex pipes, plus parse-equivalence against the trusted host's parser and budget checks. The `-ifeo-off` control runs the
+same workload without the temporary loader-snaps registry scope, to show the diagnostics do not depend on that flag.
+
+**What the log actually says (runs 49669773508 and 49669773497, 15 Dec 2026).** The registry setup and restore are sound:
+`loader_flag_prior existed=False ... owned_key=True`, `loader_flag image_name_scope=1 readback=1 temporary=1`,
+`loader_flag_restore attempted=True complete=True`. The action is what fails, and it fails identically with the loader flag
+off, so the flag is not the cause: every label comes back `qual_equiv ... result=refused_nonzero`, with
+`qual_refusal ... stage=duplex_wait error=121 child=3221225506`, and `qual_summary ... all_green=0`. Error 121 is
+ERROR_SEM_TIMEOUT on the duplex pipe; 0xC0000142 is STATUS_DLL_INIT_FAILED. The launched runtime dies while initialising
+its DLLs, and the launcher then times out waiting for a response.
+
+The launcher starts the child with a deliberately minimal environment - LOCALAPPDATA and SYSTEMROOT only - under a job
+object and a restricted token. That containment is the part that no longer starts a Python 3.14 child on the current
+runner image.
+
+**Where the proof stands.** Not established in CI. The containment has not completed a successful run since 4 December, so
+nothing in this repository currently demonstrates it works. Before a hotel device, that has to be either fixed on a Windows
+host and proven by a green run, or replaced by a check that runs where the product runs, and the workflow's own comment
+("security/network acceptance remains separate and NOT_ESTABLISHED") kept true in fact rather than in wording.
