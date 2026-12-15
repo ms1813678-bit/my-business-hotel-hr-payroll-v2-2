@@ -1,3 +1,5 @@
+import pytest
+
 from datetime import date
 from decimal import Decimal
 
@@ -44,3 +46,14 @@ def test_absence_multiplies_before_rounding_and_keeps_the_half_piastre():
     """ORDER-1: 1005 basic over February's 28 days for 24.5 days is exactly 879.375. Dividing first landed a hair
     under the half piastre. This case pinned 879.37; it pins 879.38 now."""
     assert absence_deduction(Decimal("1005"), 2026, 2, Decimal("24.5")) == Decimal("879.38")
+
+
+def test_money_reads_a_number_given_as_text_and_refuses_anything_else_in_words():
+    """money("1200") raised AttributeError, so a page answered with a server error instead of a refusal (16 Dec 2026)."""
+    from app.payroll_math import money
+
+    assert money("1200") == Decimal("1200.00")
+    assert money(1200) == Decimal("1200.00")
+    assert money(Decimal("1200.005")) == Decimal("1200.01")
+    with pytest.raises(ValueError, match='money_value_is_not_a_number'):
+        money("not a number")

@@ -92,3 +92,15 @@ def test_every_refusal_prints_the_facts_its_own_sentence_carries():
             for key in ("emp_code", "date", "limit", "entered"):
                 if key in params:
                     assert params[key] in message, (code, language, key, message)
+
+
+def test_a_limit_of_zero_is_written_as_zero_not_as_nothing():
+    """`params.get(key) or ""` turned a limit of zero into an empty string, so the sentence said "the limit is" and
+    stopped (16 Dec 2026)."""
+    from app.payroll_blockers import refusal_message
+
+    codes = [code for code in dir(__import__('app.payroll_blockers', fromlist=['x'])._REFUSALS)]
+    assert codes, 'no refusals to check'
+    code = next(iter(__import__('app.payroll_blockers', fromlist=['x'])._REFUSALS))
+    message = refusal_message(code, {'limit': 0, 'entered': 5, 'employee': 'X', 'date': '2026-12-01'}, 'ar')
+    assert '0' in message, message

@@ -100,8 +100,10 @@ def refusal_message(error, params, language: str = "ar") -> str:
     texts = _REFUSALS.get(error or "")
     if not texts:
         return ""
-    values = {key: str(params.get(key) or "") for key in ("employee", "emp_code", "date", "limit", "entered",
-                                                           "amount")}
+    # `params.get(key) or ""` turned a limit of zero into an empty string in the refusal sentence, so the page said
+    # "the limit is" and nothing (review, 16 Dec 2026). A value is a value; only a missing one is blank.
+    values = {key: ("" if params.get(key) is None else str(params.get(key)))
+              for key in ("employee", "emp_code", "date", "limit", "entered", "amount")}
     field = str(params.get("field") or "")
     values["field"] = _MONEY_FIELDS.get(field, {}).get(language, field)
     # The page speaks one language (11 Dec 2026): an Arabic name inside the Chinese or English sentence is the same

@@ -1,6 +1,6 @@
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 
 
 CENT = Decimal("0.01")
@@ -27,7 +27,17 @@ def absence_days_in_month(absence_days: Decimal, year: int, month: int) -> int:
     return days_in_month
 
 
-def money(value: Decimal) -> Decimal:
+def money(value) -> Decimal:
+    """The figure rounded the way the ledger rounds it, and a refusal in words when it is not a number.
+
+    `money("1200")` raised AttributeError because a string has no quantize, and the page answered with a server error
+    instead of saying what was wrong (review, 16 Dec 2026).
+    """
+    if not isinstance(value, Decimal):
+        try:
+            value = Decimal(str(value))
+        except (InvalidOperation, TypeError, ValueError) as error:
+            raise ValueError('money_value_is_not_a_number') from error
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 

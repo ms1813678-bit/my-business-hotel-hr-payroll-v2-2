@@ -30,11 +30,13 @@ def test_the_split_uses_the_insurance_figure_the_check_resolved(monkeypatch):
     assert captured["insured"] == Decimal("12")
 
 
-def test_the_service_year_is_the_anniversary_month_not_the_day(monkeypatch):
-    """A recorded rule with nothing guarding it: the tier classification steps at the START of the anniversary month.
+def test_the_service_year_steps_on_the_completion_day_not_at_the_month_start(monkeypatch):
+    """The tier changes on the completion day itself (USER_GUIDE.md:386), and the month's check uses the year reached on
+    the first day so that no day is priced at a tier not yet reached.
 
-    Hired on 20 December 2024, the whole of December 2026 is service year 3. A day rule counted at the first of the
-    month would still say 2, because the anniversary falls on the 20th - that is what this test refuses.
+    Hired on 20 December 2024, on 1 December 2026 the employee has completed two years, so the month is checked at
+    service year 3 only from 20 December - which the month's own split carries. The old month-only arithmetic read the
+    anniversary month as the new year from the 1st, moving the tier up to a month early (review, 16 Dec 2026).
     """
     from app import leave_preview_segments as module
 
@@ -53,4 +55,4 @@ def test_the_service_year_is_the_anniversary_month_not_the_day(monkeypatch):
     })
     module.preview_month_segments(employee={}, entries=[], month=date(2026, 12, 1),
                                  policy=SimpleNamespace(), current_insurance=Decimal("0"), device_role="primary")
-    assert captured["service_year"] == 3
+    assert captured["service_year"] == 2

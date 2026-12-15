@@ -1,7 +1,7 @@
 """HR-administered employee sanctions and rewards with acknowledgement history."""
 import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from app.money_input import exact_amount
 from app.payroll_math import money
 
@@ -316,7 +316,11 @@ def record_employee_acknowledgement(
 def suggested_adjustment_amount(basic_salary, days, attendance_month: date) -> Decimal:
     """Days x basic salary / days of that month (Mo, 28 Nov 2026 10:26:41, read in meaning; HR may edit)."""
     days_in_month = calendar.monthrange(attendance_month.year, attendance_month.month)[1]
-    return money(Decimal(str(basic_salary)) * Decimal(str(days)) / Decimal(days_in_month))
+    try:
+        counted = Decimal(str(days))
+    except (InvalidOperation, ValueError, TypeError) as error:
+        raise ValueError("The number of days must be a number.") from error
+    return money(Decimal(str(basic_salary)) * counted / Decimal(days_in_month))
 
 
 def basic_salary_timeline(db: Session, employee: Employee) -> dict:
@@ -420,7 +424,12 @@ def create_attendance_adjustment(
         if amount is not None and str(amount).strip() != "":
             raise ValueError("A refund by date takes its amount from payroll; do not enter an amount.")
         refund_amount, days = stored_absence_refund(db, employee_id, attendance_month, day_dates)
-    days = Decimal(str(days))
+    try:
+        days = Decimal(str(days))
+    except (InvalidOperation, ValueError, TypeError) as error:
+        # An entry that is not a number is a refusal the screen can show, not an InvalidOperation that becomes a 500
+        # (review, 16 Dec 2026).
+        raise ValueError("The number of days must be a number.") from error
     days_in_month = calendar.monthrange(attendance_month.year, attendance_month.month)[1]
     if days <= 0 or days > days_in_month or (days * 2) != (days * 2).to_integral_value():
         raise ValueError("The number of days must be positive, in half days, and within the month.")

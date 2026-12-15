@@ -56,7 +56,12 @@ def preview_month_segments(*, employee: dict, entries, month: date, policy: Leav
     counted = counted_insurance_years(prior=prior, entered_on=entered_on, day=last, hold_before=hold)
     insured = counted if counted is not None else insurance_years(prior, current_insurance)
     age = None if born is None else completed_years(born, last)
-    service_year = max(1, month.year - hired.year + 1 - (month.month < hired.month))
+    # The tier steps on the day of completion, not at the start of the anniversary month (USER_GUIDE.md:386: the tier
+    # changes on the completion day itself). The check therefore uses the year of service reached on the month's FIRST
+    # day, so no day is priced at a tier the employee has not reached yet, and the split below is what moves the rest of
+    # the month to the new tier. The month-only arithmetic moved the tier up to a month early - into the leave balance and
+    # the payslip (review, 16 Dec 2026).
+    service_year = max(1, completed_years(hired, month) + 1)
     check = annual_tier_preview(service_year=service_year, age_years=age, insured_years=insured, policy=policy,
         previous_service_years=int(row.get('previous_service_years') or 0),
         disability=bool(row.get('disability_category')))   # absent in a version 1 source, which reads as no flag
