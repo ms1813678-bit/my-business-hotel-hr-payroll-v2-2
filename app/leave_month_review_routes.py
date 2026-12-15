@@ -5,7 +5,7 @@ cycle remains a separate harness; factual registration has no balance effects. W
 """
 from datetime import date
 from types import SimpleNamespace
-import re,secrets
+import logging,re,secrets
 from fastapi import APIRouter,Depends,Request,HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -135,7 +135,16 @@ def monthly_review_router(templates):
         if isinstance(exc,FingerprintPlatformUnavailable):
             raise HTTPException(status_code=503,detail=PLATFORM_UNAVAILABLE_MESSAGE,headers={'Cache-Control':'no-store'}) from exc
         code=getattr(getattr(exc,'orig',None),'sqlstate',None)
-        raise HTTPException(status_code=503 if code=='55P03' else 400,detail='تعذرت مراجعة الشهر. راجع المصدر والفترة والجلسة.',
+        # The reason used to be swallowed: every ValueError became one generic sentence and the module logged nothing, so
+        # a real cause - "P requires one already consumed same-source attendance receipt" - never reached the page or the
+        # log (Claude/ChatGPT review, 16 Dec 2026). The exception is logged and the code's own sentence is what the page
+        # shows, the way the open-day route already does it.
+        logging.getLogger(__name__).warning('leave month review refused: %s', exc)
+        from app.attendance_reasons import reason_for
+        detail=reason_for(exc,request)
+        if not detail or detail==str(exc):
+            detail='تعذرت مراجعة الشهر. راجع المصدر والفترة والجلسة.'
+        raise HTTPException(status_code=503 if code=='55P03' else 400,detail=detail,
             headers={'Cache-Control':'no-store',**({'Retry-After':'3'} if code=='55P03' else {})}) from exc
     @router.get('/leave/month-review')
     def page(request:Request,month:str='',year:str='',month_number:str='',close_stage:str='readiness',admin:AdminAccount=Depends(require_staff_write)):
