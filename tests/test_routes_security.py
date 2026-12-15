@@ -3260,13 +3260,13 @@ def test_a_browser_form_post_after_the_session_expired_gets_the_login_page_not_j
 def test_a_guesser_rotating_names_is_slowed_by_its_address(client, monkeypatch):
     """The per-name lockout cannot see one address trying many names, so the address is counted and its answers wait.
 
-    Measured on the route: the delay is a call to `time.sleep` with the step the counter names, and the last step is
+    Measured on the route: the delay is a call to `_wait_out_login_delay` with the step the counter names, and the last step is
     capped. It is never a lock - the hotel runs on one address (security round, 11 Dec 2026)."""
     from app import login_security
     from app.main import SessionLocal
 
     slept = []
-    monkeypatch.setattr("app.main.time.sleep", lambda seconds: slept.append(seconds))
+    monkeypatch.setattr("app.main._wait_out_login_delay", lambda seconds: slept.append(seconds))
     for index in range(1, 9):
         token = csrf_from(client.get("/login"))
         client.post("/login", data={"csrf_token": token, "username": f"nobody-{index}", "password": "wrong-password"},

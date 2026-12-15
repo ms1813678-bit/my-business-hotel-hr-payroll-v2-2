@@ -55,7 +55,7 @@ def words_from_amount(salary):
     from app.salary_words import currency_words
 
     # CERT-F (9 Dec 2026): the sentence names the currency beside the figure, so the words inside the parenthesis do
-    # not. «5,200 جنيه مصري فقط (خمسة آلاف ومائتا لا غير)» - the name once on each side of the parenthesis, never twice
+    # not. «5,200 جنيه مصري فقط (خمسة آلاف ومائتان لا غير)» - the name once on each side of the parenthesis, never twice
     # inside it.
     return currency_words(printed_pounds(Decimal(salary)), unit=False)
 

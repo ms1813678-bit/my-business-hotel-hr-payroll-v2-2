@@ -898,3 +898,72 @@ def test_a_test_name_in_the_progress_log_never_clears_a_session_failure(monkeypa
             runner.main()
     finally:
         progress.unlink(missing_ok=True)
+
+
+def test_a_marker_in_a_test_name_does_not_clear_a_failure_that_names_a_file(monkeypatch):
+    """The other half: a real failing file is named, the marker's words are also a test's name, and the retry still fails.
+
+    The session log says which file failed; the progress log says a test whose name carries a marker started. The retry
+    must run the named file and, when it fails alone too, keep the session red with that file's name.
+    """
+    from scripts import run_ci_suite as runner
+    import psycopg, subprocess, sys
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    commands = []
+    class Cursor:
+        def fetchone(self): return None
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def execute(self, query, params=None): return Cursor()
+    monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: Connection())
+    monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    failing = 'tests/test_absence_weight_accrual.py::test_no_weight_gives_the_same_preview_as_before'
+    class Retried:
+        returncode = 1
+        stdout = (f'FAILED {failing}\n'
+                  'E   psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "uq_x"\n')
+        stderr = ''
+    def run(args, **kw):
+        commands.append((args, kw))
+        if args[2:3] != ['pytest']:
+            return None
+        if kw.get('capture_output'):
+            return Retried()          # the retry runs the file alone, and it fails alone too
+        handle = kw.get('stdout')
+        if handle is not None:
+            handle.write(f'FAILED {failing}\n')
+            handle.write('E   psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "uq_x"\n')
+        if len([x for x, _ in commands if x[2:3] == ['pytest']]) == 1:
+            raise subprocess.CalledProcessError(1, args)
+        return None
+    monkeypatch.setattr(runner.subprocess, 'run', run)
+    root = WORKFLOW.parents[2]
+    progress = root / 'ci-progress-synthetic_leave_ci-1.log'
+    try:
+        progress.write_text('START tests/test_ai_error_display.py::test_each_mapped_reason_is_single_language_in_each_ui_'
+                            'language[An identical active financial action already exists.] 10:00:00\n', encoding='utf-8')
+        with pytest.raises(RuntimeError, match='CI suite failed in sessions: synthetic_leave_ci:1'):
+            runner.main()
+    finally:
+        progress.unlink(missing_ok=True)
+    # The named file was retried alone, and its own failure is what the session reported.
+    retried = [c for c, _ in commands
+               if c[2:3] == ['pytest'] and any(failing.startswith(path) for path in c[4:])]
+    assert len(retried) >= 2, 'the file named in the session log was never retried alone'
+
+
+def test_the_stall_watchdog_never_sleeps_through_a_patched_time_sleep():
+    """The watchdog watched nothing while it spun.
+
+    It waited with `time.sleep(5)`, and tests patch `time.sleep` to record or skip the login delay - a global patch, so
+    the watchdog's own sleep became the recorder's lambda, the loop spun with no pause, held the GIL, starved the test it
+    was watching, and ended the process at its own exit code 97. The Windows shard printed "HANG ... after 300s" and a
+    session that had nothing wrong with it died (15 Dec 2026).
+    """
+    import inspect
+    from tests import conftest
+
+    source = inspect.getsource(conftest._watch_for_a_stalled_test)
+    assert 'time.sleep' not in source, 'the watchdog sleeps through a patched time.sleep and spins instead of waiting'
+    assert '_STALL_WATCH_TICK.wait' in source

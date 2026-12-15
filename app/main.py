@@ -1302,6 +1302,16 @@ def _post_restore_passphrase_armed(db) -> bool:
     return bool(flag is not None and flag.value)
 
 
+def _wait_out_login_delay(seconds: float) -> None:
+    """The one place the login delay waits.
+
+    A seam, not `time.sleep` at the call site: tests patch it to record the steps or to skip them, and patching the global
+    `time.sleep` reached every other sleeper in the process - the suite's stall watchdog among them, which then spun and
+    starved the test it was watching (15 Dec 2026).
+    """
+    time.sleep(seconds)
+
+
 @app.post("/login", dependencies=[Depends(csrf_protect)])
 @takes_exclusive_credential_gate
 def login(request: Request, username: str = Form(...), password: str = Form(...),
@@ -1332,7 +1342,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
             # locking it would lock the front desk (security round, 11 Dec 2026).
             delay = record_failed_login_ip(db, address)
             if delay:
-                time.sleep(delay)
+                _wait_out_login_delay(delay)
             # Owner alerts only for real accounts: the guesser sees the same HTTP answer either way.
             if engaged and is_real_account(db, username):
                 send_login_alert("login_repeated_failures", username.strip(), failed_attempts=FAILED_ATTEMPTS_LIMIT)
@@ -1385,7 +1395,7 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
             ))
         delay = ip_delay_seconds(db, address)
         if delay:
-            time.sleep(delay)   # a successful sign-in from a noisy address still waits its turn
+            _wait_out_login_delay(delay)   # a successful sign-in from a noisy address still waits its turn
         clear_attempts(db, username, actor="login")
         staged_token = request.session.get("security_roster_stage")
         if isinstance(staged_token, str):

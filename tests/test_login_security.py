@@ -58,7 +58,7 @@ def factory(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _no_real_delay(monkeypatch):
     """The address delay is real seconds. A test that measures it records the calls; every other test must not wait."""
-    monkeypatch.setattr("app.main.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("app.main._wait_out_login_delay", lambda seconds: None)
 
 
 @pytest.fixture()
@@ -316,7 +316,7 @@ def test_twelve_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
 
     A guesser rotating names met nothing before; the address counter sees it, and the wait grows to the cap."""
     slept = []
-    monkeypatch.setattr("app.main.time.sleep", lambda seconds: slept.append(seconds))
+    monkeypatch.setattr("app.main._wait_out_login_delay", lambda seconds: slept.append(seconds))
     # Twelve, not fifty: every claim below is about the shape of the wait (free at first, growing, then holding at
     # the cap), and the cap is reached at the seventh failure. Fifty cost fifty password hashes and crossed the 300 s
     # per-test watchdog on the Windows runner with nothing extra proved (15 Dec 2026).
@@ -333,7 +333,7 @@ def test_twelve_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
 
 def test_no_one_on_the_network_can_lock_an_account_out(client, factory, monkeypatch):
     """An outsider who pounds one name slows that address down and tells the owner; the account still signs in."""
-    monkeypatch.setattr("app.main.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("app.main._wait_out_login_delay", lambda seconds: None)
     with factory() as db:
         db.add(AdminAccount(username="hr-manager", password_hash=hash_password(PASSWORD), active=True))
         db.commit()

@@ -46,6 +46,11 @@ def certificate_basic_ceiling(source, language='ar'):
         raise CertificateRefused(translate_text(str(exc), language)) from exc
 
 
+def certificate_words(shown):
+    """The words the certificate prints and the words its review screen shows - one call, so they cannot part."""
+    return currency_words(shown, unit=False)
+
+
 def certificate_source(db, employee_id):
     """The salary a certificate prints, and the record of where every figure came from.
 
@@ -128,10 +133,10 @@ def certificate_source(db, employee_id):
     from app.print_amounts import printed_pounds
     shown = printed_pounds(salary)
     # The field shows the same words the sheet prints, both generated from the figure: the screen used to fill it with
-    # a form the cashier could edit while the sheet recomputed the words and ignored the edit (10 Dec 2026). The words
-    # name the currency and the certificate's sentence names it again beside the figure - a sheet handed to a bank names
-    # its currency twice on purpose (15 Dec 2026).
-    ar, zh = currency_words(shown)
+    # a form the cashier could edit while the sheet recomputed the words and ignored the edit (10 Dec 2026). "The same
+    # words" is literal - the screen called this with the default and named the currency inside the parenthesis while the
+    # sheet left it out, so the employee approved one sentence and the bank received another (15 Dec 2026).
+    ar, zh = certificate_words(shown)
     # A foreign employee has no national ID: the sheet prints the passport and names the line after it (Mo through
     # 9 Dec 2026 - a foreign employee must be able to get a certificate, and a passport must never print under
     # the name "national ID").

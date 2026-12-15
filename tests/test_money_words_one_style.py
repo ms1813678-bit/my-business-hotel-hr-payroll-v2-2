@@ -18,6 +18,9 @@ import inspect
 import pathlib
 import re
 
+import pytest
+from decimal import Decimal
+
 from app.salary_certificate_text import words_from_amount
 from app.salary_words import currency_words, currency_words_en
 
@@ -99,3 +102,26 @@ def test_the_advance_form_and_the_receipt_print_only_the_same_way():
     payslip = (ROOT / 'app' / 'payslip.py').read_text(encoding='utf-8')
     assert '"Only " + currency_words_en(' in payslip
     assert "' only'" not in payslip
+
+
+@pytest.mark.parametrize('amount', ['5200', '200', '2000', '2000000', '5001.00', '0.50'])
+def test_the_review_screen_and_the_printed_sheet_say_the_same_words(amount):
+    """The employee approves one sentence and the bank receives it.
+
+    The screen built its words with the default and the sheet with `unit=False`, so the certificate showed
+    «خمسة آلاف ومائتا جنيه لا غير» for review and printed «خمسة آلاف ومائتان لا غير». Two renderings of one amount is a
+    document that contradicts itself in the reader's hands (15 Dec 2026).
+    """
+    from app.print_amounts import printed_pounds
+    from app.salary_certificate import certificate_words
+    from app.salary_certificate_text import words_from_amount
+
+    shown = printed_pounds(Decimal(amount))
+    assert certificate_words(shown) == words_from_amount(amount), amount
+    ar, zh = certificate_words(shown)
+    ar_sheet, zh_sheet = words_from_amount(amount)
+    assert (ar, zh) == (ar_sheet, zh_sheet)
+    # The English sheet builds its words from the figure it prints, and the screen stores none: the parity that matters
+    # there is the figure itself.
+    assert currency_words_en(shown, unit=False) == currency_words_en(
+        Decimal(str(printed_pounds(Decimal(amount)))), unit=False)

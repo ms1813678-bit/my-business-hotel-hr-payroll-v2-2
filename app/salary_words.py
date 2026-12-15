@@ -100,7 +100,7 @@ def _ar_counted(n, singular, dual, plural, accusative, named=True):
     (10 Dec 2026).
 
     `named=False` leaves the counted noun out, for a sentence that already names the currency beside the figure: the
-    certificate prints «5,200 جنيه مصري فقط (خمسة آلاف ومائتا لا غير)», so the name appears once on each side of the
+    certificate prints «5,200 جنيه مصري فقط (خمسة آلاف ومائتان لا غير)», so the name appears once on each side of the
     parenthesis and not twice inside it (CERT-F, 9 Dec 2026).
     """
     if n <= 0:

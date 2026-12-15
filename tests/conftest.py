@@ -321,9 +321,15 @@ def pytest_runtest_logfinish(nodeid, location):
     _CURRENT["nodeid"] = ""
 
 
+# An Event, never time.sleep: tests patch time.sleep to record or skip the login delay, and a patched sleep turned this
+# loop into a spin that held the GIL and starved the very test it was watching. The Windows shard then read
+# "HANG ... after 300s" and died at the watchdog's own exit code 97 (15 Dec 2026).
+_STALL_WATCH_TICK = threading.Event()
+
+
 def _watch_for_a_stalled_test():
     while True:
-        time.sleep(5)
+        _STALL_WATCH_TICK.wait(5)
         started = _CURRENT["started"]
         if _HANG_SECONDS and started and time.monotonic() - started > _HANG_SECONDS:
             _log(f"HANG {_CURRENT['nodeid']} after {time.monotonic() - started:.0f}s")
