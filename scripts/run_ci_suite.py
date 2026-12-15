@@ -567,14 +567,26 @@ def main():
             print(f'Full migrated CI session {name} {number}/{total} in {database}: {len(group)} test files',flush=True)
             subprocess.run([sys.executable,'-m','scripts.initialize_database'],cwd=root,env=env,check=True,timeout=120)
             print(f'  session {number}/{total}: {len(group)} test files',flush=True)
+            # The session writes straight to a file instead of into this process's memory: a session killed at the
+            # cap used to say only "11/12", and the log could not name the file it died in. The file survives the
+            # kill, and the tail printed below names the last test that started (15 Dec 2026).
+            session_log=root/f'ci-session-{name}-{number}.log'
             try:
-                completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
-                                         capture_output=True,text=True,check=True,timeout=SESSION_TIMEOUT)
+                with session_log.open('w',encoding='utf-8',errors='replace') as handle:
+                    completed=subprocess.run([sys.executable,'-m','pytest','-v',*group],cwd=root,env=env,
+                                             stdout=handle,stderr=subprocess.STDOUT,text=True,
+                                             check=True,timeout=SESSION_TIMEOUT)
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                 # A failing session must not silently leave later chunks unrun.
-                output=getattr(exc,'stdout','') or ''
+                output=(session_log.read_text(encoding='utf-8',errors='replace')
+                        if session_log.exists() else '') or getattr(exc,'stdout','') or ''
                 if output:
-                    print(output,flush=True)
+                    if isinstance(exc,subprocess.TimeoutExpired):
+                        # The kill is the evidence: say where it happened, with the last lines the session wrote.
+                        print(f'  session {number}/{total} stopped at the {SESSION_TIMEOUT}s cap; last lines:',flush=True)
+                        print('\n'.join(output.splitlines()[-40:]),flush=True)
+                    else:
+                        print(output,flush=True)
                 # A file that died because another file in the same database already wrote the same row is an
                 # environment collision, not a product failure: run it alone on a fresh database before calling the
                 # session red. A file that fails alone stays red, with its own output printed.
@@ -591,7 +603,11 @@ def main():
                 suite_failures.append((name,number,exc))
                 print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
             else:
-                print(session_totals_line(name,number,total,len(group),getattr(completed,'stdout','') or ''),flush=True)
+                logged=(session_log.read_text(encoding='utf-8',errors='replace')
+                        if session_log.exists() else '')
+                # A stubbed run in the contract tests returns its output on the object instead of writing a file.
+                print(session_totals_line(name,number,total,len(group),
+                                          logged or getattr(completed,'stdout','') or ''),flush=True)
         print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
               f'{len(isolated_on_retry)} isolated on retry',flush=True)
         if suite_failures:

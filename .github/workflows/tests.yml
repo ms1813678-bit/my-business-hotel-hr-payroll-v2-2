@@ -296,6 +296,16 @@ jobs:
         env:
           PYTEST_ADDOPTS: -o faulthandler_timeout=600
         run: python -m scripts.run_ci_suite --shard ${{ matrix.shard }}/3
+      - name: Print the session log if the suite was killed at the cap
+        # A session killed at the 1500 s cap used to say only which session it was. The session now writes its output
+        # to ci-session-*.log, which survives the kill, so the last lines name the test it died in.
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path . -Filter "ci-session-*.log" -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("=== {0} (last 40 lines)" -f $_.Name)
+            Get-Content -LiteralPath $_.FullName -Tail 40
+          }
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()
         shell: pwsh

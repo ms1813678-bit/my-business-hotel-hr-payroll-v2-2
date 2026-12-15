@@ -13,7 +13,7 @@ import os
 import uuid
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 
 # A file per test costs a file on disk for every test that uses the app. On a machine with a memory-backed /dev/shm the
@@ -26,4 +26,18 @@ def file_backed_engine(directory, name: str = "test.db") -> Engine:
     """One SQLite file per test, with a connection per session."""
     base = _MEMORY_DIR if _MEMORY_DIR.is_dir() and os.access(_MEMORY_DIR, os.W_OK) else Path(directory)
     path = base / f"{uuid.uuid4().hex}-{name}"
-    return create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
+    # A five second busy timeout: a lock held by another connection raises OperationalError with its name instead
+    # of waiting, which is what a session killed at the 1500 s cap looked like on Windows (15 Dec 2026).
+    engine = create_engine(f"sqlite:///{path}",
+                           connect_args={"check_same_thread": False, "timeout": 5})
+
+    @event.listens_for(engine, "connect")
+    def _no_fsync(dbapi_connection, _record):
+        # A test database is thrown away when the test ends, so the journal and the fsync buy nothing: measured on
+        # test_routes_security.py, these three cut the cost the file added back to what the in-memory connection took.
+        cursor = dbapi_connection.cursor()
+        for statement in ("PRAGMA journal_mode=MEMORY", "PRAGMA synchronous=OFF", "PRAGMA temp_store=MEMORY"):
+            cursor.execute(statement)
+        cursor.close()
+
+    return engine
