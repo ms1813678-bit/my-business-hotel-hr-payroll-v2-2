@@ -129,7 +129,7 @@ def test_a_missing_bundled_font_falls_back_and_says_so(monkeypatch, caplog, tmp_
 
     from app import reports
     monkeypatch.setattr(reports, "BUNDLED_ARABIC_FONT", tmp_path / "absent.ttf")
-    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": ""})
+    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": "", "announced": False})
     device_fonts = [Path(p) for p in ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/tahoma.ttf",
                                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                                       "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")]
@@ -137,11 +137,11 @@ def test_a_missing_bundled_font_falls_back_and_says_so(monkeypatch, caplog, tmp_
         pytest.skip("no device font on this machine to fall back to")
     with caplog.at_level(logging.WARNING, logger="app.reports"):
         name = reports._pdf_font_name()
+        reports._pdf_font_name()          # a second lookup in the same document must not write a second line
     assert name == "MYHotelArabic"
-    assert "the bundled Arabic font is missing" not in caplog.text   # a lookup says nothing on its own
-    reports._report_font_fallback()
-    assert caplog.text.count("the bundled Arabic font is missing") == 1
-    assert str(tmp_path / "absent.ttf") in caplog.text
+    lines = [r.getMessage() for r in caplog.records if "the bundled Arabic font is missing" in r.getMessage()]
+    assert len(lines) == 1, lines          # said at once, because the machine may be closed before the program exits
+    assert str(tmp_path / "absent.ttf") in lines[0]
 
 
 def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch, caplog, tmp_path):
@@ -150,7 +150,7 @@ def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch,
 
     from app import reports
     monkeypatch.setattr(reports, "BUNDLED_ARABIC_FONT", tmp_path / "absent.ttf")
-    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": ""})
+    monkeypatch.setattr(reports, "_FALLBACK", {"documents": 0, "hit": False, "path": "", "announced": False})
     device_fonts = [Path(p) for p in ("C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/tahoma.ttf",
                                       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                                       "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")]
@@ -164,6 +164,6 @@ def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch,
         reports._report_font_fallback()
     lines = [record.getMessage() for record in caplog.records
              if "the bundled Arabic font is missing" in record.getMessage()]
-    assert len(lines) == 1, lines
-    assert "3 document(s)" in lines[0]
+    assert len(lines) == 2, lines          # one at the first fallback, one with the count when the program exits
     assert str(tmp_path / "absent.ttf") in lines[0]
+    assert "3 document(s)" in lines[1]

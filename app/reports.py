@@ -739,10 +739,11 @@ def _legacy_L(text: str, language: str) -> str:
 BUNDLED_ARABIC_FONT = Path(__file__).resolve().parent / "static" / "fonts" / "Amiri-Regular.ttf"
 BUNDLED_ARABIC_FONT_NAME = "MYHotelArabicBundled"
 
-# One line per run, not one per font lookup: a single document asks for the font several times (a payslip asks five),
-# and a print run of twelve documents wrote twenty-one lines, which reads as noise rather than as a machine to check.
-# The count is kept per document and written once, when the program exits.
-_FALLBACK = {"documents": 0, "hit": False, "path": ""}
+# Two lines per run at most, not one per font lookup: a single document asks for the font several times (a payslip asks
+# five), and a print run of twelve documents wrote twenty-one lines, which reads as noise rather than as a machine to
+# check. The first fallback says so at once, with the path, because the laptop may be closed or the process killed
+# before it exits; the count of documents follows in one line when the program exits.
+_FALLBACK = {"documents": 0, "hit": False, "path": "", "announced": False}
 
 
 def note_document_start() -> None:
@@ -765,6 +766,7 @@ def _report_font_fallback() -> None:
             _FALLBACK["path"], _FALLBACK["documents"])
         _FALLBACK["documents"] = 0
         _FALLBACK["path"] = ""
+    _FALLBACK["announced"] = False
 
 
 atexit.register(_report_font_fallback)
@@ -789,6 +791,11 @@ def _pdf_font_name() -> str:
         return BUNDLED_ARABIC_FONT_NAME
     _FALLBACK["hit"] = True
     _FALLBACK["path"] = str(BUNDLED_ARABIC_FONT)
+    if not _FALLBACK["announced"]:
+        _FALLBACK["announced"] = True
+        logging.getLogger(__name__).warning(
+            "the bundled Arabic font is missing at %s: printing with a device font instead, so a name carrying a "
+            "ligature (U+FDF2, «الله») can print as a box where that font has no glyph for it", BUNDLED_ARABIC_FONT)
     candidates = [
         Path("C:/Windows/Fonts/arial.ttf"),
         Path("C:/Windows/Fonts/tahoma.ttf"),
