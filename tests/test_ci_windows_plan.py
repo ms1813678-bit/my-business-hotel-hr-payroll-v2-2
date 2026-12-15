@@ -67,3 +67,16 @@ def test_the_gap_between_two_tests_belongs_to_the_file_the_earlier_one_is_in():
 def test_a_progress_file_with_no_start_lines_measures_nothing():
     assert runner.measured_file_seconds("") == {}
     assert runner.measured_file_seconds("some other output\n") == {}
+
+
+def test_the_last_test_of_a_session_is_closed_by_the_session_end():
+    """Without a successor the last test would be charged nothing, and the file it is in would look free."""
+    progress = "START tests/test_a.py::test_one 10:00:00\nSTART tests/test_a.py::test_two 10:00:10"
+    assert runner.measured_file_seconds(progress) == {"tests/test_a.py": 10}
+    assert runner.measured_file_seconds(progress, 10 * 3600 + 0 * 60 + 40) == {"tests/test_a.py": 40}
+
+
+def test_a_file_seen_twice_keeps_its_slowest_appearance():
+    totals = runner.merge_measurement({}, {"tests/test_a.py": 40})
+    runner.merge_measurement(totals, {"tests/test_a.py": 90, "tests/test_b.py": 5})
+    assert totals == {"tests/test_a.py": 90, "tests/test_b.py": 5}

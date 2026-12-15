@@ -325,7 +325,11 @@ jobs:
         run: |
           Get-ChildItem -Path . -Filter "ci_windows_seconds_measured*.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
             Write-Host ("=== {0}" -f $_.Name)
+            # Markers around the block: the map is read as one unit from the log, and a block with no edges gets
+            # guessed at. The file itself stays valid JSON, one entry per line.
+            Write-Host "--- BEGIN measured windows seconds ---"
             Get-Content -LiteralPath $_.FullName
+            Write-Host "--- END measured windows seconds ---"
           }
       - name: Stop isolated Windows PostgreSQL cluster
         if: always()

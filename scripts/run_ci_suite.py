@@ -406,12 +406,13 @@ def math_ceil(seconds):
     return max(1,int(seconds)+ (1 if seconds>int(seconds) else 0))
 
 
-def measured_file_seconds(progress_text):
+def measured_file_seconds(progress_text, end_seconds=None):
     """Per-file wall seconds from the START lines, so the Windows map can be measured from a real run.
 
     Each line's time belongs to the file the line before it names: the gap between one test starting and the next is
-    the time the earlier test took, whichever file the later one is in. The last line's time is not attributed - the
-    totals line after it is the only thing that follows.
+    the time the earlier test took, whichever file the later one is in. The last line has no successor, so the session's
+    own end time closes it; without one the last test of a session is not measured rather than measured as zero. A test
+    that stalls is charged to its own file, which is what the stall costs the plan.
     """
     starts=[]
     for line in progress_text.splitlines():
@@ -419,12 +420,21 @@ def measured_file_seconds(progress_text):
         if len(parts)>=3 and parts[0]=='START' and parts[-1].count(':')==2:
             hours,minutes,seconds=(int(part) for part in parts[-1].split(':'))
             starts.append((parts[1].split('::')[0],hours*3600+minutes*60+seconds))
+    if end_seconds is not None and starts:
+        starts.append((starts[-1][0],end_seconds))
     totals={}
     for (earlier,started),(_,next_started) in zip(starts,starts[1:]):
         elapsed=next_started-started
         if elapsed<0:
             elapsed+=86400
         totals[earlier]=totals.get(earlier,0)+elapsed
+    return totals
+
+
+def merge_measurement(totals, session_seconds):
+    """Keep the slowest appearance of a file: a plan built on the average under-plans the run that was slow."""
+    for path,seconds in session_seconds.items():
+        totals[path]=max(totals.get(path,0),seconds)
     return totals
 
 
@@ -664,8 +674,9 @@ def main():
                         if session_log.exists() else '') or getattr(exc,'stdout','') or ''
                 progress=(progress_log.read_text(encoding='utf-8',errors='replace')
                           if progress_log.exists() else '')
-                for path,seconds in measured_file_seconds(progress).items():
-                    measured[path]=measured.get(path,0)+seconds
+                finished=time.localtime()
+                merge_measurement(measured,measured_file_seconds(
+                    progress,finished.tm_hour*3600+finished.tm_min*60+finished.tm_sec))
                 print(f'  session {name} {number}/{total} ended after {time.monotonic()-started:.1f}s',flush=True)
                 if progress:
                     output=f'{output}\n--- test progress ---\n{progress}'
@@ -692,9 +703,10 @@ def main():
                 suite_failures.append((name,number,exc))
                 print(f'CI session failed: {name} {number}/{total} ({type(exc).__name__}: {exc})',file=sys.stderr,flush=True)
             else:
-                for path,seconds in measured_file_seconds(progress_log.read_text(encoding='utf-8',errors='replace')
-                                                          if progress_log.exists() else '').items():
-                    measured[path]=measured.get(path,0)+seconds
+                finished=time.localtime()
+                merge_measurement(measured,measured_file_seconds(
+                    progress_log.read_text(encoding='utf-8',errors='replace') if progress_log.exists() else '',
+                    finished.tm_hour*3600+finished.tm_min*60+finished.tm_sec))
                 print(f'  session {name} {number}/{total} took {time.monotonic()-started:.1f}s',flush=True)
                 logged=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '')
@@ -708,12 +720,19 @@ def main():
         if measured and not sys.platform.startswith('linux'):
             measured_path=root/(f'ci_windows_seconds_measured-{shard[0]}of{shard[1]}.json' if shard
                                 else 'ci_windows_seconds_measured.json')
-            measured_path.write_text(json.dumps({
-                'qualification':('Measured from the START lines of this run: the gap between one test starting and the '
-                                 'next belongs to the earlier test\'s file. Sessions that never started a test are not '
-                                 'represented, so a file with no entry was not reached.'),
-                'sources':[f'{os.environ.get("GITHUB_SHA","unknown-sha")}/{os.environ.get("GITHUB_RUN_ID","unknown-run")}'],
-                'seconds':dict(sorted((path,math_ceil(seconds)) for path,seconds in measured.items()))},indent=2))
+            entries=',\n'.join(f'  {json.dumps(path)}: {math_ceil(seconds)}'
+                               for path,seconds in sorted(measured.items()))
+            measured_path.write_text(
+                '{\n'
+                '  "qualification": "Measured from the START lines of this run: the gap between one test starting and the '
+                'next belongs to the earlier test\'s file, and the last test of a session is closed by the session\'s own '
+                'end. A file seen in more than one session keeps its slowest appearance. A file with no entry was not '
+                'reached.",\n'
+                f'  "sources": [{json.dumps(os.environ.get("GITHUB_SHA","unknown-sha") + "/" + os.environ.get("GITHUB_RUN_ID","unknown-run"))}],\n'
+                '  "seconds": {\n'
+                f'{entries}\n'
+                '  }\n'
+                '}\n',encoding='utf-8')
             print(f'Measured Windows seconds for {len(measured)} file(s) written to {measured_path.name}',flush=True)
         if suite_failures:
             raise RuntimeError('CI suite failed in sessions: '+', '.join(f'{name}:{number}' for name,number,_ in suite_failures))
