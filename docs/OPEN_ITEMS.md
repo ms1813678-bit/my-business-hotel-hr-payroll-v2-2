@@ -1131,3 +1131,28 @@ counts that file inside the plan, which is why its own line says 162. Quote the 
 The map those lines were planned from has since been replaced with the measurements of run `d14f07f9` itself
 (`scripts/ci_windows_seconds.json`, 942 entries over the whole tracked set, slowest appearance per file). A different map
 plans a different split, so the next run's plan is read from its own shard logs; no figure here is recomputed by hand.
+
+
+## The sweep for rows that leave an import without a word
+
+Found by the security roster defect (15 Dec 2026): a reader that drops a row or a date and records nothing. Every reader
+that turns an uploaded workbook into records was walked branch by branch.
+
+**app/security_roster_import.py** - fixed. One sheet per guard: a date a guard is missing is an issue naming the date, the
+guard and the row the gap sits before; a date outside the month the file covers is refused with the month and the date; the
+single grid names a day with no row at all. Nothing is refused outright and the review gate still decides.
+
+**app/attendance_import.py** - fixed. `missing_employee_data_row` and `invalid_employee_identity` were recorded only in the
+raw-evidence copy, so the ordinary reader dropped an employee whose block had no data row under it. Both are reported in
+either path now. Its other `continue` branches are header scanning, encoding attempts, format attempts, blank rows and
+empty cells: nothing leaves the file there.
+
+**app/attendance_month_grid_import.py** - nothing to fix. Every day that blocks import carries a reason, the screen groups
+them per row, and its `continue` branches are sheet-name matching, not row drops.
+
+**app/legacy_department_evidence.py** (the legacy leave import) - nothing to fix. Four `continue` branches: two blank rows,
+one sheet whose name states no month, and one that records `missing_month_employee_code` before it skips. Unresolved
+employees and days are returned to the review screen, and the original bytes are preserved before any review is shown.
+
+The rule this leaves: a reader may drop a row only after it has recorded why, and a reason that names nothing (no date, no
+row, no guard) is not a reason - it blocks the whole workbook instead of a day.
