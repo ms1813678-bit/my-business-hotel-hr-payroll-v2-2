@@ -709,6 +709,10 @@ class LeaveRecord(SyncUidMixin, Base):
     end_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     calendar_days: Mapped[int] = mapped_column(Integer, nullable=False)
     charged_days: Mapped[Decimal] = mapped_column(Numeric(), nullable=False)
+    # An entry about a month whose payroll is closed moves to the current open month and says here which month it was
+    # really about - the same column the advances and staff actions already carry. A field, not a phrase in the reason,
+    # so it can be filtered and shown (Mo's rule: such an entry is never refused or lost, 27 Nov 2026).
+    retroactive_for_month: Mapped[date | None] = mapped_column(Date)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     # NULL is unknown for legacy records; false is a deliberate declaration.
     certificate_attached: Mapped[bool | None] = mapped_column(Boolean)

@@ -89,10 +89,17 @@ def create_leave_draft(
     ).limit(1))
     if overlap is not None:
         raise LeaveDraftError("overlap")
+    # Which month this entry belongs to. A month past its cutoff (the whole 5th of the next month) or one whose payroll
+    # run is approved or closed is not open: the entry is kept and tagged with the month it was really about, the way
+    # advances and staff actions already are. Mo's rule of 27 Nov 2026: such an entry is never refused or lost. The
+    # dates do not move - the leave happened when it happened; the tag is what the payroll month reads.
+    from app.open_month import place_month
+    _target_month, retroactive_for_month = place_month(db, start_date)
     record = LeaveRecord(
         employee_id=employee_id, leave_type_id=leave_type_id,
         start_date=start_date, end_date=end_date, calendar_days=calendar_days,
         charged_days=charged_days, reason=reason.strip(), status="draft", created_by=actor,
+        retroactive_for_month=retroactive_for_month,
     )
     db.add(record)
     db.flush()

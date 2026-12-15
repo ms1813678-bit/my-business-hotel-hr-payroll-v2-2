@@ -140,3 +140,25 @@ def test_request_only_notice_copy_is_absent():
     root=Path(__file__).resolve().parents[1]
     assert 'error == "notice"' not in (root/'app/templates/leave.html').read_text(encoding='utf-8')
     assert 'Planned leave is normally requested 72' not in (root/'docs/PROJECT_SPEC.md').read_text(encoding='utf-8')
+
+
+def test_a_leave_draft_for_a_closed_month_is_tagged_with_the_month_it_was_about(draft_db):
+    """Mo's rule of 27 Nov 2026: an entry about a month past its cutoff is never refused or lost - it moves to the open
+    month and carries the month it was really about, the way advances and staff actions already do (16 Dec 2026)."""
+    from app.open_month import today_cairo
+
+    db, employee, types = draft_db
+    today = today_cairo()
+    # A month in this draft year whose cutoff (the whole 5th of the next month) has passed: the draft-year rule is a
+    # separate, documented floor and this test stays inside it.
+    closed_month = date(today.year, 1, 1) if today.month > 2 else date(today.year - 1, 1, 1)
+    tagged = command(db, employee, types[0], start_date=closed_month,
+                     end_date=date(closed_month.year, closed_month.month, 2), charged_days=Decimal('2'))
+    assert tagged.retroactive_for_month == closed_month
+    # The dates do not move: the leave happened when it happened.
+    assert tagged.start_date == closed_month
+    db.rollback()
+
+    open_month = date(today.year, today.month, 1)
+    plain = command(db, employee, types[0], start_date=open_month, end_date=open_month, charged_days=Decimal('1'))
+    assert plain.retroactive_for_month is None

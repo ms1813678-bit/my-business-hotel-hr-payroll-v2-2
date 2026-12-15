@@ -34,6 +34,9 @@ _LEAVE_RECORD = frozenset({
     "employee_id", "leave_type_id", "start_date", "end_date", "calendar_days", "charged_days", "reason",
     "certificate_attached", "status", "created_by", "created_at", "confirmed_by", "confirmed_at",
     "cancelled_by", "cancelled_at", "cancellation_reason",
+    # A leave entry moved to the open month carries the month it was really about, and the devices have to see it or
+    # they would show an entry with no explanation (16 Dec 2026).
+    "retroactive_for_month",
 })
 
 # Salary change notices (Mo, 30 Nov 2026, option 1): the HR manager and the finance manager see them,
