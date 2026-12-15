@@ -1080,3 +1080,16 @@ arms it, but the restore tests do, and a run that stops before their teardown le
 database. The same class of fragility as the 429 the reviewer saw from the per-address delay: a test that depends on what
 another test left in the database is not evidence. What it needs: the `seeded` fixture records that setting, clears it
 for its own duration and puts it back afterwards, with the reason written beside it.
+
+## Note: a stopped server never runs an atexit handler
+
+Measured 15 Dec 2026 while counting the documents printed without the bundled Arabic font: uvicorn stops on SIGTERM,
+closes cleanly and re-raises the signal, so the process ends by signal (exit 143) and no `atexit` handler runs. A
+plain Python process that builds the same documents does run one, which is why the first measurement looked right and
+was not.
+
+So any work that has to happen when the program stops - a count, a flush, a summary line - belongs in the
+application's lifespan shutdown (`app/main.py`, the `finally` around the `yield`), and a test for it has to start the
+application under uvicorn and stop it with a signal, not call the shutdown function on its own. `atexit` is still the
+right place for a process that is not a server, so `app/reports.py` keeps both and forgets its count after writing it.
+`tests/test_font_fallback_shutdown.py` is the shape to copy.
