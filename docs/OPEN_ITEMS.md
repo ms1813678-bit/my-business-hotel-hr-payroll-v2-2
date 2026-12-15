@@ -1209,3 +1209,14 @@ host and proven by a green run, or replaced by a check that runs where the produ
 The two workflows are now manual dispatch only (16 Dec 2026): they were red on every push from 4 December for a harness
 that does not run on the current Windows runner, and a workflow that is always red teaches a team to read past red. Run
 them by hand when someone works on them.
+
+
+## Migration limits
+
+0070_exact_leave_amount builds a CHECK that calls `gcd()`, which PostgreSQL has from version 14. The product targets
+PostgreSQL 16 and the local and CI databases migrate to head through it, so it is not a blocker there; on PostgreSQL 13 or
+older that CHECK cannot be created and the upgrade stops. Recorded as a known limit rather than left to be discovered.
+
+There is one migration head, `0156_leave_retroactive_month`. tests/test_migration_logging.py proves it end to end: an empty
+database is upgraded to head and `alembic_version` carries exactly that one revision, so a fresh install has no ambiguity
+to resolve.

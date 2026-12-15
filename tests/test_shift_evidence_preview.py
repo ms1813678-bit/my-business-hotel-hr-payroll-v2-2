@@ -82,9 +82,15 @@ def test_other_employee_bad_timestamp_explicit_input_refusal_not_clean_result():
     with pytest.raises(ValueError,match='raw timestamp'):preview(source)
 
 
-def test_overlap_detected_without_a_punch_and_nested_evidence_immutable():
-    result=preview(evidence(),(window(),window('day',day=2,start=7,endday=2,end=15)))
-    assert 'supplied_schedule_windows_overlap' in result.issues
+def test_touching_windows_are_not_an_overlap_but_a_real_one_is_and_nested_evidence_immutable():
+    """A window that ends exactly where the next begins only touches it: calling that an overlap created review work with
+    nothing behind it (review, 16 Dec 2026, and the parent's call the same day). A punch on the shared instant is still
+    reported as shared rather than assigned to one window - that decision stands, and the test below pins it. A window
+    that genuinely runs into the next one is still an overlap."""
+    touching=preview(evidence(),(window(),window('day',day=2,start=7,endday=2,end=15)))
+    assert 'supplied_schedule_windows_overlap' not in touching.issues
+    inside=preview(evidence(),(window(),window('day',day=2,start=6,endday=2,end=15)))
+    assert 'supplied_schedule_windows_overlap' in inside.issues
     source=evidence(datetime(2026,11,1,23))
     result=preview(source)
     with pytest.raises(TypeError):result.occurrences[0]['raw_event']['row']=9

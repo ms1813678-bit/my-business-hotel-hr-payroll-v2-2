@@ -61,3 +61,36 @@ def test_every_down_revision_points_at_a_real_migration():
             if parent not in known:
                 broken[revision] = parent
     assert broken == {}, f"down_revision pointing at a migration that is not in the chain: {broken}"
+
+
+def test_one_head_from_an_empty_database_to_head():
+    """`alembic upgrade head` on an empty database must land on exactly one head, and alembic_version must say so.
+
+    A second, dangling head would make the upgrade ambiguous on a fresh install - the one path a hotel laptop takes
+    (parent's call, 16 Dec 2026).
+    """
+    import os
+    import subprocess
+    import sys
+
+    import psycopg
+
+    from tests.migration_head import HEAD, heads
+
+    assert heads() == [HEAD], heads()
+    base = 'postgresql://postgres@127.0.0.1:55432/'
+    name = 'migration_head_probe'
+    with psycopg.connect(base + 'postgres', autocommit=True) as db:
+        db.execute(f'DROP DATABASE IF EXISTS {name}')
+        db.execute(f'CREATE DATABASE {name}')
+    try:
+        env = dict(os.environ, DATABASE_URL=(base + name).replace('postgresql://', 'postgresql+psycopg://'))
+        ran = subprocess.run([sys.executable, '-m', 'scripts.initialize_database'], env=env,
+                             capture_output=True, text=True)
+        assert ran.returncode == 0, ran.stderr[-600:]
+        with psycopg.connect(base + name) as db:
+            versions = [row[0] for row in db.execute('SELECT version_num FROM alembic_version').fetchall()]
+        assert versions == [HEAD], versions
+    finally:
+        with psycopg.connect(base + 'postgres', autocommit=True) as db:
+            db.execute(f'DROP DATABASE IF EXISTS {name}')

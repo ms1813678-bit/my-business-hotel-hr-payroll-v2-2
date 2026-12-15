@@ -79,7 +79,9 @@ def preview_shift_occurrences(*,employee_id,work_date,windows,fingerprint):
     if not any(w.work_date==work_date for w in windows):raise ValueError('Target workday window required.')
     for index,left in enumerate(windows):
         for right in windows[index+1:]:
-            if max(left.scheduled_start-timedelta(minutes=left.before_minutes),right.scheduled_start-timedelta(minutes=right.before_minutes)) <= min(left.scheduled_end+timedelta(minutes=left.after_minutes),right.scheduled_end+timedelta(minutes=right.after_minutes)):
+            # Strictly inside both windows is an overlap; a window that ends exactly where the next begins only touches
+            # it, and calling that an overlap created review work with nothing behind it (review, 16 Dec 2026).
+            if max(left.scheduled_start-timedelta(minutes=left.before_minutes),right.scheduled_start-timedelta(minutes=right.before_minutes)) < min(left.scheduled_end+timedelta(minutes=left.after_minutes),right.scheduled_end+timedelta(minutes=right.after_minutes)):
                 issues.add('supplied_schedule_windows_overlap')
     occurrences=[];unresolved=[];seen=set()
     counts=dict(total_occurrences=len(fingerprint.occurrences),other_employee_occurrences=0,selected_outside_windows=0,unknown_outside_windows=0,duplicate_source_issues=0,other_employee_issues=0,out_of_range_issues=0)
