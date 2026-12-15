@@ -134,10 +134,10 @@ def paragraphs(values, blank=False):
     kind = (v.get('id_kind') or 'national') if not blank else 'national'
     id_label = ID_LABELS.get(kind, ID_LABELS['national'])
     from app.ar_translit import LatinNameRequired, latin_spelling
-    # The block speaks its own language (10 Dec 2026): the Arabic block keeps the Arabic name, and the English
-    # and Chinese blocks carry the Latin spelling. The generator writes it, what HR typed wins over it, and only when
-    # there is nothing to spell does printing stop and ask for the Latin name - it used to print the Arabic name in
-    # both blocks instead. The certificate is Arabic + Chinese by decision, and that is not an exception to the rule.
+    # The block speaks its own language (10 Dec 2026): the Arabic block keeps the Arabic name, and the English block
+    # carries the Latin spelling. The generator writes it, what HR typed wins over it, and only when there is nothing to
+    # spell does printing stop and ask for the Latin name - it used to print the Arabic name in both blocks instead. The
+    # Chinese block is the exception and the paragraph below says why: it carries the stored name.
     latin = latin_spelling(v['employee_name'], v['latin_name'])
     if not blank and not latin:
         raise LatinNameRequired()

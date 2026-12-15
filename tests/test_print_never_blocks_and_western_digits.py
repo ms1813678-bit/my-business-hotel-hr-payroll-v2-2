@@ -123,9 +123,13 @@ def test_employee_card_is_one_page_and_names_the_changes_it_left_out(payroll):
 
 
 def test_salary_certificate_spells_the_arabic_name_when_the_latin_name_is_empty():
-    """10 Dec 2026 2:06pm (after the printed-forms sweep): the Arabic block takes the Arabic name, the English and
-    Chinese blocks take the Latin one, and the hand-typed Latin box beats the generator. So an empty Latin box is spelled
-    from the Arabic name, never printed as Arabic on the English sheet (the old fallback this test used to pin)."""
+    """10 Dec 2026 2:06pm (after the printed-forms sweep): the Arabic block takes the Arabic name and the English block
+    takes the Latin one, and the hand-typed Latin box beats the generator. So an empty Latin box is spelled from the
+    Arabic name, never printed as Arabic on the English sheet (the old fallback this test used to pin).
+
+    The Chinese block is the third case and the opposite one (5 Dec 2026, restored 15 Dec after the code had reversed
+    it): it carries the stored name, not the generated spelling. Both halves are pinned here, because a guard on one
+    half lets the other come back."""
     from app.salary_certificate_text import paragraphs
 
     values = dict(employee_name="سارة يوسف محمود", national_id="29001011234567", start_date="2025-01-01",
@@ -137,7 +141,8 @@ def test_salary_certificate_spells_the_arabic_name_when_the_latin_name_is_empty(
     assert "سارة يوسف محمود" not in english          # the Arabic name never reaches the English sheet
     assert "()" not in english                       # and the empty box is not printed as an empty bracket
     assert "سارة يوسف محمود" in " ".join(ar)         # the Arabic sheet keeps the Arabic name
-    assert "Sara Youssef Mahmoud" in " ".join(zh)    # the Chinese sheet carries the Latin spelling too
+    assert "سارة يوسف محمود" in " ".join(zh)         # the Chinese sheet carries the stored name
+    assert "Sara Youssef Mahmoud" not in " ".join(zh)  # and never the generated Latin spelling
 
 
 def test_a_name_with_nothing_to_spell_prints_as_it_stands():
