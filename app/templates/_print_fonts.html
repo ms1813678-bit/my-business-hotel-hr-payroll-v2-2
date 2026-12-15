@@ -1,0 +1,12 @@
+{#- The faces every printed sheet draws with, bundled with the program (chosen 15 Dec 2026: IBM Plex Sans Arabic).
+    A printed sheet must not depend on the machine's fonts: Tahoma is not on every PC, and a missing family falls back to
+    something else on the page the hotel hands to a bank. `font-display: block` is what holds the print back: the browser
+    will not paint the fallback for these faces, so a print taken while the face is still loading cannot come out in
+    Tahoma. The preload links start the two files with the document rather than after the first layout. -#}
+<link rel="preload" as="font" type="font/ttf" href="/static/fonts/IBMPlexSansArabic-Regular.ttf" crossorigin>
+<link rel="preload" as="font" type="font/ttf" href="/static/fonts/IBMPlexSansArabic-Bold.ttf" crossorigin>
+<style>
+@font-face{font-family:'MYHotelArabicBundled';src:url('/static/fonts/IBMPlexSansArabic-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:block}
+@font-face{font-family:'MYHotelArabicBundled';src:url('/static/fonts/IBMPlexSansArabic-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:block}
+@font-face{font-family:'MYHotelCJK';src:url('/static/fonts/DroidSansFallbackFull.ttf') format('truetype');font-weight:400;font-style:normal;font-display:block}
+</style>

@@ -167,3 +167,34 @@ def test_a_run_of_documents_writes_one_fallback_line_with_its_count(monkeypatch,
     assert len(lines) == 2, lines          # one at the first fallback, one with the count when the program exits
     assert str(tmp_path / "absent.ttf") in lines[0]
     assert "3 document(s)" in lines[1]
+
+
+def test_every_printed_sheet_draws_with_the_bundled_faces():
+    """A sheet printed by the browser must not fall back to the machine's fonts.
+
+    The certificate and the experience certificate were served with `font-family: Tahoma, 'DejaVu Sans'` and printed in
+    whatever the PC had - Tahoma is not on every machine, and the page the hotel hands to a bank would come out in a
+    different face from the payslip beside it. Each printed sheet now includes the bundled faces and names them first,
+    and the browser holds the text back (font-display: block) until they are loaded (15 Dec 2026).
+    """
+    import pathlib
+    import re
+
+    templates = pathlib.Path(__file__).resolve().parents[1] / "app" / "templates"
+    sheets = sorted(p for p in templates.glob("*print*.html")
+                    if p.name not in {"_print_header.html", "print_confirm.html", "_print_fonts.html"})
+    assert len(sheets) >= 4, [p.name for p in sheets]
+    bundled = {"'MYHotelArabicBundled'", "'MYHotelCJK'"}
+    for sheet in sheets:
+        text = sheet.read_text(encoding="utf-8")
+        assert '_print_fonts.html' in text, f"{sheet.name} prints without the bundled faces"
+        families = re.findall(r"font-family\s*:\s*([^;}]+)", text)
+        assert families, sheet.name
+        for family in families:
+            first = family.split(",")[0].strip()
+            assert first in bundled, f"{sheet.name} draws with {first}, which is not bundled with the program"
+    fonts = templates / "_print_fonts.html"
+    text = fonts.read_text(encoding="utf-8")
+    for face in ("IBMPlexSansArabic-Regular.ttf", "IBMPlexSansArabic-Bold.ttf", "DroidSansFallbackFull.ttf"):
+        assert face in text, face
+    assert text.count("font-display:block") >= 3
