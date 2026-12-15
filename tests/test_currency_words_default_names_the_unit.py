@@ -9,6 +9,8 @@ it can print words a bank cannot read.
 import inspect
 from decimal import Decimal
 
+import pytest
+
 from app.salary_words import currency_words, currency_words_en
 
 
@@ -29,3 +31,19 @@ def test_the_two_pound_tail_names_the_currency_it_counts():
     """The figure that read two ways on two papers: the certificate printed «واثنان» where the receipt printed «وجنيهان»."""
     assert currency_words(Decimal("5002"))[0] == "خمسة آلاف وجنيهان لا غير"
     assert currency_words_en(Decimal("5002")) == "Five Thousand and Two Egyptian Pounds"
+
+
+@pytest.mark.parametrize('amount,named,unnamed', [
+    ('200', 'مائتا جنيه لا غير', 'مائتان لا غير'),
+    ('5200', 'خمسة آلاف ومائتا جنيه لا غير', 'خمسة آلاف ومائتان لا غير'),
+    ('2000', 'ألفا جنيه لا غير', 'ألفان لا غير'),
+    ('2000000', 'مليونا جنيه لا غير', 'مليونان لا غير'),
+])
+def test_a_round_number_keeps_the_construct_form_only_while_the_noun_follows_it(amount, named, unnamed):
+    """«مائتا» is the construct state: it exists because «جنيه» comes after it.
+
+    CERT-F took the noun out of the parenthesis, and the numeral was left hanging - «خمسة آلاف ومائتا» is not Arabic.
+    With the noun gone the numeral stands on its own: مائتان, ألفان, مليونان (15 Dec 2026, found on a rendered sheet).
+    """
+    assert currency_words(Decimal(amount))[0] == named
+    assert currency_words(Decimal(amount), unit=False)[0] == unnamed

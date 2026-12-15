@@ -118,7 +118,11 @@ def _ar_counted(n, singular, dual, plural, accusative, named=True):
         return f'{_ar(n)} {accusative}' if named else _ar(n)
     if last2 == 2:                           # 102, 202, 1,002: a two-pound tail is its own counted amount, the dual
         return f'{_ar(n - last2)} و{dual}' if named else f'{_ar(n - last2)} و{_ar(2)}'
-    return f'{_ar_construct(n)} {singular}' if named else _ar_construct(n)
+    # A round number takes the construct form only because a noun follows it: «مائتا جنيه». With the noun gone the
+    # numeral stands on its own, and the construct form would be left hanging - «خمسة آلاف ومائتا» is not Arabic, it is
+    # «خمسة آلاف ومائتان» (15 Dec 2026, found on a rendered certificate). The same holds for every dual: ألفان,
+    # مليونان, and the hundreds from 200 to 900.
+    return f'{_ar_construct(n)} {singular}' if named else _ar(n)
 
 
 def currency_words(amount, unit=True):
