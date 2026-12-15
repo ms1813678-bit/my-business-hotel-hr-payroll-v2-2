@@ -63,6 +63,82 @@ def _cell_shift(value):
     return None
 
 
+def _per_guard_sheets(workbook, aliases, sheet_name=None):
+    """The month file that carries one sheet per guard, or None when the file is the older single grid.
+
+    The shape is read from the file, not from a version number: a sheet whose header row holds exactly one known guard
+    name and one date column is a one-guard sheet, and the file is that layout when every known guard has one such sheet
+    and no sheet holds two of them. Anything else falls through to the grid reader, so a month file exported before the
+    layout changed still imports (15 Dec 2026).
+    """
+    sheets = [workbook[sheet_name]] if sheet_name else workbook.worksheets
+    found = {}
+    rows = {}
+    issues = []
+    for sheet in sheets:
+        header_row = None
+        guard_column = None
+        guard_id = None
+        date_column = None
+        for row_idx, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+            normalized = [_norm(value) for value in row]
+            guard_positions = [(idx, aliases[alias]) for idx, alias in enumerate(normalized) if alias in aliases]
+            date_candidates = [idx for idx, value in enumerate(normalized)
+                               if value in {"date", "day", "التاريخ", "اليوم", "日期"}]
+            if len(date_candidates) > 1:
+                # A day-name header beside the date header is not a second date column, the same rule the grid reader
+                # applies: the date header wins and the weekday stays unused.
+                preferred = [idx for idx in date_candidates if normalized[idx] not in _WEEKDAY_HEADERS]
+                if len(preferred) == 1:
+                    date_candidates = preferred
+            if len(guard_positions) == 1 and len(date_candidates) == 1:
+                guard_column, guard_id = guard_positions[0]
+                date_column = date_candidates[0]
+                header_row = row_idx
+                break
+            if len(guard_positions) > 1:
+                return None
+        if header_row is None:
+            continue
+        if guard_id in found:
+            # The same guard on two sheets is ambiguous: which of them is the roster? The grid reader says so too.
+            return None
+        found[guard_id] = sheet.title
+        seen = set()
+        for row_idx, row in enumerate(sheet.iter_rows(min_row=header_row + 1, values_only=True),
+                                      start=header_row + 1):
+            if not row or date_column >= len(row):
+                continue
+            work_date = _cell_date(row[date_column])
+            if work_date is None:
+                if all(value is None or str(value).strip() == "" for value in row):
+                    continue
+                issues.append({"row": row_idx, "reason": "invalid_or_missing_date"})
+                continue
+            if work_date in seen:
+                issues.append({"row": row_idx, "date": work_date.isoformat(), "reason": "duplicate_date"})
+                continue
+            seen.add(work_date)
+            shift = _cell_shift(row[guard_column] if guard_column < len(row) else None)
+            if shift is None:
+                issues.append({"row": row_idx, "date": work_date.isoformat(), "employee_id": guard_id,
+                               "reason": "missing_or_invalid_shift_value"})
+                continue
+            rows.setdefault(work_date, {})[guard_id] = shift
+    if len(found) != len(set(aliases.values())):
+        return None
+    records = [{"work_date": work_date, "roster": roster}
+               for work_date, roster in sorted(rows.items()) if len(roster) == len(found)]
+    return {
+        "sheet_name": next(iter(found.values())),
+        "employee_headers": {employee_id: title for employee_id, title in found.items()},
+        "records": records,
+        "issues": issues,
+        "status": "parsed_for_review" if records else "needs_review",
+        "layout": "one_sheet_per_guard",
+    }
+
+
 def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
     """Return normalized daily roster rows; never writes or approves assignments.
 
@@ -84,6 +160,9 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
         raise ValueError("invalid_or_unsupported_excel_workbook") from exc
 
     try:
+        per_guard = _per_guard_sheets(workbook, aliases, sheet_name)
+        if per_guard is not None:
+            return per_guard
         sheets = [workbook[sheet_name]] if sheet_name else workbook.worksheets
         empty_header_result = None
         for sheet in sheets:

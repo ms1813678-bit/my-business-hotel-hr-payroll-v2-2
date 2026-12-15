@@ -99,6 +99,20 @@ def _security_department(db) -> Department:
     return department
 
 
+def _sheet_title(name: str, code: str, taken) -> str:
+    """A stable tab name per guard: his name, cut to Excel's 31 characters, and made unique with his code.
+
+    Excel refuses []:*?/\\ in a tab name and repeats are not allowed. The name is what the import reads back, so it is
+    built the same way every export: the guard's own name first, and the code only when the name cannot be used alone.
+    """
+    cleaned = ''.join(' ' if ch in '[]:*?/\\' else ch for ch in str(name or '').strip()) or str(code)
+    title = cleaned[:31]
+    if title.casefold() not in {existing.casefold() for existing in taken}:
+        return title
+    suffix = f' {code}'
+    return (cleaned[:31 - len(suffix)] + suffix)[:31]
+
+
 def build_empty_month_workbook(db, month_start: date, *, export_id: int | None = None, logo_path=LOGO,
                                language: str = 'ar') -> bytes:
     if type(month_start) is not date or month_start.day != 1:
@@ -125,86 +139,119 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
     last_row = HEADER_ROW + days
 
     wb = Workbook()
-    ws = wb.active
-    ws.title = text['sheet']
-    ws.sheet_view.rightToLeft = language == 'ar'
-    ws.sheet_view.showGridLines = False
+    # One sheet per guard (Mo, 15 Dec 2026: "قسم الجدول ل كل شخص يبقى لوحده", and he chose one page per employee). A
+    # single grid of employee columns made each guard read a row of other people's shifts to find his own, and printed
+    # three people across one page. The cover sheet keeps the month, the instruction and the export reference in the
+    # place the manifest reader already looks for them, so a returned file is still tied to its export.
+    cover = wb.active
+    cover.title = text['sheet']
+    cover.sheet_view.rightToLeft = language == 'ar'
+    cover.sheet_view.showGridLines = False
     for row in (1, 2, 3, 4):
-        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=last_col)
-    _text(ws.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
-    ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
-    ws.row_dimensions[1].height = 58
+        cover.merge_cells(start_row=row, start_column=1, end_row=row, end_column=3)
+    _text(cover.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
+    cover.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
+    cover.row_dimensions[1].height = 58
     shown_month = _ltr(f"{month_start:%Y-%m}") if language == 'ar' else f"{month_start:%Y-%m}"
-    _text(ws.cell(2, 1), f"{text['month']}{text['colon']}{shown_month}")
+    _text(cover.cell(2, 1), f"{text['month']}{text['colon']}{shown_month}")
     ltr = _ltr if language == 'ar' else str
-    _text(ws.cell(3, 1), text['instruction'].format(time=ltr('08:00'), off=ltr(OFF)))
-    ws.row_dimensions[3].height = 36
-    _text(ws.cell(4, 1), _reference(language, export_id))
-    ws.row_dimensions[4].height = 24
-    ws.freeze_panes = ws.cell(first_row, FIRST_GUARD_COLUMN)
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
-    # A4 with the shared margins, one page wide and never fitted onto one page tall (7 Dec 2026, batch 50 item 8).
-    set_xlsx_page(ws, 'portrait' if len(guards) <= 6 else 'landscape')
-    ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 0
-    ws.print_title_rows = f'1:{HEADER_ROW}'
-    ws.print_options.horizontalCentered = True
-    ws.print_area = f'A1:{ws.cell(last_row, last_col).column_letter}{last_row}'
-    ws.oddFooter.center.text = 'M.Y. Business Hotel | &P / &N'
-    ws.protection.sheet = True
-    ws.protection.selectLockedCells = False
-    ws.protection.selectUnlockedCells = False
+    _text(cover.cell(3, 1), text['instruction'].format(time=ltr('08:00'), off=ltr(OFF)))
+    cover.row_dimensions[3].height = 36
+    _text(cover.cell(4, 1), _reference(language, export_id))
+    cover.row_dimensions[4].height = 24
+    _text(cover.cell(6, 1), ' | '.join(names))
+    cover.column_dimensions['A'].width = 22
+    cover.column_dimensions['B'].width = 22
+    cover.column_dimensions['C'].width = 22
     if logo_path is not None:
         image = Image(logo_path)
         ratio = image.width / image.height
         image.height = 54
         image.width = round(54 * ratio)
-        ws.add_image(image, 'A1')
-    ws.column_dimensions['A'].width = 13
-    ws.column_dimensions['B'].width = 15
-    # The weekday column carries no header text: the reader treats any other header cell as an unknown guard.
-    _text(ws.cell(HEADER_ROW, 2), text['date'])
-    for n, guard in enumerate(guards):
-        col = FIRST_GUARD_COLUMN + n
-        _text(ws.cell(HEADER_ROW, col), names[n])
-        ws.column_dimensions[ws.cell(HEADER_ROW, col).column_letter].width = 22
-    ws.row_dimensions[HEADER_ROW].height = 30
-    first_cell = ws.cell(first_row, FIRST_GUARD_COLUMN).coordinate
-    validation = DataValidation(type='custom', allow_blank=True, formula1=(
-        f'OR(UPPER({first_cell})="{OFF}",AND(ISNUMBER({first_cell}),{first_cell}>=0,{first_cell}<1))'))
-    validation.errorTitle = text['error_title']
-    validation.error = text['error']
-    validation.showErrorMessage = True
-    validation.errorStyle = 'stop'
-    ws.add_data_validation(validation)
+        cover.add_image(image, 'A1')
+
     thin = Side(style='thin', color='D6DAE0')
-    for i, day in enumerate(dates):
-        row = first_row + i
-        _text(ws.cell(row, 1), WEEKDAYS[language][day.weekday()])
-        _text(ws.cell(row, 2), f'{day:%Y-%m-%d}')
-        ws.row_dimensions[row].height = 22
-        for n in range(len(guards)):
-            cell = ws.cell(row, FIRST_GUARD_COLUMN + n)
+    for guard, name in zip(guards, names):
+        ws = wb.create_sheet(_sheet_title(name, guard.code, wb.sheetnames))
+        ws.sheet_view.rightToLeft = language == 'ar'
+        ws.sheet_view.showGridLines = False
+        for row in (1, 2, 3, 4):
+            ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=3)
+        _text(ws.cell(1, 1), 'M.Y. Business Hotel | ' + department.name)
+        ws.cell(1, 1).font = Font(name='Arial', bold=True, size=16, color=NAVY)
+        ws.row_dimensions[1].height = 58
+        _text(ws.cell(2, 1), f"{name} | {text['month']}{text['colon']}{shown_month}")
+        ws.cell(2, 1).font = Font(name='Arial', bold=True, size=12, color=NAVY)
+        ws.row_dimensions[2].height = 26
+        _text(ws.cell(3, 1), text['instruction'].format(time=ltr('08:00'), off=ltr(OFF)))
+        ws.row_dimensions[3].height = 36
+        _text(ws.cell(4, 1), _reference(language, export_id))
+        ws.row_dimensions[4].height = 24
+        if logo_path is not None:
+            image = Image(logo_path)
+            ratio = image.width / image.height
+            image.height = 40
+            image.width = round(40 * ratio)
+            ws.add_image(image, 'C1')
+        ws.column_dimensions['A'].width = 13
+        ws.column_dimensions['B'].width = 15
+        ws.column_dimensions['C'].width = 18
+        # The guard's own column header is his name, so the reader recognises the sheet by the same alias it uses in the
+        # old grid, and the weekday column carries no header text at all.
+        _text(ws.cell(HEADER_ROW, 2), text['date'])
+        _text(ws.cell(HEADER_ROW, FIRST_GUARD_COLUMN), name)
+        ws.row_dimensions[HEADER_ROW].height = 30
+        first_cell = ws.cell(first_row, FIRST_GUARD_COLUMN).coordinate
+        validation = DataValidation(type='custom', allow_blank=True, formula1=(
+            f'OR(UPPER({first_cell})="{OFF}",AND(ISNUMBER({first_cell}),{first_cell}>=0,{first_cell}<1))'))
+        validation.errorTitle = text['error_title']
+        validation.error = text['error']
+        validation.showErrorMessage = True
+        validation.errorStyle = 'stop'
+        ws.add_data_validation(validation)
+        for i, day in enumerate(dates):
+            row = first_row + i
+            _text(ws.cell(row, 1), WEEKDAYS[language][day.weekday()])
+            _text(ws.cell(row, 2), f'{day:%Y-%m-%d}')
+            ws.row_dimensions[row].height = 22
+            cell = ws.cell(row, FIRST_GUARD_COLUMN)
             cell.protection = Protection(locked=False)
             cell.number_format = 'hh:mm'
-    validation.add(f'{first_cell}:{ws.cell(last_row, last_col).coordinate}')
-    for row in ws:
-        for cell in row:
-            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True, readingOrder=2 if language == 'ar' else 1)
-            if cell.row != 1:
-                cell.font = Font(name='Arial', size=10, color=NAVY)
-            if cell.row == HEADER_ROW:
-                cell.fill = PatternFill('solid', fgColor=NAVY)
-                cell.font = Font(name='Arial', size=10, color='FFFFFF', bold=True)
-            elif first_row <= cell.row <= last_row:
-                cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
-                if cell.column <= 2:
-                    cell.fill = PatternFill('solid', fgColor=CREAM)
+        validation.add(f'{first_cell}:{ws.cell(last_row, FIRST_GUARD_COLUMN).coordinate}')
+        for row in ws:
+            for cell in row:
+                cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True,
+                                           readingOrder=2 if language == 'ar' else 1)
+                if cell.row != 1:
+                    cell.font = Font(name='Arial', size=10, color=NAVY)
+                if cell.row == HEADER_ROW:
+                    cell.fill = PatternFill('solid', fgColor=NAVY)
+                    cell.font = Font(name='Arial', size=10, color='FFFFFF', bold=True)
+                elif first_row <= cell.row <= last_row:
+                    cell.border = Border(left=thin, right=thin, top=thin, bottom=thin)
+                    if cell.column <= 2:
+                        cell.fill = PatternFill('solid', fgColor=CREAM)
+        # One guard, one page: portrait, the header rows repeat, and the print area stops at the guard's own column.
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        set_xlsx_page(ws, 'portrait')
+        ws.page_setup.fitToWidth = 1
+        # One guard is one page (Mo, 15 Dec 2026, shape 2): 31 day rows fit, so the sheet is fitted to a single page
+        # rather than allowed to spill a second page of dates with an empty value column.
+        ws.page_setup.fitToHeight = 1
+        ws.print_title_rows = f'1:{HEADER_ROW}'
+        ws.print_options.horizontalCentered = True
+        ws.print_area = f'A1:{ws.cell(last_row, FIRST_GUARD_COLUMN).column_letter}{last_row}'
+        ws.oddFooter.center.text = 'M.Y. Business Hotel | &P / &N'
+        ws.protection.sheet = True
+        ws.protection.selectLockedCells = False
+        ws.protection.selectUnlockedCells = False
 
     manifest = wb.create_sheet(MANIFEST_SHEET)
-    data = {'version': 1, 'kind': 'security_month', 'export_id': export_id, 'department_id': department.id,
+    data = {'version': 2, 'kind': 'security_month', 'export_id': export_id, 'department_id': department.id,
             'month_start': month_start.isoformat(), 'employee_ids': [g.id for g in guards],
-            'header_row': HEADER_ROW, 'first_guard_column': FIRST_GUARD_COLUMN}
+            'header_row': HEADER_ROW, 'first_guard_column': FIRST_GUARD_COLUMN,
+            'layout': 'one_sheet_per_guard',
+            'sheets': [_sheet_title(name, guard.code, []) for guard, name in zip(guards, names)]}
     _text(manifest.cell(1, 1), json.dumps({**data, 'check': _check(data)}, separators=(',', ':')))
     manifest.sheet_state = 'veryHidden'
     manifest.protection.sheet = True

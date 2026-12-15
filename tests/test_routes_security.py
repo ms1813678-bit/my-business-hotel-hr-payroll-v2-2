@@ -1494,7 +1494,8 @@ def test_a_file_exported_for_another_month_is_refused_and_a_hand_made_one_only_w
 
     # One row moved outside the exported month: refused with the month and that date.
     book = load_workbook(BytesIO(exported))
-    sheet = book[book.sheetnames[0]]
+    # The month file is one sheet per guard now: the moved date goes into a guard's own date column.
+    sheet = next(book[name] for name in book.sheetnames if name not in ("جدول الأمن", "_manifest"))
     sheet.cell(6, 2).value = "2027-01-05"
     moved = BytesIO()
     book.save(moved)
