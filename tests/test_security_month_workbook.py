@@ -58,14 +58,14 @@ def test_every_day_of_the_month_and_only_active_guards(ctx):
     assert sorted(sheets) == ['Guard Nine', 'Guard Ten', 'Guard Twelve']
     for name, ws in sheets.items():
         dates = [ws.cell(r, 2).value for r in range(6, 37)]
-        assert dates[0] == '2026-12-01' and dates[-1] == '2026-12-31' and ws.cell(37, 2).value is None, name
+        assert dates[0] == '01/12/2026' and dates[-1] == '31/12/2026' and ws.cell(37, 2).value is None, name
         assert ws.cell(5, 2).value == 'التاريخ' and ws.cell(5, 3).value == name
         assert ws.cell(5, 4).value is None, 'a guard sheet carries one value column, not a grid'
         assert all(ws.cell(r, 3).value is None for r in range(6, 37))
         assert name in ws.cell(2, 1).value
     feb = _guard_sheets(build_empty_month_workbook(db, date(2027, 2, 1)))
     first = feb['Guard Nine']
-    assert first.cell(33, 2).value == '2027-02-28' and first.cell(34, 2).value is None
+    assert first.cell(33, 2).value == '28/02/2027' and first.cell(34, 2).value is None
 
 
 def test_guards_protection_validation_and_manifest(ctx):

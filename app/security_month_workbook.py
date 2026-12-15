@@ -212,7 +212,9 @@ def build_empty_month_workbook(db, month_start: date, *, export_id: int | None =
         for i, day in enumerate(dates):
             row = first_row + i
             _text(ws.cell(row, 1), WEEKDAYS[language][day.weekday()])
-            _text(ws.cell(row, 2), f'{day:%Y-%m-%d}')
+            # Day/month/year, the shape every attendance and schedule file uses (Mo's rule): a month-first date is
+            # read as the wrong month on a sheet that comes back from a manager (15 Dec 2026).
+            _text(ws.cell(row, 2), f'{day:%d/%m/%Y}')
             ws.row_dimensions[row].height = 22
             cell = ws.cell(row, FIRST_GUARD_COLUMN)
             cell.protection = Protection(locked=False)
