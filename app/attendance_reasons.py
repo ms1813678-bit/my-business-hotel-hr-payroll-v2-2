@@ -88,6 +88,17 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "تشفير النسخ الاحتياطي غير مفعّل. حدد عبارة مرور النسخ الاحتياطي أولًا.",
         "Backup encryption is not set up. Set the backup passphrase first.",
         "尚未设置备份加密。请先设置备份口令。"),
+    # ---- figures entered by hand ----
+    # A screen that answers «مشكلة في هذا السطر» for a mistyped amount, or an English sentence on an Arabic page,
+    # tells the owner nothing about what to correct (16 Dec 2026).
+    "money_value_is_not_a_number": (
+        "المبلغ المدخل ليس رقمًا. اكتب المبلغ بالأرقام، مثل 1200.00، ثم أعد المحاولة.",
+        "The amount entered is not a number. Write the amount in digits, such as 1200.00, and try again.",
+        "输入的金额不是数字。请用数字填写金额（例如 1200.00），然后重试。"),
+    "The number of days must be a number.": (
+        "عدد الأيام يجب أن يكون رقمًا. اكتب عدد الأيام بالأرقام، مثل 1 أو 0.5، ثم أعد المحاولة.",
+        "The number of days must be a number. Write the days in digits, such as 1 or 0.5, and try again.",
+        "天数必须是数字。请用数字填写天数（例如 1 或 0.5），然后重试。"),
     # ---- identities ----
     "ambiguous_employees": (
         "رقم البصمة أو الكود مسجّل لأكثر من موظف. صحّح بيانات أحدهما ثم ارفع الملف من جديد.",

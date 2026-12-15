@@ -31,7 +31,10 @@ def test_a_code_with_a_suffix_reads_as_its_sentence(code):
             assert shown and "{" not in shown and "}" not in shown, (code, language, shown)
             continue
         assert shown == expected, (code, language, shown)
-        assert code not in shown, (code, language, shown)
+        if " " not in code:
+            # A key that is itself an English sentence (a message stored as text) necessarily appears inside its own
+            # English reading; only a machine code has to be absent from the sentence shown.
+            assert code not in shown, (code, language, shown)
         assert "2026-12-01" not in shown
 
 

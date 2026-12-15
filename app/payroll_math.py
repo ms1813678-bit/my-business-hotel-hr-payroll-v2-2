@@ -38,6 +38,11 @@ def money(value) -> Decimal:
             value = Decimal(str(value))
         except (InvalidOperation, TypeError, ValueError) as error:
             raise ValueError('money_value_is_not_a_number') from error
+    if not value.is_finite():
+        # `Decimal('NaN').quantize(...)` answers NaN, so a NaN figure travelled into the ledger as money, while
+        # `Decimal('Infinity')` raised a raw InvalidOperation that became a server error. Neither is a figure the
+        # owner can have meant: both are refused in words (16 Dec 2026).
+        raise ValueError('money_value_is_not_a_number')
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
@@ -51,11 +56,15 @@ def money_text(value) -> str:
         return "\u2014"
     from decimal import InvalidOperation, localcontext
     try:
-        with localcontext() as ctx:
-            ctx.prec = 500
-            return f"{money(Decimal(str(value))):,.2f}"
+        number = Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
         return str(value)
+    if not number.is_finite():
+        # A NaN or infinite figure has no printed form the owner can read; the screen shows the missing-figure dash.
+        return "\u2014"
+    with localcontext() as ctx:
+        ctx.prec = 500
+        return f"{money(number):,.2f}"
 
 
 def hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal:

@@ -57,3 +57,17 @@ def test_money_reads_a_number_given_as_text_and_refuses_anything_else_in_words()
     assert money(Decimal("1200.005")) == Decimal("1200.01")
     with pytest.raises(ValueError, match='money_value_is_not_a_number'):
         money("not a number")
+    # NaN quantized to NaN and travelled into the ledger as money; Infinity raised a raw InvalidOperation instead of a
+    # refusal. Neither is a figure the owner can have meant (16 Dec 2026).
+    for figure in (Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity"), "NaN"):
+        with pytest.raises(ValueError, match='money_value_is_not_a_number'):
+            money(figure)
+
+
+def test_a_figure_with_no_number_in_it_prints_the_missing_figure_dash():
+    """The page shows the dash, never the word NaN, and a real figure still prints with separators."""
+    from app.payroll_math import money_text
+
+    assert money_text(Decimal("NaN")) == "\u2014"
+    assert money_text(Decimal("Infinity")) == "\u2014"
+    assert money_text(Decimal("1200")) == "1,200.00"
