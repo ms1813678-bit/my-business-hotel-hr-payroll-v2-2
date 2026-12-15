@@ -1300,3 +1300,89 @@ def test_a_retry_killed_at_its_cap_is_a_named_session_failure(monkeypatch, tmp_p
     text = printed.out + printed.err
     assert 'collision retry for tests/test_absence_weight_accrual.py was killed at the' in text, text
     assert 'Traceback' not in text, 'the cap arrived as a traceback instead of a named failure'
+
+
+def _scratch_database(name):
+    import psycopg
+    base = 'postgresql://postgres@127.0.0.1:55432/'
+    with psycopg.connect(base + 'postgres', autocommit=True) as db:
+        db.execute(f'DROP DATABASE IF EXISTS {name}')
+        db.execute(f'CREATE DATABASE {name}')
+    return base + name, base + 'postgres'
+
+
+def test_a_migration_blocked_by_a_lock_names_the_relation_and_the_holder():
+    """A migration waiting on another backend's lock waited forever by default, and the log said nothing at all: a Linux
+    session sat inside one while the job looked silent (16 Dec 2026). It must now fail inside the lock timeout, naming the
+    relation and the pid holding it."""
+    import os
+    import subprocess as sp
+    import sys
+    import time
+
+    import psycopg
+
+    dsn, admin = _scratch_database('lock_probe_test')
+    try:
+        env = dict(os.environ, DATABASE_URL=dsn.replace('postgresql://', 'postgresql+psycopg://'))
+        first = sp.run([sys.executable, '-m', 'scripts.initialize_database'], env=env, capture_output=True, text=True)
+        assert first.returncode == 0, first.stderr[-400:]
+        holder = psycopg.connect(dsn)
+        holder.autocommit = False
+        holder.execute('LOCK TABLE alembic_version IN ACCESS EXCLUSIVE MODE')
+        started = time.monotonic()
+        try:
+            blocked = sp.run([sys.executable, '-m', 'scripts.initialize_database'],
+                             env=dict(env, MIGRATION_LOCK_TIMEOUT_MS='2000'), capture_output=True, text=True)
+        finally:
+            holder.rollback()
+            holder.close()
+        elapsed = time.monotonic() - started
+        assert blocked.returncode != 0, 'the migration finished while another backend held an exclusive lock'
+        assert elapsed < 30, f'the lock timeout took {elapsed:.1f}s'
+        message = blocked.stderr.strip().splitlines()[-1]
+        assert 'relation alembic_version' in message and 'held by pid' in message, message
+    finally:
+        with psycopg.connect(admin, autocommit=True) as db:
+            db.execute('DROP DATABASE IF EXISTS lock_probe_test')
+
+
+def test_the_migration_connection_carries_the_lock_and_statement_timeouts():
+    """The timeouts have to sit on the connection alembic uses, not on some other connection in the runner.
+
+    The file is read rather than imported: alembic/env.py runs the migration at import time, which is exactly what this
+    test must not do. The values it declares are then applied to a real connection and read back from the server.
+    """
+    import re
+
+    import psycopg
+
+    source = (WORKFLOW.parents[2] / 'alembic/env.py').read_text(encoding='utf-8')
+    lock = re.search(r'MIGRATION_LOCK_TIMEOUT_MS", "(\d+)"', source)
+    statement = re.search(r'MIGRATION_STATEMENT_TIMEOUT_MS", "(\d+)"', source)
+    assert lock and statement, source[:200]
+    assert int(lock.group(1)) == 30000 and int(statement.group(1)) == 300000
+    assert 'connect_args=MIGRATION_CONNECT_ARGS' in source, 'the engine does not carry the timeouts'
+    options = f"-c lock_timeout={lock.group(1)} -c statement_timeout={statement.group(1)}"
+    with psycopg.connect('postgresql://postgres@127.0.0.1:55432/postgres', options=options) as db:
+        assert db.execute('SHOW lock_timeout').fetchone()[0] == '30s'
+        assert db.execute('SHOW statement_timeout').fetchone()[0] == '5min'
+
+
+def test_no_two_sessions_share_a_database_and_the_runner_runs_them_one_at_a_time():
+    """Isolated sessions are where both real stalls happened. Two of them must never be on the same database at once."""
+    from scripts import run_ci_suite as runner
+
+    root = WORKFLOW.parents[2]
+    isolated = runner.workflow_files(root)
+    databases = []
+    for name, files in runner.assignments(root):
+        for number, group in enumerate(runner.session_groups(files), 1):
+            for database, subset in runner.database_runs(f'{name}_s{number}', group, isolated):
+                databases.append(database)
+                if subset and subset[0] in isolated:
+                    assert database.endswith(f'_a{len(databases)}') or '_a' in database, database
+    assert len(databases) == len(set(databases)), 'two sessions share a database name'
+    source = (root / 'scripts/run_ci_suite.py').read_text(encoding='utf-8')
+    for parallel in ('ThreadPool', 'ProcessPool', 'concurrent.futures', 'multiprocessing'):
+        assert parallel not in source, f'{parallel} would run sessions at the same time'

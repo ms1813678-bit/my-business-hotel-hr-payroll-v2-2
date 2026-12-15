@@ -6,6 +6,16 @@ from app import models  # noqa: F401
 from app.config import settings
 from app.db import Base
 
+import os
+
+# Bounded on the connection alembic itself uses, not on some other connection in the runner: a migration waiting on a
+# lock waits forever by default, and a Linux session sat inside one while the job's log said nothing (16 Dec 2026).
+LOCK_TIMEOUT_MS = int(os.environ.get("MIGRATION_LOCK_TIMEOUT_MS", "30000"))
+STATEMENT_TIMEOUT_MS = int(os.environ.get("MIGRATION_STATEMENT_TIMEOUT_MS", "300000"))
+MIGRATION_CONNECT_ARGS = {
+    "options": f"-c lock_timeout={LOCK_TIMEOUT_MS} -c statement_timeout={STATEMENT_TIMEOUT_MS}",
+}
+
 config = context.config
 if config.config_file_name:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
@@ -45,7 +55,7 @@ def run_migrations_online():
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
-        connect_args={"options": "-c lock_timeout=30000 -c statement_timeout=300000"},
+        connect_args=MIGRATION_CONNECT_ARGS,
     )
     with connectable.connect() as connection:
         _run_with_connection(connection)
