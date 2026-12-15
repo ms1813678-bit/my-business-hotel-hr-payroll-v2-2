@@ -468,6 +468,7 @@ from fastapi.testclient import TestClient
 
 from app import main as main_module
 from app.db import get_db
+from tests.shared_test_db import file_backed_engine
 
 # app.threeway_review_routes is in app.threeway_plugins.PLUGIN_MODULES, so importing app.main mounts it once.
 
@@ -481,8 +482,10 @@ def _csrf(response):
 
 
 @pytest.fixture
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_threeway_review.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as session:

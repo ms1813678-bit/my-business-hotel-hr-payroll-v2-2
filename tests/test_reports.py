@@ -27,6 +27,7 @@ from app.models import (
     PayrollRun,
 )
 from app.reports import build_hr_pdf, build_hr_workbook, validate_workbook
+from tests.shared_test_db import file_backed_engine
 
 
 def test_hr_report_contains_all_expected_sheets():
@@ -238,12 +239,10 @@ def test_hr_pdf_export_creates_a_valid_pdf_document():
 
 
 
-def test_dashboard_displays_live_hr_workflow_metrics(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def test_dashboard_displays_live_hr_workflow_metrics(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_reports.db")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 

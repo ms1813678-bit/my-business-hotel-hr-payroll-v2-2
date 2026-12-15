@@ -5,23 +5,20 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, Department, Employee, EmployeeCodeCounter
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 
 @pytest.fixture()
-def error_page_client(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def error_page_client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_error_pages.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

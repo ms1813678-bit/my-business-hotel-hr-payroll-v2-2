@@ -3,22 +3,24 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, AuditLog
 from app.security import hash_password, verify_password
+from tests.shared_test_db import file_backed_engine
 
 PASSWORD = "Current-Test-Password-123!"
 NEW_PASSWORD = "Brand-New-Test-Password-456!"
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_password_routes.db")
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with session_factory() as db:

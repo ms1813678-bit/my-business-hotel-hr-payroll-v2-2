@@ -4,9 +4,7 @@ import re
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
 from app.db import Base, get_db
@@ -14,6 +12,7 @@ from app.main import app, templates
 from app.models import AdminAccount
 from app.security import hash_password
 from app.sync_status_routes import register_sync_routes
+from tests.shared_test_db import file_backed_engine
 
 PW = "Sync-Stage1-Admin-Pass-123!"
 
@@ -56,8 +55,10 @@ def test_device_role_must_be_main_or_secondary():
 
 
 @pytest.fixture()
-def enabled_client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def enabled_client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_sync_stage1_status.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

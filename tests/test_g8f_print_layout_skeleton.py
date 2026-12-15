@@ -13,15 +13,14 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import app.print_layout as print_layout
 from app.db import Base
 from app.dependencies import get_current_admin
 from app.main import app
 from app.models import AdminAccount, Department, Employee
+from tests.shared_test_db import file_backed_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "app" / "static" / "app.css").read_text(encoding="utf-8")
@@ -29,8 +28,10 @@ PERIOD = {"period": "custom", "start_date": "2026-11-01", "end_date": "2026-11-3
 
 
 @pytest.fixture()
-def factory(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def factory(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_g8f_print_layout_skeleton.db")
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with session_factory.begin() as db:

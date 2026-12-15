@@ -9,9 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app import sync_auto
 from app.db import Base, get_db
@@ -23,6 +21,7 @@ from app.sync_change_log import record_change
 from app.sync_now_routes import register_sync_now_routes
 from tests.test_sync_device_cli import Spy, settings, write_state
 from tests.test_sync_stage4_push import env  # noqa: F401
+from tests.shared_test_db import file_backed_engine
 
 PW = "Sync-Stage5-Admin-Pass-123!"
 
@@ -266,8 +265,10 @@ class StubRunner:
 
 
 @pytest.fixture()
-def page(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def page(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_sync_stage5_now.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

@@ -11,9 +11,8 @@ from decimal import Decimal as D
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import app.payroll_workflow as pw
 from app.db import Base, get_db
@@ -21,6 +20,7 @@ from app.main import app
 from app.models import (AdminAccount, AuditLog, Department, Employee, PayrollCarryIn, PayrollItem, PayrollRun)
 from app.payroll_carry_in import APPLIED, RELEASED
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 PASSWORD = "Carry-Release-Http-123!"
 NOV, DEC = date(2026, 11, 1), date(2026, 12, 1)
@@ -32,8 +32,10 @@ def _one_day():
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_payroll_carry_in_release_http.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

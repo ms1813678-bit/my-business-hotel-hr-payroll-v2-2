@@ -17,9 +17,7 @@ from decimal import Decimal
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import app.main as main
 import app.dependencies as deps
@@ -27,6 +25,7 @@ from app.db import Base
 from app.dependencies import get_current_admin
 from app.i18n import translate_html
 from app.models import AdminAccount, Department, Employee
+from tests.shared_test_db import file_backed_engine
 
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 SCRIPT_BLOCK = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
@@ -40,12 +39,10 @@ def _admin(request: Request):
 
 
 @pytest.fixture()
-def factory(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def factory(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_g8k_patch_i_attribute_purity.db")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     with factory.begin() as db:
