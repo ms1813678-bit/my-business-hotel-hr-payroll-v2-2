@@ -543,7 +543,9 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
         def execute(self,query,params=None): return Cursor()
     monkeypatch.setattr(psycopg,'connect',lambda *a,**k:Connection())
     monkeypatch.setenv('DATABASE_URL','postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
-    pending_retries = ['tests/a_workflow.py','tests/b_workflow.py']
+    # Real tracked files: a retry only happens for a file that exists in the tree, and a stub name that is not there
+    # would be skipped instead of retried (15 Dec 2026).
+    pending_retries = ['tests/test_roles.py','tests/test_audit_viewer.py']
     collided = []
     def fake_run(args,**kw):
         if args[2:3] == ['pytest']:
@@ -555,7 +557,7 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
             if not collided:
                 collided.append(files)
                 raise subprocess.CalledProcessError(1,args,output=(
-                    'FAILED tests/a_workflow.py::test_one\nFAILED tests/b_workflow.py::test_two\n'
+                    'FAILED tests/test_roles.py::test_one\nFAILED tests/test_audit_viewer.py::test_two\n'
                     'duplicate key value violates unique constraint "uq_payroll_runs_period_start"\n'))
             return SimpleNamespace(returncode=0,stdout='',stderr='')
         init_calls.append(args)
@@ -569,9 +571,9 @@ def test_a_collision_retry_isolates_or_keeps_the_failure_red(monkeypatch, capsys
     captured = capsys.readouterr()
     assert f'{expect_retried} isolated on retry' in captured.out, captured.out[-400:]
     if expect_raise:
-        assert 'files still failing alone: tests/b_workflow.py' in captured.err, "the real failure is named"
+        assert 'files still failing alone: tests/test_audit_viewer.py' in captured.err, "the real failure is named"
     # The retried files each ran alone, one per fresh database.
-    assert calls == [['tests/a_workflow.py'],['tests/b_workflow.py']]
+    assert calls == [['tests/test_roles.py'],['tests/test_audit_viewer.py']]
 
 
 def test_linux_six_sessions_preserve_exact_tracked_inventory_and_cycle(monkeypatch):
@@ -838,3 +840,12 @@ def test_the_certificate_wording_runs_only_when_the_money_wording_changes():
     assert target not in prepush_pg_run.files(['app/templates/payroll.html'])
     assert target in prepush_pg_run.files(None), (
         'without the changed list the conditional file must run, not vanish')
+
+
+def test_a_file_named_in_output_that_is_not_in_the_tree_is_not_retried(tmp_path):
+    """The retry list comes from pytest's output, and output is not proof the file exists."""
+    from scripts import run_ci_suite as runner
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_real.py").write_text("def test_one():\n    pass\n", encoding="utf-8")
+    present, missing = runner.retryable_files(tmp_path, ["tests/test_real.py", "tests/a.py"])
+    assert present == ["tests/test_real.py"] and missing == ["tests/a.py"]

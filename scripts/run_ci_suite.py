@@ -594,11 +594,28 @@ def failed_files(output):
     return seen
 
 
+def retryable_files(root,files):
+    """The failed files that are really in the tree, and the names that are not.
+
+    A name is parsed out of pytest's output, and output is not evidence that the file exists: a test that stubs a
+    failure names a path nothing wrote, and retrying it turned one honest failure into `file or directory not found`
+    and a red session (15 Dec 2026).
+    """
+    present,missing=[],[]
+    for file in files:
+        (present if (root/file).is_file() else missing).append(file)
+    return present,missing
+
+
 def retry_alone(root,url,database,files,created,admin_dsn):
     """Run each failed file alone on a database of its own. Returns (files that pass alone, files that fail again)."""
     import psycopg
     from psycopg import sql
     passed,still_failing=[],[]
+    files,missing=retryable_files(root,files)
+    for name in missing:
+        print(f'  collision retry skipped: {name} is not in the tree',flush=True)
+        still_failing.append(name)
     for number,file in enumerate(files,1):
         retry_database=f'{database}_r{number}'
         with psycopg.connect(admin_dsn,autocommit=True) as db:

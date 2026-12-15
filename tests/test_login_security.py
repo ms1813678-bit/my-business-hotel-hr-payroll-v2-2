@@ -311,13 +311,16 @@ def test_unknown_name_flood_writes_no_audit_and_sends_no_alerts_but_answers_iden
         assert db.query(AuditLog).filter(AuditLog.action == "login_repeated_failures").count() == 1
 
 
-def test_fifty_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
+def test_twelve_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
     """The guard against guessing is the address, and it is measurable: the last attempt does not answer like the first.
 
     A guesser rotating names met nothing before; the address counter sees it, and the wait grows to the cap."""
     slept = []
     monkeypatch.setattr("app.main.time.sleep", lambda seconds: slept.append(seconds))
-    statuses = [_post_as(client, f"rotating-{n}", WRONG).status_code for n in range(50)]
+    # Twelve, not fifty: every claim below is about the shape of the wait (free at first, growing, then holding at
+    # the cap), and the cap is reached at the seventh failure. Fifty cost fifty password hashes and crossed the 300 s
+    # per-test watchdog on the Windows runner with nothing extra proved (15 Dec 2026).
+    statuses = [_post_as(client, f"rotating-{n}", WRONG).status_code for n in range(12)]
     assert set(statuses) == {401}                     # slowed, never refused: no 429 for a rotating guesser
     assert slept[0] == 1                              # the first three failures carry no wait, the fourth carries 1s
     assert slept[:3] == [step for step in IP_DELAY_STEPS if step][:3]
@@ -325,7 +328,7 @@ def test_fifty_wrong_passwords_from_one_address_slow_down(client, monkeypatch):
     assert slept[-1] == IP_MAX_DELAY_SECONDS          # and it holds at the cap
     # The count at which the wait first appears comes from the steps the code uses: the first two failures are free.
     first_wait_at = next(i for i, step in enumerate(IP_DELAY_STEPS) if step)
-    assert len(slept) == 50 - (first_wait_at - 1)
+    assert len(slept) == 12 - (first_wait_at - 1)
 
 
 def test_no_one_on_the_network_can_lock_an_account_out(client, factory, monkeypatch):
