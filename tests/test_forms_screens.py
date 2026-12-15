@@ -10,9 +10,8 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app import forms_print
 from app.db import Base, get_db
@@ -21,6 +20,7 @@ from app.forms_texts import CLEARANCE_AR_PARAGRAPHS, CLEARANCE_ZH_PARAGRAPHS
 from app.main import app
 from app.models import AdminAccount, AuditLog
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 PASSWORD = "Forms-Test-Password-123!"
 ARABIC = re.compile(r"[؀-ۿ]")
@@ -36,8 +36,10 @@ GOOD_RECEIPT = dict(date="2026-01-01", employee_name="Synthetic Employee", job_t
 
 
 @pytest.fixture()
-def forms_client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def forms_client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the threads the application starts at boot share the
+    # session factory, and their rollback used to wipe the rows a fixture was still writing (see tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "forms.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:
