@@ -59,9 +59,16 @@ def test_the_field_the_cashier_sees_is_the_line_the_sheet_prints_and_cannot_be_e
     invited to type words the sheet will not use."""
     import pathlib
 
-    route = pathlib.Path("app/salary_certificate.py").read_text(encoding="utf-8")
-    assert "currency_words(shown)" in route
-    assert "unit=" not in route, 'the route passes a currency flag again'
+    # Behaviour, not the text of the route: the screen's own call and the sheet's own call must return the same words for
+    # the same figure. Reading `currency_words(shown)` out of the source made this test fail on a rename while the
+    # behaviour was right, and pass while the two calls disagreed (15 Dec 2026).
+    from app.print_amounts import printed_pounds
+    from app.salary_certificate import certificate_words
+    from app.salary_certificate_text import words_from_amount
+
+    for amount in ("1202.00", "5200.00", "2000.00"):
+        shown = printed_pounds(Decimal(amount))
+        assert certificate_words(shown) == words_from_amount(amount), amount
     page = pathlib.Path("app/templates/salary_certificate.html").read_text(encoding="utf-8")
     for field in ("salary_words_ar", "salary_words_zh"):
         line = next(line for line in page.splitlines() if f'name="{field}"' in line)
