@@ -278,7 +278,9 @@ def test_a_date_changed_outside_the_month_is_named_with_the_month_and_the_date()
         _december_sheets(replace=("Fayez", date(2026, 12, 1), date(2027, 1, 1))), ALIASES)
     outside = [issue for issue in parsed["issues"] if issue.get("code") == "date_outside_the_month"]
     assert outside and outside[0]["date"] == "2027-01-01" and outside[0]["month"] == "2026-12", parsed["issues"]
-    assert outside[0]["reason"] == "date_outside_the_month:2026-12:01/01/2027"
+    # The route refuses the file on this issue before any note is drawn, so the issue carries the month and the date as
+    # fields and the sentence is the wrong-month one the screen already has.
+    assert outside[0]["reason"] == "date_outside_the_month"
     missing = [issue for issue in parsed["issues"] if issue.get("code") == "missing_date_for_guard"]
     assert ("2026-12-01", "Fayez") in [(issue["date"], issue["employee_header"]) for issue in missing]
 
@@ -305,3 +307,20 @@ def test_a_whole_day_erased_from_the_single_grid_is_named_with_the_row_that_foll
     named = [issue for issue in parsed["issues"] if issue.get("code") == "missing_date_in_the_month"]
     assert [issue["date"] for issue in named] == ["2026-12-03"], parsed["issues"]
     assert named[0]["row"] == 4, named[0]
+
+
+def test_the_three_new_notes_read_in_every_language_and_name_what_they_say():
+    """A note that renders "{date}" is a note nobody can act on, and a note without the guard's name sends HR hunting."""
+    from app.attendance_reasons import reason_text
+
+    for language, date_text, guard in (("ar", "02/12/2026", "Yasser"), ("en", "02/12/2026", "Yasser"),
+                                       ("zh", "02/12/2026", "Yasser")):
+        guard_note = reason_text(f"missing_date_for_guard:{date_text}:{guard}", language)
+        assert date_text in guard_note and guard in guard_note, (language, guard_note)
+        assert "{" not in guard_note, (language, guard_note)
+        day_note = reason_text(f"missing_date_in_the_month:{date_text}", language)
+        assert date_text in day_note and "{" not in day_note, (language, day_note)
+    # The wrong-month sentence must not tell a hand-made file it was exported.
+    wrong_month = reason_text("security_roster_month_mismatch:2026-12:01/01/2027", "ar")
+    assert "2026-12" in wrong_month and "01/01/2027" in wrong_month
+    assert "مُصدَّر" not in wrong_month, wrong_month

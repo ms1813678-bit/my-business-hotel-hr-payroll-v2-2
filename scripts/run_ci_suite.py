@@ -448,15 +448,20 @@ def _tree_pids(pid):
 
     children = {}
     if os.name == 'nt':
+        # wmic is not shipped on current Windows runners, so the enumeration goes through PowerShell CIM and is only an
+        # extra: `taskkill /T /F` in _kill_tree is what actually kills the tree, and an enumeration that fails leaves that
+        # path untouched (15 Dec 2026).
         try:
-            out = sp.run(['wmic', 'process', 'get', 'ParentProcessId,ProcessId'],
-                         capture_output=True, text=True, timeout=20).stdout
+            out = sp.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                          'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId | '
+                          'ConvertTo-Csv -NoTypeInformation'],
+                         capture_output=True, text=True, timeout=30).stdout
         except Exception:                                   # noqa: BLE001 - enumeration is best effort
             return []
         for line in out.splitlines():
-            parts = line.split()
+            parts = [part.strip('"') for part in line.split(',')]
             if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-                children.setdefault(int(parts[0]), []).append(int(parts[1]))
+                children.setdefault(int(parts[1]), []).append(int(parts[0]))
     else:
         for entry in os.listdir('/proc'):
             if not entry.isdigit():
@@ -574,14 +579,16 @@ def run_killing_the_whole_tree(args, *, cwd, env, timeout, stdout_handle=None, c
         if scratch is not None:
             scratch.close()
         raise sp.TimeoutExpired(args, timeout)
+    # The child's own exit code, never a constant: a caller that decides "did this pass" from a CompletedProcess built
+    # with 0 counted every retried file as passing, so a red session read green (15 Dec 2026).
     if capture:
-        if scratch is None:
-            return (None, None)
-        scratch.seek(0)
-        text = scratch.read()
-        scratch.close()
-        return (text, None)
-    return (None, None)
+        text = None
+        if scratch is not None:
+            scratch.seek(0)
+            text = scratch.read()
+            scratch.close()
+        return sp.CompletedProcess(args, child.returncode, text, None)
+    return sp.CompletedProcess(args, child.returncode, None, None)
 
 
 def time_of_day():
@@ -797,6 +804,25 @@ def session_totals_line(name,number,total,files,output):
             f'{counts["errors"]} error(s)')
 
 
+def last_started_file(output):
+    """The file of the last START line in a session's own output, or None.
+
+    A session killed at the cap leaves a log that stops mid-test. Naming that test's file is the difference between "the
+    session hit its cap" and "look here" (15 Dec 2026).
+    """
+    import re
+    found = None
+    for match in re.finditer(r'^START (\S+?)::', output or '', re.M):
+        found = match.group(1)
+    return found
+
+
+def has_pytest_summary(output):
+    """Whether pytest printed its closing summary line, which is the only line that says the run finished."""
+    import re
+    return re.search(r'^=+ .*(passed|failed|error|errors|no tests ran|skipped).*=+\s*$', output or '', re.M) is not None
+
+
 def failed_files(output):
     """The test files pytest named as failed, in order, without duplicates."""
     import re
@@ -842,9 +868,10 @@ def retry_alone(root,url,database,files,created,admin_dsn):
         retry_args=[sys.executable,'-m','pytest','-v',file]
         ran=run_killing_the_whole_tree(retry_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
                                        timeout=SESSION_TIMEOUT,capture=True,label=f'collision retry {file}')
-        result=(ran if ran is not None and not isinstance(ran,tuple)
-                else subprocess.CompletedProcess(retry_args,0,*(ran or (None,None))))
+        result=(ran if ran is not None else subprocess.CompletedProcess(retry_args,1,None,None))
         print(result.stdout,flush=True)
+        # A file that fails alone stays red. The retry exists to separate a collision from a real failure, never to turn
+        # one into a pass.
         if result.returncode==0:
             passed.append(file)
         else:
@@ -931,9 +958,9 @@ def main(root=None):
                     ran=run_killing_the_whole_tree(session_args,cwd=root,env=dict(env,PYTHONFAULTHANDLER='1'),
                                                    timeout=SESSION_TIMEOUT,stdout_handle=handle,
                                                    label=f'{name} {number}/{total} tests')
-                    # A stand-in may hand back its own result object; the real helper hands back (stdout, stderr).
-                    completed=(ran if ran is not None and not isinstance(ran,tuple)
-                               else subprocess.CompletedProcess(session_args,0,*(ran or (None,None))))
+                    # A stand-in may hand back its own result object; the real helper hands back a CompletedProcess
+                    # carrying the child's exit code.
+                    completed=(ran if ran is not None else subprocess.CompletedProcess(session_args,0,None,None))
             except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
                 # A failing session must not silently leave later chunks unrun.
                 output=(session_log.read_text(encoding='utf-8',errors='replace')
@@ -964,6 +991,16 @@ def main(root=None):
                 # A file that died because another file in the same database already wrote the same row is an
                 # environment collision, not a product failure: run it alone on a fresh database before calling the
                 # session red. A file that fails alone stays red, with its own output printed.
+                if isinstance(exc,subprocess.TimeoutExpired):
+                    # The cap is the answer. A session killed at it did not finish, so nothing in it can be recovered:
+                    # a retry over an empty failed list reported "recovered after retry" for a session whose last tenth
+                    # never ran (70aeba8d, run 49464048738, session 3/12, 15 Dec 2026).
+                    running=last_started_file(session_text) or last_started_file(progress) or 'no test started'
+                    exc=RuntimeError(f'session {name}:{number} was killed at the {SESSION_TIMEOUT}s cap '
+                                     f'while running {running}')
+                    suite_failures.append((name,number,exc))
+                    print(f'CI session failed: {name} {number}/{total} ({exc})',file=sys.stderr,flush=True)
+                    continue
                 retried=set()
                 named=failed_files(session_text)
                 # A retry needs a file pytest named. Markers with nothing named retried nothing and reported a recovery,
@@ -992,8 +1029,17 @@ def main(root=None):
                 logged=(session_log.read_text(encoding='utf-8',errors='replace')
                         if session_log.exists() else '')
                 # A stubbed run in the contract tests returns its output on the object instead of writing a file.
-                print(session_totals_line(name,number,total,len(group),
-                                          logged or getattr(completed,'stdout','') or ''),flush=True)
+                written=logged or getattr(completed,'stdout','') or ''
+                if logged and not has_pytest_summary(written):
+                    # A log that stops without pytest's closing line is a run that did not finish, whatever the exit code
+                    # says. The file it stopped in is named so the next reader starts there (15 Dec 2026).
+                    running=last_started_file(written) or 'no test started'
+                    exc=RuntimeError(f'session {name}:{number} ended without a pytest summary line, '
+                                     f'last started {running}')
+                    suite_failures.append((name,number,exc))
+                    print(f'CI session failed: {name} {number}/{total} ({exc})',file=sys.stderr,flush=True)
+                    continue
+                print(session_totals_line(name,number,total,len(group),written),flush=True)
         print(f'CI isolation report: {isolated_by_marker} file(s) isolated by marker, '
               f'{len(isolated_on_retry)} isolated on retry',flush=True)
         # The measured seconds per file, written where the workflow can print and upload them: a hosted run is the only

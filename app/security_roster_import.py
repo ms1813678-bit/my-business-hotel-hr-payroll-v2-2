@@ -194,9 +194,7 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
                     issues.append({"row": row_of.get((guard_id, work_date)),
                                    "date": work_date.isoformat(), "month": f"{month[0]:04d}-{month[1]:02d}",
                                    "employee_id": guard_id, "employee_header": found[guard_id],
-                                   "code": "date_outside_the_month",
-                                   "reason": f"date_outside_the_month:{month[0]:04d}-{month[1]:02d}:"
-                                             f"{work_date.strftime('%d/%m/%Y')}"})
+                                   "code": "date_outside_the_month", "reason": "date_outside_the_month"})
     in_month = {work_date for dates in guard_dates.values() for work_date in dates
                 if month is None or (work_date.year, work_date.month) == month}
     for work_date in sorted(in_month):

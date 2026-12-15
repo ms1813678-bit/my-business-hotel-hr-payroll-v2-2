@@ -1515,6 +1515,53 @@ def test_a_file_exported_for_another_month_is_refused_and_a_hand_made_one_only_w
     assert "لم يُتحقق من الشهر" in warned.text
 
 
+def test_a_hand_made_one_sheet_per_guard_file_is_refused_for_a_date_outside_its_month(client, monkeypatch, tmp_path):
+    """The one-sheet-per-guard file names its own month from the dates it carries, so a date outside it is refused even
+    with no export reference - and the sentence must not tell a hand-made file that it was exported (15 Dec 2026)."""
+    from datetime import time
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    from app.main import SessionLocal
+    from app.models import ShiftPattern
+
+    monkeypatch.setattr("app.main.SECURITY_ROSTER_STAGING_DIR", tmp_path / "staging")
+    assert login(client).status_code == 303
+    with SessionLocal.begin() as db:
+        department = Department(name="Security", active=True)
+        db.add(department)
+        db.flush()
+        for index, name in enumerate(("Fayez", "Yasser", "Walid"), start=1):
+            db.add(Employee(code=f"SEC-{index}", full_name=name, fingerprint_id=f"FP-{index}",
+                            department_id=department.id, position="Security", hire_date=date(2024, 1, 1),
+                            basic_salary=Decimal("5000"), daily_hours=Decimal("8"), status="active"))
+        for code, start, end in (("NIGHT", time(0, 0), time(8, 0)), ("MORNING", time(8, 0), time(16, 0)),
+                                 ("EVENING", time(16, 0), time(0, 0))):
+            db.add(ShiftPattern(department_id=department.id, code=code, name=code, start_time=start,
+                                end_time=end, active=True, match_before_minutes=60, match_after_minutes=60))
+
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for name in ("Fayez", "Yasser", "Walid"):
+        sheet = workbook.create_sheet(name)
+        sheet.append(["Date", name])
+        for day in range(1, 32):
+            work_date = date(2027, 1, 1) if (name == "Yasser" and day == 1) else date(2026, 12, day)
+            sheet.append([work_date, "08:00"])
+    payload = BytesIO()
+    workbook.save(payload)
+
+    token = csrf_from(client.get("/security-roster"))
+    refused = client.post(
+        "/security-roster/preview", data={"csrf_token": token},
+        files={"file": ("security.xlsx", payload.getvalue(),
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert refused.status_code == 400, refused.text
+    assert "2026-12" in refused.text and "01/01/2027" in refused.text
+    assert "مُصدَّر" not in refused.text, refused.text
+
+
 def test_security_roster_upload_preview_and_daily_confirmation(client):
     from datetime import time
     from io import BytesIO

@@ -1040,6 +1040,16 @@ def _process_is_alive(pid):
     if sys.platform == 'win32':
         listed = sp.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True)
         return str(pid) in (listed.stdout or '')
+    # A zombie is dead: it has been killed and only its parent has not reaped it yet. os.kill(pid, 0) succeeds for a
+    # zombie, which is why these two tests were red on 5053855e while the grandchild sat in state Z under pid 1.
+    try:
+        with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as handle:
+            state = handle.read().rsplit(')', 1)[1].split()[0]
+        return state != 'Z'
+    except FileNotFoundError:
+        return False
+    except (OSError, IndexError):
+        pass
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -1146,3 +1156,118 @@ def test_the_fixed_cost_before_a_first_test_is_never_a_day(monkeypatch):
     assert runner.fixed_cost_seconds(100, '') is None
     # A real session: the START line is 30 s after the clock was read.
     assert runner.fixed_cost_seconds(10 * 3600, 'START tests/test_x.py::test_y 10:00:30') == 30
+
+
+def test_a_retry_that_fails_alone_stays_red(monkeypatch, tmp_path):
+    """The retry's result was built with exit code 0 whatever the child said, so a file that failed alone counted as a
+    pass: a red session printed "recovered after retry" and went on (measured on 5053855e, 15 Dec 2026)."""
+    import subprocess as sp
+
+    import psycopg
+    from sqlalchemy.engine import make_url
+
+    from scripts import run_ci_suite as runner
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def execute(self, *_a, **_k):
+            return None
+
+    monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: Connection())
+    failing = tmp_path / 'tests' / 'probe_failing.py'
+    failing.parent.mkdir()
+    failing.write_text('def test_this_file_fails():\n    assert False\n', encoding='utf-8')
+    real = runner.run_killing_the_whole_tree
+
+    def only_pytest(args, **kwargs):
+        if args[-1] == 'scripts.initialize_database':
+            return sp.CompletedProcess(args, 0, None, None)
+        return real(args, **kwargs)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', only_pytest)
+    url = make_url('postgresql+psycopg://postgres@127.0.0.1/hotel_test')
+    created = []
+    passed, still_failing = runner.retry_alone(tmp_path, url, 'hotel_test', ['tests/probe_failing.py'], created,
+                                               'postgresql://postgres@127.0.0.1/postgres')
+    assert passed == [], 'a file that fails alone was reported as passing'
+    assert still_failing == ['tests/probe_failing.py'], still_failing
+
+
+def _drive_one_session(monkeypatch, tmp_path, run):
+    """Drive main() over one session of the contract group with a stand-in for the child."""
+    import psycopg
+
+    from scripts import run_ci_suite as runner
+
+    class Cursor:
+        def fetchone(self):
+            return None
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def execute(self, *_a, **_k):
+            return Cursor()
+
+    monkeypatch.setattr(psycopg, 'connect', lambda *a, **k: Connection())
+    monkeypatch.setenv('DATABASE_URL', 'postgresql+psycopg://synthetic@127.0.0.1/hotel_test')
+    real_assignments = runner.assignments
+    real_workflow_files = runner.workflow_files
+    monkeypatch.setattr(runner, 'assignments', lambda root: [('contract_probe_ci', real_assignments(REPO_ROOT)[0][1])])
+    monkeypatch.setattr(runner, 'workflow_files', lambda root: real_workflow_files(REPO_ROOT))
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    return runner
+
+
+def test_a_session_killed_at_the_cap_is_a_named_failure_and_is_never_retried(monkeypatch, tmp_path, capsys):
+    """A session that hit the cap had its last part never run. It was reported as recovered after a retry over an empty
+    failed list, so the head went green with a tenth of the session missing (70aeba8d, run 49464048738, 15 Dec 2026)."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('START tests/test_absence_weight_accrual.py::test_x 10:00:00\n')
+            raise sp.TimeoutExpired(args, kwargs.get('timeout'))
+        return sp.CompletedProcess(args, 0, None, None)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    assert 'killed at the 1500s cap' in printed.err + printed.out, printed
+    assert 'tests/test_absence_weight_accrual.py' in printed.err + printed.out, printed
+    assert 'recovered after retry' not in printed.out + printed.err, 'a capped session was reported as recovered'
+
+
+def test_a_session_with_no_pytest_summary_line_is_a_named_failure(monkeypatch, tmp_path, capsys):
+    """pytest's closing summary is the only line that says a run finished; a log that stops before it is not a pass."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+
+    def run(args, **kwargs):
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('START tests/test_absence_weight_accrual.py::test_x 10:00:00\n')
+            return sp.CompletedProcess(args, 0, None, None)
+        return sp.CompletedProcess(args, 0, None, None)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    assert 'without a pytest summary line' in printed.err + printed.out, printed
