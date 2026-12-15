@@ -284,7 +284,7 @@ jobs:
           $env:DATABASE_URL = $env:DATABASE_URL -replace '/hotel_test$', '/synthetic_cycle_probe'
           python -m scripts.initialize_database
           python -m pytest -v tests/test_return_register_cycle.py
-      - name: Print the Arabic font checks by name on Windows
+      - name: Print the font, PDF and leave-form checks by name on Windows
         # The shard session prints one totals line, so a green run cannot show whether these checks ran or skipped:
         # they skip when pdftotext is missing, and a skip proves nothing. Run on their own with -v, every test name is
         # in the log and a skip is visible. Shard 1 only; the three files take seconds.

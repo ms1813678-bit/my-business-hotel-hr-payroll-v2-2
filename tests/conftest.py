@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy import text
 
 from tests import utf8_read_guard
+from tests.shared_test_db import remove_created_files
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 utf8_read_guard.install()
@@ -331,3 +332,10 @@ def _watch_for_a_stalled_test():
 
 if _HANG_SECONDS:
     threading.Thread(target=_watch_for_a_stalled_test, daemon=True).start()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _remove_the_test_database_files():
+    """A test database file is never deleted while the tests run, and /dev/shm is memory."""
+    yield
+    remove_created_files()

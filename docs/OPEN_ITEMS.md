@@ -1094,11 +1094,3 @@ application under uvicorn and stop it with a signal, not call the shutdown funct
 right place for a process that is not a server, so `app/reports.py` keeps both and forgets its count after writing it.
 `tests/test_font_fallback_shutdown.py` is the shape to copy.
 
-## Note: two files that pass alone and fail in one process
-
-Measured 15 Dec 2026: `tests/test_ci_source_contract.py::test_the_synthetic_register_guard_lets_the_synthetic_name_through`
-fails when `tests/test_routes_security.py` runs before it in the same pytest process, and passes on its own. The cause is
-the reload in `test_routes_security`: the guard reads a setting from a module the reload replaced. Nothing in this batch
-introduced it - the same pair fails with this batch's changes stashed - and neither CI plan runs them together (Linux
-sessions 0 and 5, Windows sessions 1 and 10), so it is a local-order trap rather than a red run. What it needs: the guard
-reads the live module the way `_live_fastapi_apps` in `tests/conftest.py` does, instead of the one it imported first.

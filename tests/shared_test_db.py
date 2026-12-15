@@ -21,6 +21,26 @@ from sqlalchemy.engine import Engine
 # for the shared in-memory connection, and the whole point of the file is a connection per session, not the disk.
 _MEMORY_DIR = Path("/dev/shm")
 
+# Nothing deletes these files while the tests run - measured on 15 Dec 2026: 664 of them left in /dev/shm after a few
+# runs - and /dev/shm is memory, so a session on a small runner can fill it. The session fixture in tests/conftest.py
+# empties this set when the session ends.
+_CREATED = set()
+
+
+def remove_created_files() -> int:
+    """Delete the test database files this process made, and say how many went."""
+    removed = 0
+    for path in list(_CREATED):
+        try:
+            path.unlink()
+            removed += 1
+        except FileNotFoundError:
+            pass
+        except OSError:
+            continue
+        _CREATED.discard(path)
+    return removed
+
 
 def file_backed_engine(directory, name: str = "test.db") -> Engine:
     """One SQLite file per test, with a connection per session."""
@@ -28,6 +48,7 @@ def file_backed_engine(directory, name: str = "test.db") -> Engine:
     path = base / f"{uuid.uuid4().hex}-{name}"
     # A five second busy timeout: a lock held by another connection raises OperationalError with its name instead
     # of waiting, which is what a session killed at the 1500 s cap looked like on Windows (15 Dec 2026).
+    _CREATED.add(path)
     engine = create_engine(f"sqlite:///{path}",
                            connect_args={"check_same_thread": False, "timeout": 5})
 

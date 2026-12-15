@@ -696,19 +696,20 @@ def test_the_synthetic_transition_guard_refuses_by_behaviour(monkeypatch, databa
     """The guard was pinned by text: a test asserted the file contains startswith('synthetic_leave_'), so an added
     `or os.environ.get('ALLOW_ANY_DB')` kept that test green while opening the guard on a real hotel database
     (independent reviewer, 9 Dec 2026). This calls the guard and watches it refuse."""
+    # The module's own settings object, not app.config's: a reload of app.config replaces the object the module
+    # imported, so patching the reloaded one left the guard on its old settings and the test failed only when
+    # test_routes_security ran first in the same process (15 Dec 2026).
     from app import leave_synthetic_transition as module
-    from app.config import settings
-    monkeypatch.setattr(settings, 'app_env', app_env)
-    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', enabled)
+    monkeypatch.setattr(module.settings, 'app_env', app_env)
+    monkeypatch.setattr(module.settings, 'leave_synthetic_transition_enabled', enabled)
     with pytest.raises(ValueError, match='Local synthetic transition is disabled'):
         module._synthetic(_FakeDatabase(database))
 
 
 def test_the_synthetic_transition_guard_allows_the_synthetic_name_it_names(monkeypatch):
     from app import leave_synthetic_transition as module
-    from app.config import settings
-    monkeypatch.setattr(settings, 'app_env', 'test')
-    monkeypatch.setattr(settings, 'leave_synthetic_transition_enabled', True)
+    monkeypatch.setattr(module.settings, 'app_env', 'test')
+    monkeypatch.setattr(module.settings, 'leave_synthetic_transition_enabled', True)
     assert module._synthetic(_FakeDatabase('synthetic_leave_probe')) is None
 
 
@@ -718,22 +719,24 @@ def test_the_synthetic_transition_guard_allows_the_synthetic_name_it_names(monke
     ('synthetic_cycle_probe', 'test', False),
 ])
 def test_the_synthetic_register_guard_refuses_by_behaviour(monkeypatch, database, app_env, enabled):
-    from app.config import settings
-    from app.leave_synthetic_register import consume_synthetic_register
-    monkeypatch.setattr(settings, 'app_env', app_env)
-    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', enabled)
+    from app import leave_synthetic_register as guard
+    monkeypatch.setattr(guard.settings, 'app_env', app_env)
+    monkeypatch.setattr(guard.settings, 'leave_synthetic_register_enabled', enabled)
     with pytest.raises(ValueError, match='Local synthetic register bridge disabled'):
-        consume_synthetic_register(_FakeDatabase(database), operation_id='0' * 64, comparison_id=1,
+        guard.consume_synthetic_register(_FakeDatabase(database), operation_id='0' * 64, comparison_id=1,
                                    employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
                                    reason='synthetic guard probe')
 
 
 def test_the_synthetic_register_guard_lets_the_synthetic_name_through(monkeypatch):
     """Control: the same call on the name the guard names gets past the guard, whatever stops it afterwards."""
-    from app.config import settings
-    from app.leave_synthetic_register import consume_synthetic_register
-    monkeypatch.setattr(settings, 'app_env', 'test')
-    monkeypatch.setattr(settings, 'leave_synthetic_register_enabled', True)
+    # The module's own settings object, not app.config's: test_routes_security reloads app.config, and a module that
+    # did `from app.config import settings` keeps the object it imported, so patching the reloaded one changed nothing
+    # and this test failed only when that file ran first in the same process (15 Dec 2026).
+    from app import leave_synthetic_register as guard
+    consume_synthetic_register = guard.consume_synthetic_register
+    monkeypatch.setattr(guard.settings, 'app_env', 'test')
+    monkeypatch.setattr(guard.settings, 'leave_synthetic_register_enabled', True)
     with pytest.raises(Exception) as caught:
         consume_synthetic_register(_FakeDatabase('synthetic_cycle_probe'), operation_id='0' * 64, comparison_id=1,
                                    employee_id=1, reviewed_digest='0' * 64, human_confirmed=True,
