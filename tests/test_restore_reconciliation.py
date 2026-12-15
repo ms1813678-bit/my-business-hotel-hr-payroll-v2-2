@@ -13,17 +13,16 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, AdminSession, AuditLog, SystemSetting
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 ADMIN_PW = "Guard-Test-Password-123!"
 
 
 @pytest.fixture()
-def factory(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def factory(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_restore_reconciliation.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

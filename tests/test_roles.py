@@ -21,6 +21,7 @@ from app.models import (
     LeaveType,
 )
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 ADMIN_PW = "Guard-Test-Password-123!"
 FINANCE_PW = "Finance-Test-Password-123!"
@@ -28,12 +29,10 @@ ASSISTANT_PW = "Assistant-Test-Password-123!"
 
 
 @pytest.fixture()
-def role_client(monkeypatch):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def role_client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_roles.db")
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with factory() as db:

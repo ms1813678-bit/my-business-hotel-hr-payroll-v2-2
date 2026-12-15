@@ -13,6 +13,7 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import AdminAccount, AdvanceRequest, BackupRun, Department, Employee, SystemSetting
 from app.security import hash_password
+from tests.shared_test_db import file_backed_engine
 
 PASSWORD = "Alerts-Test-Password-123!"
 # Mo's own sentence for a stopped backup (WhatsApp 2026-11-29 18:25, option 3); the generic refusal sentence must
@@ -22,8 +23,10 @@ GENERIC_REFUSAL = "تعذر إكمال العملية."
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, tmp_path):
+    # A file per test, not one shared in-memory connection: the application's own threads share this
+    # factory and their rollback used to wipe the rows a fixture was still writing (tests/shared_test_db.py).
+    engine = file_backed_engine(tmp_path, "test_dashboard_alerts.db")
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     Base.metadata.create_all(bind=engine)
     with session_factory() as db:
