@@ -268,6 +268,18 @@ REASONS: dict[str, tuple[str, str, str]] = {
         "الملف مُصدَّر لشهر {month} وفيه صف بتاريخ {date} خارجه. ارفع ملف الشهر الصحيح.",
         "The file was exported for {month} but has a row dated {date} outside it. Upload the file for the right month.",
         "该文件的导出月份是 {month}，但其中有一行日期 {date} 不在该月内。请上传正确月份的文件。"),
+    "missing_date_for_guard": (
+        "تاريخ ناقص عند حارس: {date} مش موجود في ورقة {employee}. راجع الورقة واعتمد اليوم بعد المراجعة.",
+        "A date is missing for one guard: {date} is not in {employee}'s sheet. Check that sheet and approve the day after review.",
+        "某位保安缺少日期：{date} 不在 {employee} 的工作表中。请核对该工作表并在复核后批准该日。"),
+    "missing_date_in_the_month": (
+        "يوم كامل ناقص من الملف: {date} مش موجود في أي صف. راجع الملف قبل الاعتماد.",
+        "A whole day is missing from the file: {date} has no row. Check the file before approving.",
+        "文件中缺少一整天：{date} 没有任何行。请在批准前核对文件。"),
+    "date_outside_the_month": (
+        "الملف لشهر {month} وفيه تاريخ {date} خارجه. ارفع ملف الشهر الصحيح.",
+        "The file is for {month} but carries the date {date} outside it. Upload the file for the right month.",
+        "该文件属于 {month}，但其中带有不在该月的日期 {date}。请上传正确月份的文件。"),
     "security_roster_no_export_reference": (
         "تنبيه: الملف ليس مُصدَّراً من النظام (لا يوجد مرجع تصدير)، فلم يُتحقق من الشهر.",
         "Note: this file was not exported from the system (no export reference), so its month was not checked.",
@@ -544,6 +556,14 @@ def attendance_reason(exc, language: str) -> str | None:
         return AMBIGUOUS_WITH_NAMES[index].format(names=shown)
     if text == "employee_identifiers_are_ambiguous_for_attendance_import":
         return REASONS["ambiguous_employees"][index]
+    if text.startswith("missing_date_in_the_month:"):
+        return REASONS["missing_date_in_the_month"][index].format(date=text.split(":", 1)[1])
+    if text.startswith("missing_date_for_guard:"):
+        parts = text.split(":")
+        return REASONS["missing_date_for_guard"][index].format(date=parts[1], employee=parts[2])
+    if text.startswith("date_outside_the_month:"):
+        parts = text.split(":")
+        return REASONS["date_outside_the_month"][index].format(month=parts[1], date=parts[2])
     if text.startswith("security_roster_month_mismatch:"):
         parts = text.split(":")
         return REASONS["security_roster_month_mismatch"][index].format(month=parts[1], date=parts[2])

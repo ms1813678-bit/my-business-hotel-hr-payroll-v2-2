@@ -222,3 +222,86 @@ def test_roster_import_accepts_two_active_security_employees():
     result = parse_security_roster_xlsx(data, {"Fayez": 11, "Yasser": 12})
     assert result["status"] == "parsed_for_review"
     assert result["records"][0]["roster"] == {11: time(0, 0), 12: time(12, 0)}
+
+
+def _guard_sheets_bytes(sheets):
+    """A one-sheet-per-guard month file: a header naming one guard beside one date column, then dated rows."""
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        ws.append(["Date", name])
+        for work_date, shift in rows:
+            ws.append([work_date, shift])
+    output = BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
+DECEMBER = [date(2026, 12, day) for day in range(1, 32)]
+
+
+def _december_sheets(drop=None, replace=None, start=None):
+    """Three guards over December, with one date dropped, one replaced, or one guard starting late."""
+    sheets = {}
+    for name in ALIASES:
+        rows = []
+        for work_date in DECEMBER:
+            if drop == (name, work_date):
+                continue
+            if start and name == start[0] and work_date < start[1]:
+                continue
+            if replace and name == replace[0] and work_date == replace[1]:
+                rows.append((replace[2], time(8, 0)))
+                continue
+            rows.append((work_date, time(8, 0)))
+        sheets[name] = rows
+    return _guard_sheets_bytes(sheets)
+
+
+def test_a_date_one_guard_is_missing_is_named_with_the_date_and_the_guard():
+    """A date absent from one guard's sheet used to leave the whole day out of the records with nothing said, so the
+    month read one day short and the preview looked complete (15 Dec 2026)."""
+    parsed = parse_security_roster_xlsx(_december_sheets(drop=("Yasser", date(2026, 12, 2))), ALIASES)
+    named = [issue for issue in parsed["issues"] if issue.get("code") == "missing_date_for_guard"]
+    assert named, parsed["issues"]
+    assert [(issue["date"], issue["employee_header"]) for issue in named] == [("2026-12-02", "Yasser")]
+    assert named[0]["row"] is not None, named[0]
+    assert parsed["status"] == "needs_review"
+    assert len(parsed["records"]) == 30
+
+
+def test_a_date_changed_outside_the_month_is_named_with_the_month_and_the_date():
+    """Changing one guard's date to the next month removed 01/12 from the file and put a January row in a December file.
+    Both are now said out loud, and the January date carries the month the file is for."""
+    parsed = parse_security_roster_xlsx(
+        _december_sheets(replace=("Fayez", date(2026, 12, 1), date(2027, 1, 1))), ALIASES)
+    outside = [issue for issue in parsed["issues"] if issue.get("code") == "date_outside_the_month"]
+    assert outside and outside[0]["date"] == "2027-01-01" and outside[0]["month"] == "2026-12", parsed["issues"]
+    assert outside[0]["reason"] == "date_outside_the_month:2026-12:01/01/2027"
+    missing = [issue for issue in parsed["issues"] if issue.get("code") == "missing_date_for_guard"]
+    assert ("2026-12-01", "Fayez") in [(issue["date"], issue["employee_header"]) for issue in missing]
+
+
+def test_a_guard_who_started_mid_month_is_named_and_does_not_contradict_the_rest():
+    """A new guard has no rows before his first day. That is legitimate, so it is named per date and nothing else in the
+    month is touched: the days after he started carry no issue at all."""
+    parsed = parse_security_roster_xlsx(_december_sheets(start=("Walid", date(2026, 12, 15))), ALIASES)
+    named = [(issue["date"], issue["employee_header"]) for issue in parsed["issues"]
+             if issue.get("code") == "missing_date_for_guard"]
+    assert named == [(f"2026-12-{day:02d}", "Walid") for day in range(1, 15)], named
+    assert parsed["status"] == "needs_review"
+
+
+def test_a_whole_day_erased_from_the_single_grid_is_named_with_the_row_that_follows_it():
+    """The older single-grid layout dates each row, so a deleted row leaves no trace at all: the dates either side are
+    there and the month reads one day short."""
+    rows = [["اليوم", "التاريخ", "Fayez", "Yasser", "Walid"]]
+    for work_date in DECEMBER:
+        if work_date == date(2026, 12, 3):
+            continue
+        rows.append([work_date, work_date, time(8, 0), time(20, 0), "OFF"])
+    parsed = parse_security_roster_xlsx(_workbook_bytes(rows), ALIASES)
+    named = [issue for issue in parsed["issues"] if issue.get("code") == "missing_date_in_the_month"]
+    assert [issue["date"] for issue in named] == ["2026-12-03"], parsed["issues"]
+    assert named[0]["row"] == 4, named[0]

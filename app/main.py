@@ -2719,6 +2719,12 @@ def security_roster_preview(
         seen_dates = [record["work_date"] for record in parsed["records"]]
         seen_dates += [date.fromisoformat(issue["date"]) for issue in parsed["issues"] if issue.get("date")]
         exported_month, outside = check_exported_month(raw, seen_dates)
+        # A one-sheet-per-guard file names its own month from the dates it carries, so a row dated outside it is refused
+        # even when the file carries no export reference to compare against (15 Dec 2026).
+        dated_outside = [issue for issue in parsed["issues"] if issue.get("code") == "date_outside_the_month"]
+        if dated_outside:
+            raise ValueError("security_roster_month_mismatch:" + dated_outside[0]["month"] + ":"
+                             + date.fromisoformat(dated_outside[0]["date"]).strftime("%d/%m/%Y"))
         if outside:
             raise ValueError("security_roster_month_mismatch:" + exported_month.strftime("%Y-%m") + ":"
                              + outside[0].strftime("%d/%m/%Y"))

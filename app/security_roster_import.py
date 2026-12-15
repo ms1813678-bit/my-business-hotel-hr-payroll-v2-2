@@ -63,6 +63,58 @@ def _cell_shift(value):
     return None
 
 
+def _missing_days_in_the_grid(seen_dates, row_rows):
+    """The days between the first and the last date a grid sheet carries that have no row, and the row that follows them.
+
+    A grid sheet dates each row, so a day with no row is invisible: the reader cannot tell a deleted row from a month that
+    is one day shorter. Naming the gap, and the row it left, is what makes the deletion visible (15 Dec 2026).
+    """
+    if len(seen_dates) < 2:
+        return []
+    ordered = sorted(seen_dates)
+    missing = []
+    day = ordered[0]
+    while day <= ordered[-1]:
+        if day not in seen_dates:
+            following = next((other for other in ordered if other > day), None)
+            missing.append((day, row_rows.get(following)))
+        day = date.fromordinal(day.toordinal() + 1)
+    return missing
+
+
+def _file_month(guard_dates):
+    """The (year, month) a one-sheet-per-guard file covers: the month most of its dated rows fall in.
+
+    The reader is given no month of its own, and the sheets do not say one; the dates they carry are the evidence. A file
+    that is a single day, or one with no dated rows at all, has no month to compare against and returns None.
+    """
+    counts = {}
+    for dates in guard_dates.values():
+        for work_date in dates:
+            key = (work_date.year, work_date.month)
+            counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        return None
+    return max(sorted(counts), key=lambda key: counts[key])
+
+
+def _nearest_row(row_of, guard_id, work_date, in_month):
+    """The row in this guard's sheet where the missing date belongs: the next dated row, else the one before it.
+
+    A date that is simply absent has no row of its own. Naming the row the guard's own sheet jumps over is what lets HR
+    find the gap in the sheet rather than hunt for it.
+    """
+    later = [(day, row_of[(guard_id, day)]) for day in in_month
+             if day > work_date and (guard_id, day) in row_of]
+    if later:
+        return min(later)[1]
+    earlier = [(day, row_of[(guard_id, day)]) for day in in_month
+               if day < work_date and (guard_id, day) in row_of]
+    if earlier:
+        return max(earlier)[1]
+    return None
+
+
 def _per_guard_sheets(workbook, aliases, sheet_name=None):
     """The month file that carries one sheet per guard, or None when the file is the older single grid.
 
@@ -74,6 +126,8 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
     sheets = [workbook[sheet_name]] if sheet_name else workbook.worksheets
     found = {}
     rows = {}
+    row_of = {}
+    guard_dates = {}
     issues = []
     for sheet in sheets:
         header_row = None
@@ -125,8 +179,34 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
                                "reason": "missing_or_invalid_shift_value"})
                 continue
             rows.setdefault(work_date, {})[guard_id] = shift
+            row_of[(guard_id, work_date)] = row_idx
+            guard_dates.setdefault(guard_id, set()).add(work_date)
     if len(found) != len(set(aliases.values())):
         return None
+    # A date a guard is missing used to leave the day out of the records with nothing said: a whole day vanished from
+    # the month and the preview still read as complete (15 Dec 2026). Every date the file covers is now accounted for
+    # per guard, and a date outside the month it covers is named with that month.
+    month = _file_month(guard_dates)
+    if month is not None:
+        for guard_id, dates in guard_dates.items():
+            for work_date in sorted(dates):
+                if (work_date.year, work_date.month) != month:
+                    issues.append({"row": row_of.get((guard_id, work_date)),
+                                   "date": work_date.isoformat(), "month": f"{month[0]:04d}-{month[1]:02d}",
+                                   "employee_id": guard_id, "employee_header": found[guard_id],
+                                   "code": "date_outside_the_month",
+                                   "reason": f"date_outside_the_month:{month[0]:04d}-{month[1]:02d}:"
+                                             f"{work_date.strftime('%d/%m/%Y')}"})
+    in_month = {work_date for dates in guard_dates.values() for work_date in dates
+                if month is None or (work_date.year, work_date.month) == month}
+    for work_date in sorted(in_month):
+        for guard_id, title in found.items():
+            if work_date in guard_dates.get(guard_id, set()):
+                continue
+            issues.append({"row": _nearest_row(row_of, guard_id, work_date, in_month),
+                           "date": work_date.isoformat(), "employee_id": guard_id, "employee_header": title,
+                           "code": "missing_date_for_guard",
+                           "reason": f"missing_date_for_guard:{work_date.strftime('%d/%m/%Y')}:{title}"})
     records = [{"work_date": work_date, "roster": roster}
                for work_date, roster in sorted(rows.items()) if len(roster) == len(found)]
     return {
@@ -134,7 +214,7 @@ def _per_guard_sheets(workbook, aliases, sheet_name=None):
         "employee_headers": {employee_id: title for employee_id, title in found.items()},
         "records": records,
         "issues": issues,
-        "status": "parsed_for_review" if records else "needs_review",
+        "status": "needs_review" if issues else "parsed_for_review",
         "layout": "one_sheet_per_guard",
     }
 
@@ -257,6 +337,7 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
             records = []
             issues = []
             seen_dates = set()
+            row_rows = {}
             for row_idx, row in enumerate(
                 sheet.iter_rows(min_row=header_row + 1, values_only=True),
                 start=header_row + 1,
@@ -274,6 +355,7 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                                    "reason": "duplicate_date"})
                     continue
                 seen_dates.add(work_date)
+                row_rows[work_date] = row_idx
                 roster = {}
                 for employee_id, col_idx in employee_cols.items():
                     value = row[col_idx] if col_idx < len(row) else None
@@ -286,6 +368,12 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
                         roster[employee_id] = shift
                 if len(roster) == len(employee_cols):
                     records.append({"work_date": work_date, "roster": roster})
+            # A day whose row is simply gone leaves no trace at all in a grid: the dates either side of it are there and
+            # the month reads as one day shorter. Every day between the first and last date the sheet carries is named.
+            for missing_date, missing_row in _missing_days_in_the_grid(seen_dates, row_rows):
+                issues.append({"row": missing_row, "date": missing_date.isoformat(),
+                               "code": "missing_date_in_the_month",
+                               "reason": f"missing_date_in_the_month:{missing_date.strftime('%d/%m/%Y')}"})
             if not records and not issues:
                 empty_header_result = {
                     "sheet_name": sheet.title,
