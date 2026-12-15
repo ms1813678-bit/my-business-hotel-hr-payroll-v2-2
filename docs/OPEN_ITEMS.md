@@ -1094,3 +1094,17 @@ application under uvicorn and stop it with a signal, not call the shutdown funct
 right place for a process that is not a server, so `app/reports.py` keeps both and forgets its count after writing it.
 `tests/test_font_fallback_shutdown.py` is the shape to copy.
 
+
+## Lesson: a reloaded module leaves every `from ... import` holding the old object
+
+Measured 15 Dec 2026, twice in one night. `tests/test_routes_security.py` reloads `app.config` to test a production
+configuration, and `importlib.reload` fills the existing module object with a new `settings` instance. Any module that did
+`from app.config import settings` keeps the object it imported at its own import time, so after the reload there are two
+settings objects and the guard reads the one nobody patched. Four guard tests in `tests/test_ci_source_contract.py`
+asserted against a guard they had not configured: they passed alone and failed when that file ran first in the same
+process.
+
+The rule: a test that changes a setting patches the settings object of the module it is exercising
+(`module.settings`), not `app.config.settings`, because only the first is guaranteed to be the one the code reads. The
+same trap waits for any other setting a reload replaces - the 401 handler's environment, the app environment, the
+synthetic-register flags. A test that reads a module attribute through a second import is the symptom to look for.
