@@ -92,11 +92,17 @@ def build_security_day_proposal(roster, shift_patterns):
     assignments = []
     for employee_id, start in working:
         end = windows[start]
-        matches = [
-            pattern for pattern in shift_patterns
-            if _pattern_time(pattern["start_time"]) == start
-            and _pattern_time(pattern["end_time"]) == end
-        ]
+        # A stored pattern with no start or end time cannot match any shift, and reading it used to raise out of this
+        # function: the day answered 500 instead of going to review (review 6, 16 Dec 2026).
+        matches = []
+        for pattern in shift_patterns:
+            try:
+                pattern_start = _pattern_time(pattern["start_time"])
+                pattern_end = _pattern_time(pattern["end_time"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if pattern_start == start and pattern_end == end:
+                matches.append(pattern)
         if len(matches) != 1:
             issues.append(
                 f"shift_pattern_resolution_{'missing' if not matches else 'ambiguous'}:"

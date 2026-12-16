@@ -190,7 +190,15 @@ def _choice_text(field, language: str) -> str:
 def _png_size(data: bytes) -> tuple[int, int]:
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("logo is not a PNG")
-    return struct.unpack(">II", data[16:24])
+    # A file cut after its signature carries no header: unpacking past its end raised struct.error, which is not a
+    # refusal the screen knows, so the upload answered 500 instead of saying the logo is not a usable PNG
+    # (review D20, 16 Dec 2026).
+    if len(data) < 24:
+        raise ValueError("logo is not a PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    if not width or not height:
+        raise ValueError("logo is not a PNG")
+    return width, height
 
 
 def _logo_xml(rid: str, size_emu: int) -> str:

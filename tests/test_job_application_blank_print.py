@@ -183,3 +183,24 @@ def test_no_validation_or_role_api_remains():
     public = {n for n in dir(fja) if not n.startswith("_")}
     assert not public & {"validate_section", "normalize", "visible_sections", "can_edit", "MESSAGES"}
     assert not hasattr(fja.Field, "required") and "required" not in fja.Field.__dataclass_fields__
+
+def test_a_truncated_logo_is_a_refusal_not_a_server_error(tmp_path):
+    """A logo cut after its signature reached `struct.unpack` and the print answered 500 (review D20, 16 Dec 2026)."""
+    import pytest as _pytest
+
+    from app.forms_job_application import build_blank_form
+
+    truncated = tmp_path / "logo.png"
+    truncated.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8)      # 16 bytes: signature and part of the header
+    with _pytest.raises(ValueError, match="logo is not a PNG"):
+        build_blank_form("ar", logo_path=truncated)
+
+    empty_header = tmp_path / "zero.png"
+    empty_header.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + b"\x00" * 8)
+    with _pytest.raises(ValueError, match="logo is not a PNG"):
+        build_blank_form("ar", logo_path=empty_header)
+
+    not_a_png = tmp_path / "logo.bin"
+    not_a_png.write_bytes(b"not a png at all, just bytes")
+    with _pytest.raises(ValueError, match="logo is not a PNG"):
+        build_blank_form("ar", logo_path=not_a_png)

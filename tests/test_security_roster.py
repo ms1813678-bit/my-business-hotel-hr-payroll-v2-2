@@ -259,3 +259,21 @@ def test_three_guards_with_one_off_the_two_working_run_twelve_hour_shifts():
     result = build_security_day_proposal({"a": "08:00", "b": "20:00", "c": "OFF"}, PATTERNS)
     assert result["status"] == "ready_for_admin_review"
     assert {item["duration_hours"] for item in result["assignments"]} == {12}
+
+def test_a_shift_pattern_with_no_start_time_sends_the_day_to_review_instead_of_raising():
+    """Reading a stored pattern with a missing time raised out of the proposal and the day answered 500
+    (review 6, 16 Dec 2026)."""
+    from datetime import time
+
+    from app.security_roster import build_security_day_proposal
+
+    patterns = [
+        {"id": 1, "start_time": None, "end_time": time(8, 0)},
+        {"id": 2, "start_time": time(8, 0), "end_time": None},
+        {"id": 3, "start_time": time(0, 0), "end_time": time(8, 0)},
+        {"id": 4, "start_time": time(8, 0), "end_time": time(16, 0)},
+        {"id": 5, "start_time": time(16, 0), "end_time": time(0, 0)},
+    ]
+    proposal = build_security_day_proposal({11: "00:00", 12: "08:00", 13: "16:00"}, patterns)
+    assert proposal["status"] == "ready_for_admin_review", proposal
+    assert [item["shift_pattern_id"] for item in proposal["assignments"]] == [3, 4, 5]
