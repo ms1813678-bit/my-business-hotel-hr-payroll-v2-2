@@ -755,8 +755,12 @@ def pull_items(connection: Connection, *, role: str, since_counter: int,
         # Same rule as the reference engine: the snapshot carries the tombstones, so a device that still holds a record
         # main deleted lets go of it without replaying the whole log (I9).
         with _session(connection) as db:
-            deleted = db.execute(text(
-                "SELECT entity, uid FROM sync_change_log WHERE op = 'delete'")).all()
+            logged = db.execute(text("SELECT DISTINCT entity, uid FROM sync_change_log")).all()
+        # A delete ROW in the log is not a deleted record: a device's delete that main refused as a conflict is imported
+        # into the log too, and sending it as a tombstone removed a record from a device that main still holds
+        # (delete_vs_edit, product engine, 16 Dec 2026). A record is deleted when main has no live row for it.
+        deleted = sorted((entity, uid) for entity, uid in logged
+                         if store.row_for_uid(connection, entity, uid) is None)
         for entity, uid in deleted:
             items.append({"counter": 0, "op": "delete", "entity": entity, "uid": uid,
                           "field": "", "new": None, "main_time": None, "main_device": "main"})
