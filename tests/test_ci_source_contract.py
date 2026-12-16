@@ -1416,3 +1416,80 @@ def test_a_failed_migration_fails_the_session_by_name_with_its_reason(monkeypatc
         assert 'migration failed with exit 1' in text, text
         assert reason.splitlines()[-1][:60] in text, text
         assert 'Traceback' not in text, 'the migration failure arrived as a traceback instead of a named session failure'
+
+def test_a_session_whose_child_returns_a_non_zero_code_is_a_named_failure(monkeypatch, tmp_path, capsys):
+    """The child's exit code is the session's verdict. It stopped being read when the pipe wait was fixed, so a session
+    whose files failed printed its totals and the run went on as if it had passed (16 Dec 2026)."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+
+    def run(args, **kwargs):
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('FAILED tests/test_absence_weight_accrual.py::test_x - AssertionError: 1 != 2\n'
+                         '=================== 1 failed, 12 passed, 1 skipped in 40.00s ===================\n')
+            return sp.CompletedProcess(args, 1, None, None)
+        return sp.CompletedProcess(args, 0, None, None)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    text = printed.out + printed.err
+    assert 'CI session failed: contract_probe_ci 1/' in text, text
+    assert 'tests/test_absence_weight_accrual.py' in text, 'the failing file must be named'
+
+
+def test_a_session_whose_own_totals_count_a_failure_is_a_named_failure(monkeypatch, tmp_path, capsys):
+    """A child that returns zero while its own summary counts failures is red too: on 64d9a0be the shard's totals line
+    said `2 failed` and the job concluded success (16 Dec 2026)."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+
+    def run(args, **kwargs):
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('FAILED tests/test_absence_weight_accrual.py::test_x - AssertionError: 1 != 2\n'
+                         '=================== 2 failed, 2037 passed, 21 skipped in 900.00s ===================\n')
+            return sp.CompletedProcess(args, 0, None, None)
+        return sp.CompletedProcess(args, 0, None, None)
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    printed = capsys.readouterr()
+    text = printed.out + printed.err
+    assert '2 failed' in text, text
+
+
+def test_a_file_that_still_fails_alone_after_a_collision_is_named_on_the_non_zero_path(monkeypatch, tmp_path, capsys):
+    """The collision retry must run when the child returns non-zero, not only from the exception branch: with no
+    exception raised it never ran and every run reported `0 isolated on retry` (16 Dec 2026)."""
+    import subprocess as sp
+
+    runner = _drive_one_session(monkeypatch, tmp_path, None)
+    retried = []
+
+    def run(args, **kwargs):
+        handle = kwargs.get('stdout_handle')
+        if handle is not None:
+            handle.write('FAILED tests/test_absence_weight_accrual.py::test_x - psycopg.errors.UniqueViolation: '
+                         'duplicate key value violates unique constraint "uq_x"\n'
+                         '=================== 1 failed, 12 passed in 40.00s ===================\n')
+            return sp.CompletedProcess(args, 1, None, None)
+        return sp.CompletedProcess(args, 0, None, None)
+
+    def retry_alone(*args, **kwargs):
+        retried.append(args)
+        return [], ['tests/test_absence_weight_accrual.py']
+
+    monkeypatch.setattr(runner, 'run_killing_the_whole_tree', run)
+    monkeypatch.setattr(runner, 'retryable_files', lambda root, files: (list(files), []))
+    monkeypatch.setattr(runner, 'retry_alone', retry_alone)
+    with pytest.raises(RuntimeError, match='CI suite failed in sessions: contract_probe_ci:1'):
+        runner.main(tmp_path)
+    assert retried, 'the collision retry never ran on the non-zero exit path'
+    printed = capsys.readouterr()
+    assert 'files still failing alone: tests/test_absence_weight_accrual.py' in printed.out + printed.err

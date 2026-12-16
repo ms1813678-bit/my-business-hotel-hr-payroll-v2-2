@@ -246,3 +246,26 @@ def test_unavailable_plan_model_uses_requested_language(monkeypatch, language):
     with pytest.raises(RuntimeError, match="Unavailable:" + language):
         ai_agent._json_plan("q", {}, language)
     assert seen == [language]
+
+def test_d16_the_ai_edit_validates_the_national_id_and_takes_it_written_as_text():
+    """The reviewer's item does not reproduce: the AI edit path refuses an invalid Egyptian id.
+
+    What it did refuse was a valid id written as text, because the plan validator read `national_id` as a database id
+    and demanded an integer. Both forms are accepted now and the employee path still refuses a wrong id (16 Dec 2026).
+    """
+    validate_plan_values({"action": "edit_employee", "employee_id": 1, "national_id": "29803100101234"})
+    validate_plan_values({"action": "edit_employee", "employee_id": 1, "national_id": 29803100101234})
+    with pytest.raises(ValueError):
+        validate_plan_values({"action": "edit_employee", "employee_id": 1, "national_id": "not a number"})
+
+    class E:
+        id = 1; department_id = 1; branch_id = None; nationality = "egyptian"; national_id = None
+        full_name = "X"; position = "p"; basic_salary = 1; daily_hours = 8; phone = None; address = None
+        fingerprint_id = None
+
+    class DB:
+        def get(self, m, pk): return E()
+        def add(self, x): pass
+
+    with pytest.raises(ValueError, match='الرقم القومي'):
+        ai_agent.execute_plan({"action": "edit_employee", "employee_id": 1, "national_id": "123"}, "a", db=DB())

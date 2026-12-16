@@ -959,11 +959,15 @@ def main(root=None):
                     raise RuntimeError('Fresh isolated CI databases required; name already exists.')
             for database,_,_,_,_ in sessions:
                 db.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(database)));created.append(database)
+        # One stamp for this run: a second run in the same tree used to write over the first one's session logs, so the
+        # 140-file session that failed could not be read afterwards and the two tests it failed in had no names
+        # (16 Dec 2026).
+        run_stamp=time.strftime('%Y%m%d-%H%M%S')
         for database,name,number,group,total in sessions:
             # The session writes straight to a file instead of into this process's memory: a session killed at the
             # cap used to say only "11/12", and the log could not name the file it died in. The file survives the
             # kill, and the tail printed below names the last test that started (15 Dec 2026).
-            session_log=root/f'ci-session-{name}-{number}.log'
+            session_log=root/f'ci-session-{name}-{number}-{run_stamp}.log'
             # pytest buffers a test's own output and loses it when the process is ended abruptly, so the tests append
             # the line they start on to a second file; the harness caps one test so a stall names itself instead of
             # eating the session (15 Dec 2026).
@@ -996,6 +1000,7 @@ def main(root=None):
             # its first test - process start, database create, migration. The plan needs that number separately from
             # the tests, because 655 of shard 2's 704 sessions ran a single file (15 Dec 2026).
             fixed_from=time_of_day()
+            retried=set()
             try:
                 with session_log.open('w',encoding='utf-8',errors='replace') as handle:
                     # The same tree kill: a pytest child that leaves a helper running keeps the log handle open and the
@@ -1088,6 +1093,33 @@ def main(root=None):
                     running=last_started_file(written) or 'no test started'
                     exc=RuntimeError(f'session {name}:{number} ended without a pytest summary line, '
                                      f'last started {running}')
+                    suite_failures.append((name,number,exc))
+                    print(f'CI session failed: {name} {number}/{total} ({exc})',file=sys.stderr,flush=True)
+                    continue
+                counts=session_totals(written)
+                if completed.returncode!=0 or counts['failed'] or counts['errors']:
+                    # Two separate signals, neither a substitute for the other. The child's exit code was never read
+                    # after the pipe fix, so a session whose files failed read green and every later verdict was built
+                    # on it; and a session can count failures while its child returns zero, which is exactly what a
+                    # green 3/3 job with `2 failed` in its own totals line looked like (16 Dec 2026).
+                    named=failed_files(written)
+                    detail=(f'exit {completed.returncode}, {counts["failed"]} failed, {counts["errors"]} error(s)'
+                            + (f'; files: {", ".join(named)}' if named else ''))
+                    if named and any(marker in written for marker in COLLISION_MARKERS):
+                        try:
+                            retried_now,still_failing=retry_alone(root,url,database,named,created,admin)
+                        except RuntimeError as retry_error:
+                            suite_failures.append((name,number,retry_error))
+                            print(f'CI session failed: {name} {number}/{total} ({retry_error})',file=sys.stderr,flush=True)
+                            continue
+                        retried.update(retried_now)
+                        isolated_on_retry.extend(retried_now)
+                        if not still_failing:
+                            print(f'CI session recovered after retry: {name} {number}/{total} '
+                                  f'({len(retried_now)} file(s) passed alone)',flush=True)
+                            continue
+                        detail=f'files still failing alone: {", ".join(still_failing)}'
+                    exc=RuntimeError(f'session {name}:{number} failed ({detail})')
                     suite_failures.append((name,number,exc))
                     print(f'CI session failed: {name} {number}/{total} ({exc})',file=sys.stderr,flush=True)
                     continue

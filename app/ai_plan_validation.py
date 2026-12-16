@@ -22,6 +22,16 @@ def validate_plan_values(plan, language='ar'):
             if value is not None and (type(value) is not str or not value.strip() or len(value.strip()) > 50):
                 raise LocalizedValueError(message, language)
             continue
+        if key == 'national_id':
+            # The national id is a fourteen-digit number a person writes as text, not a database id. The `_id` rule
+            # below read it as one, so a valid Egyptian id given as text was refused as an invalid command value and
+            # the AI could not record it at all; its own check stays in the employee paths (16 Dec 2026).
+            if value is not None and not (
+                (type(value) is int and value >= 1)
+                or (type(value) is str and value.strip().isdigit())
+            ):
+                raise LocalizedValueError(message, language)
+            continue
         if key.endswith('_id') and value is not None and (type(value) is not int or value < 1):
             raise LocalizedValueError(message, language)
         if key in {'amount', 'basic_salary', 'daily_hours', 'balance_days', 'charged_days'} and value is not None:
