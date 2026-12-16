@@ -230,3 +230,47 @@ def test_the_leave_is_counted_in_the_month_it_moved_to_not_the_month_it_came_fro
     open_month = first_of_month(today)
     assert absence_leave_conflicts(db, item, run_for(open_month)), "the moved leave belongs to the open month"
     assert not absence_leave_conflicts(db, item, run_for(closed_month)), "it is no longer read in the closed month"
+
+def test_two_leaves_moved_into_the_same_month_are_caught_not_stacked(draft_db):
+    """Two retroactive entries about different months land on the same days of the open month: the second is kept on
+    its own dates and shown for review instead of sitting silently on top of the first (16 Dec 2026)."""
+    from app.open_month import first_of_month, today_cairo
+
+    db, employee, types = draft_db
+    today = today_cairo()
+    open_month = first_of_month(today)
+    first_closed = date(today.year, 1, 1) if today.month > 2 else date(today.year - 1, 1, 1)
+    second_closed = date(first_closed.year, 2, 1)
+    moved = (date(open_month.year, open_month.month, 10), date(open_month.year, open_month.month, 12))
+    first = command(db, employee, types[0], start_date=date(first_closed.year, first_closed.month, 10),
+                    end_date=date(first_closed.year, first_closed.month, 12), charged_days=Decimal('3'))
+    assert (first.start_date, first.end_date) == moved
+    second_original = (date(second_closed.year, second_closed.month, 10),
+                       date(second_closed.year, second_closed.month, 12))
+    second = command(db, employee, types[0], start_date=second_original[0], end_date=second_original[1],
+                     charged_days=Decimal('3'))
+    assert (second.start_date, second.end_date) == second_original, "the colliding entry keeps its own dates"
+    db.flush()
+    conflicts = db.scalars(select(AuditLog).where(AuditLog.action == "leave_retroactive_dates_conflict")).all()
+    assert [row.entity_id for row in conflicts] == [str(second.id)]
+
+
+def test_a_leave_that_crossed_a_month_boundary_is_kept_as_one_block_and_marked_for_review(draft_db):
+    """28/11 to 03/12 moved into the open month sits as one block of the same length, so the days it charges are not the
+    days it was about. It is kept, and said out loud for review (parent's call, 16 Dec 2026; docs/OPEN_ITEMS.md)."""
+    from app.open_month import first_of_month, today_cairo
+
+    db, employee, types = draft_db
+    today = today_cairo()
+    open_month = first_of_month(today)
+    closed = date(today.year, 1, 1) if today.month > 2 else date(today.year - 1, 1, 1)
+    start = date(closed.year, closed.month, 28)
+    end = date(closed.year + (closed.month == 12), closed.month % 12 + 1, 3)
+    record = command(db, employee, types[0], start_date=start, end_date=end, charged_days=Decimal('6'))
+    length = (end - start).days
+    assert (record.end_date - record.start_date).days == length, "the block keeps its length"
+    assert (record.start_date.year, record.start_date.month) == (open_month.year, open_month.month)
+    db.flush()
+    reviews = db.scalars(select(AuditLog).where(AuditLog.action == "leave_retroactive_cross_month_review")).all()
+    assert [row.entity_id for row in reviews] == [str(record.id)]
+    assert 'across a month boundary' in reviews[0].reason

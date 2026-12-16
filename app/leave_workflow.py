@@ -115,7 +115,10 @@ def create_leave_draft(
     from app.open_month import place_month
     target_month, retroactive_for_month = place_month(db, start_date)
     clash = None
+    crossed_month = False
     if retroactive_for_month is not None:
+        crossed_month = (start_date.month, start_date.year) != (end_date.month, end_date.year)
+        original_start, original_end = start_date, end_date
         moved_start, moved_end = same_days_in_month(start_date, end_date, target_month)
         if (moved_start, moved_end) != (start_date, end_date):
             clash = db.scalar(select(LeaveRecord.id).where(
@@ -146,6 +149,16 @@ def create_leave_draft(
                         reason=(f"The entry for {retroactive_for_month.strftime('%m/%Y')} would move to "
                                 f"{moved_start.strftime('%d/%m/%Y')} - {moved_end.strftime('%d/%m/%Y')} and overlaps "
                                 f"leave record {clash}; it stays on its own dates and needs review.")))
+    if crossed_month and retroactive_for_month is not None and clash is None:
+        # The leave ran across a month boundary and now sits inside one month as a block of the same length, so the
+        # days it charges are not the days it was about. Kept, not refused, and said out loud for review
+        # (16 Dec 2026, known limit recorded in docs/OPEN_ITEMS.md).
+        db.add(AuditLog(actor=actor, action="leave_retroactive_cross_month_review", entity_type="leave_record",
+                        entity_id=str(record.id),
+                        reason=(f"The leave ran from {original_start.strftime('%d/%m/%Y')} to "
+                                f"{original_end.strftime('%d/%m/%Y')} across a month boundary and now sits on "
+                                f"{start_date.strftime('%d/%m/%Y')} - {end_date.strftime('%d/%m/%Y')} with the same "
+                                f"length; the days it charges changed and need review.")))
     return record
 
 

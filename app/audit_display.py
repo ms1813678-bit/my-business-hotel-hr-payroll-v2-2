@@ -439,6 +439,7 @@ ACTION_LABELS.update({
     'leave_overdraft_approved': 'الموافقة على خصم يتجاوز الرصيد',
     # A retroactive entry whose moved dates collide with another leave: it stays on its own dates and needs review.
     'leave_retroactive_dates_conflict': 'إجازة بأثر رجعي تواريخها بعد التحريك تتعارض مع إجازة أخرى',
+    'leave_retroactive_cross_month_review': 'إجازة بأثر رجعي كانت بتعدّي حدود الشهر وتحتاج مراجعة',
     'leave_policy_version_saved': 'حفظ نسخة سياسة الإجازات',
     'leave_reconciliation_approved': 'اعتماد مطابقة الإجازات',
     'leave_reconciliation_assertions_recorded': 'تسجيل إقرارات مطابقة الإجازات',

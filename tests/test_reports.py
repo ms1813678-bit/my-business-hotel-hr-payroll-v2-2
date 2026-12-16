@@ -532,3 +532,43 @@ def test_a_count_prints_plain_and_money_keeps_its_separator():
         text = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, text=True, check=True).stdout
     assert "1235" in text
     assert "1,235" not in text
+
+def test_the_leave_sheet_says_which_month_a_retroactive_entry_was_about():
+    """A moved entry prints the month it was really about beside its new dates, and an ordinary entry prints nothing."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as db:
+            department = Department(name="Synthetic")
+            db.add(department)
+            db.flush()
+            employee = Employee(code="RPT-1", full_name="Synthetic One", department_id=department.id,
+                                position="Testing", hire_date=date(2020, 1, 1), status="active",
+                                basic_salary=Decimal("100"), daily_hours=Decimal("8"))
+            kind = LeaveType(code="annual", name_ar="سنوية", name_en="Annual", active=True)
+            db.add_all([employee, kind])
+            db.flush()
+            db.add_all([
+                LeaveRecord(employee_id=employee.id, leave_type_id=kind.id, start_date=date(2026, 10, 10),
+                            end_date=date(2026, 10, 12), calendar_days=3, charged_days=Decimal("3"),
+                            reason="Moved", status="draft", created_by="hr",
+                            retroactive_for_month=date(2026, 9, 1)),
+                LeaveRecord(employee_id=employee.id, leave_type_id=kind.id, start_date=date(2026, 10, 20),
+                            end_date=date(2026, 10, 20), calendar_days=1, charged_days=Decimal("1"),
+                            reason="Ordinary", status="draft", created_by="hr"),
+            ])
+            db.commit()
+            content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31))
+        workbook = load_workbook(BytesIO(content))
+        sheet = workbook["Leave"]
+        header_row = next(row for row in range(1, 6)
+                          if "Employee code" in [cell.value for cell in sheet[row]])
+        headers = [cell.value for cell in sheet[header_row]]
+        assert "Retroactive for month" in headers, headers
+        column = headers.index("Retroactive for month") + 1
+        by_reason = {sheet.cell(row, headers.index("Reason") + 1).value: sheet.cell(row, column).value
+                     for row in range(header_row + 1, sheet.max_row + 1)}
+        assert by_reason["Moved"] == "2026-09", by_reason
+        assert by_reason["Ordinary"] in (None, ""), by_reason
+    finally:
+        engine.dispose()

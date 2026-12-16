@@ -1220,3 +1220,12 @@ older that CHECK cannot be created and the upgrade stops. Recorded as a known li
 There is one migration head, `0156_leave_retroactive_month`. tests/test_migration_logging.py proves it end to end: an empty
 database is upgraded to head and `alembic_version` carries exactly that one revision, so a fresh install has no ambiguity
 to resolve.
+## A retroactive leave that ran across a month boundary
+
+A leave entry about a month past its cutoff moves into the open month and keeps the same days of the month, with its
+length unchanged (16 Dec 2026). When the leave ran across a month boundary — 28 November to 3 December, say — the moved
+block sits wholly inside the open month, so the days it charges are not the days it was about. The record is kept as one
+block of the same length and marked for review on the leave screen, with the original range and the new one written into
+the audit row (`leave_retroactive_cross_month_review`). Keeping the shape across the boundary was considered and set aside
+by the owner: one block with its length preserved, said out loud, is the behaviour to hold until a real leave of that
+shape needs something better.

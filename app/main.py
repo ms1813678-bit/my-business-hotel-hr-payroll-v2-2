@@ -3222,6 +3222,13 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 AuditLog.action == "leave_retroactive_dates_conflict").order_by(AuditLog.id)).all():
             if str(entity_id).isdigit():
                 retroactive_conflicts[int(entity_id)] = reason
+        # A leave that ran across a month boundary and was moved into one month as a block of the same length charges
+        # days it was not about; it is kept and shown for review (16 Dec 2026, docs/OPEN_ITEMS.md).
+        cross_month_reviews = {}
+        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
+                AuditLog.action == "leave_retroactive_cross_month_review").order_by(AuditLog.id)).all():
+            if str(entity_id).isdigit():
+                cross_month_reviews[int(entity_id)] = reason
         from app.leave_sick_counter_view import sick_counter_by_employee
         sick_year = today_cairo()
         sick_counter = sick_counter_by_employee(db, [e.id for e in employees], sick_year)
@@ -3248,6 +3255,7 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                 "after_confirm": after_confirm, "before_confirm": before_confirm, "negative_after": negative_after,
                 "overdraft_reasons": overdraft_reasons,
                 "retroactive_conflicts": retroactive_conflicts,
+                "cross_month_reviews": cross_month_reviews,
                 "transactions": transactions,
                 "csrf_token": get_csrf_token(request),
                 "error": request.query_params.get("error"),

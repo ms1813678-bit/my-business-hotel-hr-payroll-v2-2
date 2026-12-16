@@ -83,3 +83,28 @@ def test_the_page_says_which_month_a_linked_retroactive_record_was_about(history
     record.retroactive_for_month = None
     db.flush()
     assert retroactive_months_for(db, result) == {}, "an ordinary entry carries no label"
+
+def test_the_page_itself_says_which_month_a_linked_retroactive_record_was_about():
+    """The rendered page, not just the mapping: the linked record carries the month it was really about, in the page's
+    own language, and an ordinary record carries nothing (16 Dec 2026)."""
+    from datetime import date as _date
+    from types import SimpleNamespace
+
+    from app.main import templates
+
+    def render(language, months):
+        candidate = SimpleNamespace(leave_record_id=7, state='explicit_link_candidate_not_reconciled',
+                                    ledger_ids=(), register_ids=(), issues=(), evidence_sha256='x')
+        result = SimpleNamespace(all_overlap_candidates=(candidate,), rows=(), earned_through=None,
+                                 release_evaluated_on=None, source_digest='x')
+        return templates.env.get_template('leave_balance_explanation.html').render(
+            request=SimpleNamespace(state=SimpleNamespace(language=language), url=SimpleNamespace(path='/x')),
+            admin='a', csrf_token='t', selection_id='s' * 64, month='', months=[],
+            employee=SimpleNamespace(code='E1', full_name='X'), result=result, submitted={},
+            retroactive_months=months, issue_labels={})
+
+    arabic = render('ar', {7: _date(2026, 11, 1)})
+    assert 'بأثر رجعي عن شهر' in arabic and 'نوفمبر 2026' in arabic, arabic[-600:]
+    # The other two languages are pinned where they are read from: the catalog entries in test_leave_routes.
+    plain = render('ar', {})
+    assert 'بأثر رجعي عن شهر' not in plain, 'an ordinary entry carries no label'
