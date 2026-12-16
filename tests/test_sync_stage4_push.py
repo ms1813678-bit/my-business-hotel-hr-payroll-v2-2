@@ -3,7 +3,7 @@
 Runs on PostgreSQL inside one outer transaction that is rolled back (the change log is append-only).
 """
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -102,11 +102,11 @@ def push(env, device, rows, **over):
                                                         "Authorization": "Bearer tok-" + device})
 
 
-def leave_session(env, device, status="draft", days=2, reason="r", charged=None):
+def leave_session(env, device, status="draft", days=2, reason="r", charged=None, start=date(2026, 3, 1)):
     d, u = Dev(device), str(uuid.uuid4())
     rows = [d.row("create", "leave_records", u)]
-    for f, v in (("employee_uid", env.emp_uid), ("leave_type_uid", env.lt_uid), ("start_date", date(2026, 3, 1)),
-                 ("end_date", date(2026, 3, 2)), ("calendar_days", days),
+    for f, v in (("employee_uid", env.emp_uid), ("leave_type_uid", env.lt_uid), ("start_date", start),
+                 ("end_date", start + timedelta(days=days - 1)), ("calendar_days", days),
                  ("charged_days", Decimal(days if charged is None else charged)),
                  ("reason", reason), ("status", status), ("created_by", "asst")):
         rows.append(d.row("set", "leave_records", u, f, None, v))
@@ -556,9 +556,11 @@ def test_leave_drafts_get_the_screens_validation(env, change, reason):
 
 
 def test_leave_overlap_and_inactive_type_are_refused(env):
-    d, u, rows = leave_session(env, env.asst)
+    # Dates inside the open month: a record for a closed month is moved into the open one, so an overlap is only an
+    # overlap where the two records stay on the dates they were entered with (16 Dec 2026).
+    d, u, rows = leave_session(env, env.asst, start=date(2026, 12, 10))
     assert push(env, env.asst, rows).json()["outcome"] == "applied"
-    d2, u2, rows2 = leave_session(env, env.adm)
+    d2, u2, rows2 = leave_session(env, env.adm, start=date(2026, 12, 10))
     r = push(env, env.adm, rows2)
     assert r.status_code == 422 and r.json()["reason"] == "leave_overlaps_another" and leave(env, u2) is None
     with env.factory() as db:
@@ -1170,3 +1172,43 @@ def test_a_refused_push_is_recorded_so_the_device_is_not_stuck(env):
         reasons = {row.reason for row in db.scalars(select(SyncRefusedPush)).all()}
     assert "session_not_acceptable" in reasons, reasons
     assert "incomplete_record" in reasons, reasons
+
+
+def test_a_leave_record_from_a_device_is_placed_like_the_screen(env):
+    """A record pushed from a device for a month past its cutoff was stored in that closed month, untagged, so no run
+    ever counted it. It now goes through the same place_month as the screen: the dates move to the same day of the open
+    month and retroactive_for_month carries the month it was about (review, 16 Dec 2026)."""
+    from app.leave_workflow import create_leave_draft
+
+    start = date(2026, 9, 10)
+    with env.factory() as db:
+        employee = db.scalars(select(Employee).where(Employee.sync_uid == env.emp_uid)).one()
+        leave_type = db.scalars(select(LeaveType).where(LeaveType.sync_uid == env.lt_uid)).one()
+        screen = create_leave_draft(db, employee_id=employee.id, leave_type_id=leave_type.id,
+                                    start_date=start, end_date=start + timedelta(days=1),
+                                    charged_days=Decimal(2), reason="screen", actor="hr")
+        from_screen = (screen.start_date, screen.end_date, screen.retroactive_for_month)
+        db.rollback()
+    d, u, rows = leave_session(env, env.asst, start=start)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    record = leave(env, u)
+    assert (record.start_date, record.end_date, record.retroactive_for_month) == from_screen
+    assert record.retroactive_for_month == date(2026, 9, 1), record.retroactive_for_month
+    assert record.start_date == date(2026, 12, 10), record.start_date
+
+
+def test_an_approved_run_moves_a_device_leave_instead_of_refusing_it(env):
+    """An approved or closed payroll run makes the month not open, and the entry moves to the next open month carrying
+    the month it was about. The screen never refuses it, so the device's push must not either (16 Dec 2026)."""
+    from app.models import PayrollRun
+
+    with env.factory() as db:
+        db.add(PayrollRun(period_start=date(2026, 12, 1), period_end=date(2026, 12, 31),
+                          pay_date=date(2027, 1, 5), status="approved", created_by="hr"))
+        db.commit()
+    d, u, rows = leave_session(env, env.asst, start=date(2026, 12, 10))
+    r = push(env, env.asst, rows)
+    assert r.status_code == 200 and r.json()["outcome"] == "applied", r.text
+    record = leave(env, u)
+    assert record.retroactive_for_month == date(2026, 12, 1), record.retroactive_for_month
+    assert record.start_date == date(2027, 1, 10), record.start_date
