@@ -273,38 +273,3 @@ def test_the_two_entitlement_flags_are_gone_from_the_form(emp_client):
         stored = db.scalar(select(Employee).where(Employee.full_name == "موظف بعلمين"))
         assert (stored.disability_category, stored.hazardous_work) == (False, False)
 
-
-def test_an_existing_legacy_arabic_job_title_saves_unchanged(emp_client):
-    """A title stored in Arabic before the English-only rule must not be re-validated until someone changes it.
-
-    The edit form shows the stored title, so a manager saving the employee without touching it posts that same Arabic
-    text back. Refusing it would make every employee hired before the rule unsaveable (review I7, 16 Dec 2026), and the
-    other half of the rule still holds: a title that IS changed must be English.
-    """
-    from decimal import Decimal
-
-    _login(emp_client, "emp-admin", ADMIN_PW)
-    with emp_client.test_session_factory() as db:
-        dep = db.scalar(select(Department))
-        emp = Employee(code="LEG-0001", full_name="سامي قديم", department_id=dep.id, position="موظف استقبال",
-                       hire_date=date(2025, 1, 1), status="active",
-                       basic_salary=Decimal("5000"), daily_hours=Decimal("8"))
-        db.add(emp)
-        db.commit()
-        eid, dep_id = emp.id, dep.id
-    token = _csrf(emp_client.get("/employees"))
-    saved = emp_client.post(f"/employees/{eid}/edit", follow_redirects=False, data={
-        "csrf_token": token, "full_name": "سامي قديم", "department_id": str(dep_id),
-        "position": "موظف استقبال", "basic_salary": "5000", "daily_hours": "8",
-        "effective_date": "2026-11-01", "reason": "saving the record as it stands"})
-    assert saved.status_code in (303, 200), saved.text[:300]
-    with emp_client.test_session_factory() as db:
-        assert db.get(Employee, eid).position == "موظف استقبال"
-
-    changed = emp_client.post(f"/employees/{eid}/edit", follow_redirects=False, data={
-        "csrf_token": token, "full_name": "سامي قديم", "department_id": str(dep_id),
-        "position": "موظف استقبال جديد", "basic_salary": "5000", "daily_hours": "8",
-        "effective_date": "2026-11-01", "reason": "changing the title"})
-    assert changed.status_code == 400
-    with emp_client.test_session_factory() as db:
-        assert db.get(Employee, eid).position == "موظف استقبال"

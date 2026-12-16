@@ -293,6 +293,16 @@ def test_the_employee_edit_form_does_not_block_a_legacy_arabic_job_title(monkeyp
             assert saved.status_code == 303, saved.text[:300]
             with factory() as db:
                 assert db.get(Employee, employee_id).position == "محاسب"
+            # The other half of the rule: a title that IS changed must be English, and the refusal leaves the stored
+            # legacy title exactly as it was (16 Dec 2026).
+            refused = client.post(f"/employees/{employee_id}/edit", follow_redirects=False, data={
+                "csrf_token": token, "full_name": "Synthetic Legacy", "full_name_latin": "Synthetic Legacy",
+                "nationality": "egyptian", "department_id": department_id, "position": "محاسب جديد",
+                "basic_salary": "5000", "daily_hours": "8", "effective_date": date.today().isoformat(),
+                "reason": "synthetic changed title"})
+            assert refused.status_code == 400, refused.text[:300]
+            with factory() as db:
+                assert db.get(Employee, employee_id).position == "محاسب"
     finally:
         application.dependency_overrides.clear()
         Base.metadata.drop_all(bind=engine)
