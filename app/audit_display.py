@@ -437,6 +437,8 @@ ACTION_LABELS.update({
     'leave_opening_rebound': 'إعادة ربط الأرصدة الافتتاحية',
     'leave_opening_source_confirmed': 'تأكيد مصدر الأرصدة الافتتاحية',
     'leave_overdraft_approved': 'الموافقة على خصم يتجاوز الرصيد',
+    # A retroactive entry whose moved dates collide with another leave: it stays on its own dates and needs review.
+    'leave_retroactive_dates_conflict': 'إجازة بأثر رجعي تواريخها بعد التحريك تتعارض مع إجازة أخرى',
     'leave_policy_version_saved': 'حفظ نسخة سياسة الإجازات',
     'leave_reconciliation_approved': 'اعتماد مطابقة الإجازات',
     'leave_reconciliation_assertions_recorded': 'تسجيل إقرارات مطابقة الإجازات',
