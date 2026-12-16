@@ -384,11 +384,22 @@ def test_pull_after_push_gives_the_change_to_other_devices_but_not_back(env):
         d, u, rows = leave_session(env, env.asst)
         assert push(env, env.asst, rows).json()["outcome"] == "applied"
         with env.factory() as db:
+            # since=0 asks main for the baseline snapshot of every replicated row by design, so the window below must not
+            # be 0: on a freshly migrated database this record's own row was main_seq 1, the pull took the baseline path
+            # and the device got the whole record back - correct product behaviour, a test that pinned the wrong window
+            # (CI, 16 Dec 2026). Writing the baseline first makes the log look like the one a real device pulls from.
+            # One main-origin row, so the log is not empty and the window below is not 0: since=0 asks main for the
+            # baseline snapshot of every replicated row by design, and on a freshly migrated database this record's own
+            # row was main_seq 1, so the pull took that path and the device got the whole record back (CI, 16 Dec 2026).
+            from app.sync_change_log import record_change, stamp_main_seq
+            stamp_main_seq(db, [record_change(db, device_id="main-hook", entity="departments", uid=env.dept_uid,
+                                              field="name", old="warm-up", new="warm-up", restore_epoch=None)])
+            db.commit()
             # Read the sequence of THIS record's own stamped row instead of the global maximum: the global maximum is a
             # number another test can move between reading it and pulling, and this test then fails on a window it did
             # not create (reviewer saw it once in a four-way run, 16 Dec 2026).
             first = db.scalar(select(func.min(SyncChangeLog.main_seq)).where(SyncChangeLog.uid == u)) or 0
-            base = max(0, first - 1)
+            base = max(1, first - 1)
         with TestClient(app) as c:
             fin = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.fin, "Authorization": "Bearer tok-" + env.fin}).json()
             own = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}).json()
