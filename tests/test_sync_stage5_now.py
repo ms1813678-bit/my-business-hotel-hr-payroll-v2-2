@@ -596,3 +596,30 @@ def test_a_401_is_a_refusal_with_its_reason_not_a_plain_attention(env, tmp_path)
     runner = _runner(env, tmp_path, spy)
     assert runner.run_once() == "refused" and runner.last_ok is None
     assert runner.last_reason == "unauthorized"
+
+
+def test_the_step_is_offered_only_for_a_refusal_the_device_can_clear(page):
+    """Telling the employee to correct a field on the device contradicts the sentence it follows when the field is
+    edited on the main device only: the same page said both things (16 Dec 2026)."""
+    from app.sync_now_routes import refusal_sentence
+
+    insurance = "سنوات التأمينات وتاريخ الإدخال تُدخل من الجهاز الرئيسي فقط."
+    for language in ("ar", "en", "zh"):
+        said = refusal_sentence("insurance_fields_main_only", language, detail=insurance)
+        assert "صحّح القيمة من الجهاز" not in said, said
+        assert "correct the value on the device" not in said.lower(), said
+        fixable = refusal_sentence("national_id_not_valid", language, detail=insurance)
+        assert said != fixable, language
+    assert "صحّح القيمة من الجهاز وأعد الإرسال." in refusal_sentence("national_id_not_valid", "ar", detail=insurance)
+    assert "correct it on the device and send again" in refusal_sentence("national_id_not_valid", "en").lower()
+
+
+def test_every_label_has_a_translation_so_no_arabic_sits_in_an_english_sentence():
+    """A field label with no catalog entry prints Arabic inside an English page; the record the refusal names is shown
+    on that page, so every label it can print must translate (16 Dec 2026)."""
+    from app.i18n import translate_text
+    from app.sync_labels import FIELD_LABELS, KIND_LABELS
+
+    untranslated = [(language, name) for name, text in list(KIND_LABELS.items()) + list(FIELD_LABELS.items())
+                    for language in ("en", "zh") if translate_text(text, language) == text]
+    assert untranslated == []

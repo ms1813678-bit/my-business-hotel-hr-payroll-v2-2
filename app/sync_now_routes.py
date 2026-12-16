@@ -151,7 +151,11 @@ REFUSAL_GENERIC = (
     "رُفض آخر إرسال ولم تُطبَّق التعديلات. أبلغ مدير الموارد البشرية.",
     "The last send was refused and the changes were not applied. Tell the HR manager.",
     "上次发送被拒绝，修改未生效。请通知人力资源经理。")
-MAX_DETAIL = 300        # main's own sentence is shown as it is, cut to a length a notice can hold
+MAX_DETAIL = 300        # the server's own sentence is shown as it is, cut to a length a notice can hold
+# The refusals the device itself can clear: the value it sent is wrong, so the person fixes it and sends again. Any other
+# reason needs someone on the main device, and telling the employee to "correct it here" would contradict the sentence it
+# is appended to - insurance fields, for example, are edited on the main device only (16 Dec 2026).
+DEVICE_CAN_FIX = {"national_id_not_valid", "value_not_decodable", "database_rejected_a_value"}
 
 
 def refusal_sentence(reason, language, detail=None):
@@ -163,11 +167,17 @@ def refusal_sentence(reason, language, detail=None):
     language and that text is Arabic.
     """
     index = {"ar": 0, "en": 1, "zh": 2}.get(language or "ar", 0)
+    code = str(reason or "").strip()
     if index == 0 and isinstance(detail, str) and detail.strip():
-        # The server's own sentence is the exact rule, but it is written as a complaint about a value; in a notice it has to
-        # read as a refused send with a step to take (16 Dec 2026).
-        return f"رُفض آخر إرسال: {detail.strip()[:MAX_DETAIL]} صحّح القيمة من الجهاز وأعد الإرسال."
-    texts = REFUSAL_SENTENCES.get(str(reason or "").strip())
+        # The server's own sentence is the exact rule, but it is written as a complaint about a value; in a notice it has
+        # to read as a refused send. The step is added only for a reason this device can clear (16 Dec 2026).
+        text = detail.strip()[:MAX_DETAIL].rstrip()
+        if not text.endswith((".", "!", "؟", "،")):
+            text += "."
+        if code in DEVICE_CAN_FIX:
+            text += " صحّح القيمة من الجهاز وأعد الإرسال."
+        return f"رُفض آخر إرسال: {text}"
+    texts = REFUSAL_SENTENCES.get(code)
     return (texts or REFUSAL_GENERIC)[index]
 
 

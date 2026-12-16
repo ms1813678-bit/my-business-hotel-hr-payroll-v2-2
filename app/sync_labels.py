@@ -13,7 +13,9 @@ FIELD_LABELS = {"full_name": "الاسم", "start_date": "تاريخ البدا�
                 "name": "الاسم", "name_ar": "الاسم", "nationality": "الجنسية", "department_id": "القسم",
                 "position": "الوظيفة", "national_id": "الرقم القومي", "passport_number": "رقم جواز السفر",
                 "basic_salary": "الراتب الأساسي", "daily_hours": "ساعات العمل اليومية", "calendar_days": "عدد الأيام",
-                "charged_days": "الأيام المحتسبة", "reason": "السبب"}
+                "charged_days": "الأيام المحتسبة", "reason": "السبب", "birth_date": "تاريخ الميلاد",
+                "prior_insurance_years": "سنوات التأمينات السابقة",
+                "insurance_years_entered_on": "تاريخ إدخال سنوات التأمينات"}
 
 
 def record_label(entity, field, language="ar"):

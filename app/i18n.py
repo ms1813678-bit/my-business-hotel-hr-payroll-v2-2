@@ -4902,6 +4902,10 @@ ZH.update({'مراجعة الدخول والخروج': '复核签到和签退', 
 EN['مقارنة البصمات لا تحدد الاتجاه تلقائيًا. التسجيل التجريبي المعلق يتطلب اختيارًا صريحًا وتأكيد الملخص، بلا اعتماد نهائي أو إضافي.']="Punch comparison does not infer direction. Pending synthetic registration requires explicit selection and summary confirmation, without final approval or overtime award."
 ZH['مقارنة البصمات لا تحدد الاتجاه تلقائيًا. التسجيل التجريبي المعلق يتطلب اختيارًا صريحًا وتأكيد الملخص، بلا اعتماد نهائي أو إضافي.']="记录比较不会自动推断方向。测试登记需要明确选择并确认摘要，不会最终批准或授予加班。"
 
+EN["سنوات التأمينات السابقة"] = "Previous insurance years"
+ZH["سنوات التأمينات السابقة"] = "此前的保险年数"
+EN["تاريخ إدخال سنوات التأمينات"] = "Date the insurance years were entered"
+ZH["تاريخ إدخال سنوات التأمينات"] = "保险年数的录入日期"
 EN["المقارنة الخام وحدها لا تسجل حضورًا ولا تمنح اعتمادًا."]="The raw comparison alone neither registers attendance nor grants approval."
 ZH["المقارنة الخام وحدها لا تسجل حضورًا ولا تمنح اعتمادًا."]="仅原始记录比较不会登记考勤或授予批准。"
 
