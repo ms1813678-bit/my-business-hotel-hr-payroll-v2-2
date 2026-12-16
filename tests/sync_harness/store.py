@@ -296,13 +296,25 @@ def insert_row(connection: Connection, entity: str, uid: str, payload: dict, *, 
     for name, value in db_values.items():
         if name in table.c:
             row[name] = decode_value(value, table.c[name])
+    filled: list[str] = []
     for column in table.c:
         if column.name in row or column.name in ("id", "sync_uid"):
             continue
         if column.nullable or column.default is not None or column.server_default is not None:
             continue
         row[column.name] = (placeholders or {}).get(column.name, placeholder_for(column))
+        filled.append(column.name)
     connection.execute(table.insert().values(**row))
+    if filled:
+        # The docstring above promised this and the row was never written: a record rebuilt from a payload its role may
+        # not fully see held placeholder values that read as real, with nothing saying it was incomplete (review I8,
+        # 16 Dec 2026).
+        connection.execute(
+            text("""INSERT INTO harness_sync_incomplete(entity, uid, device_id, status)
+                    VALUES (:e, :u, :d, 'pending')
+                    ON CONFLICT (entity, uid) DO UPDATE SET status = 'pending'"""),
+            {"e": entity, "u": uid, "d": meta_get(connection, "device_id") or "main"},
+        )
 
 
 def placeholder_for(column) -> Any:

@@ -254,6 +254,19 @@ def bump_restore_epoch(engine: Engine) -> str:
 # ---------------------------------------------------------------- scenarios
 
 
+def s_a_record_rebuilt_from_a_partial_payload_is_marked_incomplete(ctx: Context, checks: Checks) -> None:
+    """A device that may not see every column rebuilds a record with placeholder values. The store's own docstring
+    promised it records that as incomplete and nothing wrote the row, so fabricated values read as real (review I8,
+    16 Dec 2026)."""
+    converge(ctx)
+    with ctx.engine("B").connect() as connection:
+        rows = connection.execute(text("SELECT entity, uid, status FROM harness_sync_incomplete")).all()
+        visible = invariants.projection(ctx.engine("B"), ROLE_ASSISTANT)
+    placeholders = [row for row in rows if (row[0], row[1]) in visible]
+    checks.check("the assistant device says which records it holds only partly", bool(placeholders))
+    checks.eq("and every one of them is pending", sorted({row[2] for row in rows}), ["pending"])
+
+
 def s_a_delete_carries_the_record_it_deleted(ctx: Context, checks: Checks) -> None:
     """A delete that does not carry the record it deleted cannot be told from a stale one: the main device has nothing
     to compare against the record it holds (review D4, 16 Dec 2026). Read from the session the device actually sends."""
@@ -950,6 +963,8 @@ def _check_no_silent_overwrite(ctx: Context, checks: Checks) -> None:
 
 
 SCENARIOS = (
+    ("a_record_rebuilt_from_a_partial_payload_is_marked_incomplete",
+     s_a_record_rebuilt_from_a_partial_payload_is_marked_incomplete),
     ("a_delete_carries_the_record_it_deleted", s_a_delete_carries_the_record_it_deleted),
     ("an_initial_pull_sends_each_record_once", s_an_initial_pull_sends_each_record_once),
     ("two_way_edits", s_two_way_edits),

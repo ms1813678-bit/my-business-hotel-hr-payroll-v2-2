@@ -19,6 +19,15 @@ does not carry:
   device minted: re-encoding values on the main device could change the bytes
   (datetime offsets, decimal scale) and break the hash chain.
 
+KNOWN DIFFERENCE FROM THE REFERENCE DEVICE, on purpose (16 Dec 2026): the reference device sends the record hash it
+deleted and its main device compares that hash with the record it holds. This device cannot, because the product's log
+refuses any value on a create or delete marker - `app/sync_change_log.py:114-120` raises "create and delete markers
+carry no field or value", the table's own constraint is `(op = 'set') = (field <> '*')` (`app/models.py:258`), and the
+log has one writer. The product protects the same case elsewhere: `app/sync_apply.py:136-143` compares the delete's
+arrival with the record's change history on main and refuses it as `delete_against_edit`. So the behaviour is covered
+(the `delete_vs_edit` scenario runs on this device too), but the wire shape of a delete is NOT modelled here. Do not
+read this device as evidence that the product carries a base hash for a delete: it does not, by design.
+
 Pull-apply, response handling and rebaseline reuse the reference engine's
 device glue: the product has no device-side apply yet (build order item 5).
 That glue is marked as such in device_engine.py and is shared, not copied.
