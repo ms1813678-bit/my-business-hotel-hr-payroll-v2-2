@@ -124,3 +124,16 @@ def test_the_source_label_is_not_glued_to_its_value(page):
         notice = next(line for line in html.splitlines() if 'salary source' in line.lower() or '工资来源' in line)
         assert expected in notice, language
         assert not ARABIC.search(notice), (language, notice)
+
+
+def test_the_issue_buttons_are_usable_without_javascript(page):
+    """The issue buttons started disabled and only JavaScript could enable them, so with no JavaScript the certificate
+    could not be issued at all (review D5, 16 Dec 2026). The required confirmation and the server's own check remain.
+    This reads the rendered page rather than the template's text."""
+    import re
+
+    html = page('ar')
+    buttons = re.findall(r'<button[^>]*class="issue-button"[^>]*>', html)
+    assert buttons, "the review page carries no issue button"
+    for button in buttons:
+        assert 'disabled' not in button, button

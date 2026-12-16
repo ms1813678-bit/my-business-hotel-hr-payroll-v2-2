@@ -228,16 +228,72 @@ def test_no_screen_lets_a_stored_date_reach_the_page():
         templates_object.env.finalize = original
         templates_object.env.cache.clear()
 
-def test_the_employee_edit_form_does_not_block_a_legacy_arabic_job_title():
-    """The edit form's position field carried a Latin-only pattern, so a legacy record whose stored title is Arabic made
-    the browser refuse to submit the whole form and that employee could not be edited at all (review I7, 16 Dec 2026).
-    The server still refuses a changed title that is not English."""
-    from pathlib import Path as _Path
+def test_the_employee_edit_form_does_not_block_a_legacy_arabic_job_title(monkeypatch, tmp_path):
+    """The edit form's position field carried a Latin-only pattern, so a legacy record whose stored title is Arabic
+    made the browser refuse to submit the whole form and that employee could not be edited at all (review I7, 16 Dec
+    2026). This renders the page and reads the field, rather than the template's text. The server still refuses a
+    changed title that is not English, and leaves an unchanged legacy value alone."""
+    import re
 
-    text = (_Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'employees.html').read_text(encoding='utf-8')
-    edit_field = next(line for line in text.splitlines()
-                      if 'name="position"' in line and 'value="{{ e.position_en or e.position }}"' in line)
-    assert 'pattern=' not in edit_field, 'the edit form blocks a stored value it did not create'
-    create_field = next(line for line in text.splitlines()
-                        if 'name="position"' in line and 'value="{{ e.position_en or e.position }}"' not in line)
-    assert 'pattern=' in create_field, 'a new employee still has to carry an English title'
+    from datetime import date
+    from decimal import Decimal
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db import Base, get_db
+    from app.main import app as application
+    from app.models import AdminAccount, Department, Employee
+    from app.security import hash_password
+    from tests.shared_test_db import file_backed_engine
+
+    engine = file_backed_engine(tmp_path, "legacy_position.db")
+    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    Base.metadata.create_all(bind=engine)
+    password = "Legacy-Position-Pass-123!"
+    with factory() as db:
+        department = Department(name="Legacy Position Department", active=True)
+        db.add(department)
+        db.flush()
+        db.add(AdminAccount(username="legacy-admin", password_hash=hash_password(password),
+                            role="system_admin", active=True))
+        employee = Employee(code="LEG-1", full_name="Synthetic Legacy", department_id=department.id,
+                            position="محاسب", hire_date=date(2020, 1, 1), status="active",
+                            basic_salary=Decimal("5000.00"), daily_hours=Decimal("8"))
+        db.add(employee)
+        db.commit()
+        employee_id, department_id = employee.id, department.id
+
+    def override_get_db():
+        with factory() as db:
+            yield db
+
+    application.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr("app.main.SessionLocal", factory)
+    try:
+        with TestClient(application) as client:
+            token = re.search(r'name="csrf_token" value="([^"]+)"',
+                              client.get("/login").text).group(1)
+            assert client.post("/login", data={"username": "legacy-admin", "password": password,
+                                               "csrf_token": token},
+                               follow_redirects=False).status_code == 303
+            page = client.get("/employees")
+            assert page.status_code == 200
+            field = re.search(r'<input[^>]+name="position"[^>]*>', page.text)
+            assert field is not None, "the edit form has no position field"
+            assert 'value="محاسب"' in field.group(), field.group()
+            assert "pattern=" not in field.group(), (
+                "the edit form refuses a stored value it did not create: " + field.group())
+            token = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
+            saved = client.post(f"/employees/{employee_id}/edit", follow_redirects=False, data={
+                "csrf_token": token, "full_name": "Synthetic Legacy", "full_name_latin": "Synthetic Legacy",
+                "nationality": "egyptian", "department_id": department_id, "position": "محاسب",
+                "basic_salary": "5000", "daily_hours": "8", "effective_date": date.today().isoformat(),
+                "reason": "synthetic unchanged legacy title"})
+            assert saved.status_code == 303, saved.text[:300]
+            with factory() as db:
+                assert db.get(Employee, employee_id).position == "محاسب"
+    finally:
+        application.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()

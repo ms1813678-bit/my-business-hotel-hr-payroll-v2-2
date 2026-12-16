@@ -141,3 +141,18 @@ def test_the_chinese_sentence_carries_the_latin_spelling_of_a_name_stored_in_ara
     assert not any("\u0600" <= c <= "\u06ff" for c in chinese_name), chinese_name
     # The Arabic block on the same sheet still names her in Arabic.
     assert "مروة محمد" in body, body[:400]
+
+
+def test_the_issue_button_is_usable_without_javascript(people):
+    """Same defect as the salary certificate: the button started disabled and only JavaScript enabled it (review D5,
+    16 Dec 2026). Read from the rendered page, not the template."""
+    import re
+
+    client, ids = people
+    login(client)
+    page = client.get("/forms/experience-certificate?employee_id=%s" % ids["long"])
+    assert page.status_code == 200
+    buttons = re.findall(r'<button[^>]*class="issue-button"[^>]*>', page.text)
+    assert buttons, "the review page carries no issue button"
+    for button in buttons:
+        assert 'disabled' not in button, button

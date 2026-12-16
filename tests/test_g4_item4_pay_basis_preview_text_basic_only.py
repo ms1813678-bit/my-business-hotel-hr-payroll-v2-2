@@ -26,9 +26,55 @@ def test_en_zh_are_pure_and_say_basic_only():
 def test_the_variance_comparison_guards_against_an_unknown_value():
     """`variance_hours > 0` on a None value is a template error and the page answered 500 (review D10, 16 Dec 2026).
 
-    The comparison now asks whether the figure is known before comparing it. (A full render of this page needs the
-    payroll context the route builds; the leave explanation's own page test covers the same shape end to end.)
-    """
-    text = (ROOT / 'app' / 'templates' / 'overtime_day_preview.html').read_text(encoding='utf-8')
-    assert 'result.day_preview.variance_hours is not none and result.day_preview.variance_hours > 0' in text
-    assert '{% elif result.day_preview.variance_hours > 0 %}' not in text, 'the bare comparison is back'
+    The comparison asks whether the figure is known before comparing it, so this renders the page's own template with
+    the day's variance unknown: the fixed template renders, the old one raises (reviewer, 16 Dec 2026: a test that
+    reads the template's text proves nothing)."""
+    from types import SimpleNamespace
+
+    from app.main import templates
+
+    request = SimpleNamespace(state=SimpleNamespace(language='ar'), url=SimpleNamespace(path='/payroll'))
+    from datetime import date
+    from decimal import Decimal
+
+    from app.pay_basis_preview import preview_pay_basis
+
+    basis = preview_pay_basis(
+        month_start=date(2026, 12, 1), basic_salary=Decimal(6000), performance_bonus=Decimal(0),
+        attendance_bonus=Decimal(0), occupancy_bonus=Decimal(0), other_bonus=Decimal(0),
+        staff_reward_amount=Decimal(0), cashout_days=Decimal(0), overtime_divisor_hours=8,
+        manual_overtime_hours=Decimal(0))
+    class _Unknown:
+        """A stored policy the page was not given: it reads as absent, which is what an unset preview is."""
+
+        def __getattr__(self, name):
+            return _Unknown()
+
+        def __bool__(self):
+            return False
+
+        def __str__(self):
+            return ''
+
+    payroll = SimpleNamespace(**{name: getattr(basis, name) for name in basis.__dataclass_fields__},
+                              employee_name='موظف تجريبي', employee_code='SYN-1',
+                              policy_preview=SimpleNamespace(month_start=date(2026, 12, 1), special_basis=Decimal('6000')),
+                              item_id=1, run_id=1, current_run_status='draft', stored_salary_basis=Decimal('6000'))
+    class _Day:
+        """The day's figures: the hours asked for, no variance (the case that answered 500), and zeros elsewhere."""
+
+        requested_hours = Decimal('2')
+        variance_hours = None
+
+        def __getattr__(self, name):
+            return Decimal('0')
+
+    result = SimpleNamespace(
+        work_date='2026-12-16', evidence_issues=[], day_preview=_Day(),
+        diagnostic_extra_hours=Decimal('0'), override_reason=None, attendance_snapshot=None,
+        payroll=payroll,
+    )
+    html = templates.env.get_template('overtime_day_preview.html').render(
+        request=request, admin='synthetic', csrf_token='synthetic', payroll=payroll, result=result,
+        submitted={}, divisor=8)
+    assert 'overtime-day-comparison' in html
