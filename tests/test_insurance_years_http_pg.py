@@ -161,3 +161,25 @@ def test_screen_roles_review_save_and_secondary(monkeypatch):
         rows = db.scalars(select(EmployeeInsuranceEntry).where(EmployeeInsuranceEntry.employee_id == eid).order_by(EmployeeInsuranceEntry.id)).all()
         assert [r.kind for r in rows] == ['baseline', 'entry'] and rows[1].reason == 'Synthetic fix'
         assert db.scalars(select(AuditLog).where(AuditLog.entity_id == str(eid), AuditLog.action == 'insurance_entry_recorded')).one().actor.endswith(tag)
+
+def test_a_review_refuses_an_entry_date_before_the_birth_date(monkeypatch):
+    """The preview accepted the pair the save refused, so HR filled the form twice and no field was named
+    (review I2, 16 Dec 2026). Both screens now say the same sentence and nothing is written."""
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr(main, 'send_telegram_login_event', lambda *a, **k: None)
+    tag = 'i2'
+    eid, _code = seed(tag)
+    url = '/leave/insurance-years'
+    with TestClient(main.app) as asst:
+        login(asst, f'syn-ins-assistant_manager-{tag}')
+        token = csrf(asst.get(f'{url}/{eid}'))
+        fields = dict(csrf_token=token, years='9', entered_on='1989-01-01', birth_date='1990-05-01',
+                      reason='Synthetic entry before birth', human_confirmed='no')
+        review = asst.post(f'{url}/{eid}/review', data=fields)
+        assert review.status_code == 400, review.text[:400]
+        assert 'تاريخ الإدخال لا يسبق تاريخ الميلاد' in review.text, review.text[:400]
+        saved = asst.post(f'{url}/{eid}/save', data={**fields, 'human_confirmed': 'yes'})
+        assert saved.status_code == 400 and 'تاريخ الإدخال لا يسبق تاريخ الميلاد' in saved.text, saved.text[:400]
+    with SessionLocal() as db:
+        assert db.scalars(select(EmployeeInsuranceEntry)
+                          .where(EmployeeInsuranceEntry.employee_id == eid)).all() == []

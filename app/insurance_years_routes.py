@@ -164,6 +164,11 @@ def insurance_years_router(templates):
                         raise InsuranceEntryRefused('عدد السنوات رقم صحيح من 0 إلى 80، وتاريخ الإدخال ليس في المستقبل.')
                     if birth is not None and birth > today:
                         raise InsuranceEntryRefused('تاريخ الميلاد غير صحيح.')
+                    # The same rule the save path enforces, said here first: a preview that accepts a date the save
+                    # then refuses makes HR fill the form twice and tells them nothing about which field is wrong
+                    # (review I2, 16 Dec 2026).
+                    if entered is not None and birth is not None and entered < birth:
+                        raise InsuranceEntryRefused('تاريخ الإدخال لا يسبق تاريخ الميلاد.')
                     counted = _years_on(years, entered, today, True)
                     after = dict(years=None if years is None else int(years), entered_on=entered, birth=birth,
                                  counted=None if counted is None else int(counted), ten=_ten_on(years, entered))
