@@ -74,3 +74,39 @@ def test_earning_year_debit_reaches_the_preserved_remainder(prior_year, monkeypa
 
     assert float(second['used']) == pytest.approx(float(first['used']) + 1, abs=0.011), (first, second)
     assert float(second['preserved']) == pytest.approx(float(first['preserved']) - 1, abs=0.011), (first, second)
+
+def test_the_preview_says_when_it_shows_only_part_of_the_year(prior_year, monkeypatch):
+    """A silent cut at 500 showed a short list that looked like the whole year (review P4, 16 Dec 2026)."""
+    from datetime import date as _date
+    from decimal import Decimal as _Decimal
+
+    from app.leave_late_year_routes import LATE_YEAR_PREVIEW_LIMIT
+    from app.models import Employee
+
+    db, employee, kinds, args = prior_year
+    actor = db.get(AdminAccount, args['actor_id'])
+    actor.password_hash = hash_password(PASSWORD)
+    db.flush()
+    username = actor.username
+    # The database is shared across this file, so the extra employee is removed again however the test ends.
+    from sqlalchemy import delete, select
+
+    db.execute(delete(Employee).where(Employee.code == 'SECOND-LATE'))
+    db.add(Employee(code='SECOND-LATE', full_name='Second Late', department_id=employee.department_id,
+                    position='Testing', hire_date=_date(2025, 11, 3), status='active',
+                    basic_salary=_Decimal('100'), daily_hours=_Decimal('8')))
+    db.commit()
+    monkeypatch.setattr(main, 'send_login_alert', lambda *a, **k: None)
+    monkeypatch.setattr('app.leave_late_year_routes.LATE_YEAR_PREVIEW_LIMIT', 1)
+    assert LATE_YEAR_PREVIEW_LIMIT == 500, 'the shipped page size is unchanged'
+
+    with TestClient(main.app) as client:
+        assert client.post('/login', data=dict(csrf_token=token(client.get('/login')), username=username,
+                           password=PASSWORD), follow_redirects=False).status_code == 303
+        page = client.get('/leave/late-year-preservation', params={'year': '2025'})
+        assert page.status_code == 200, page.text[:300]
+    try:
+        assert 'المعاينة بتعرض أول 1 موظف من أصل' in page.text, page.text[:600]
+    finally:
+        db.execute(delete(Employee).where(Employee.code == 'SECOND-LATE'))
+        db.commit()

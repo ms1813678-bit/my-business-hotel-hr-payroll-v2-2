@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db import SessionLocal
 from app.refusal_messages import owner_message
@@ -28,6 +28,10 @@ from app.models import (AbsenceDayWeight, AdminAccount, Employee, EmployeeServic
 
 def _next_month(day):
     return date(day.year + (day.month == 12), day.month % 12 + 1, 1)
+
+
+# How many employees this preview reads in one page. It says so on the page when there are more.
+LATE_YEAR_PREVIEW_LIMIT = 500
 
 
 def late_year_router(templates):
@@ -55,10 +59,14 @@ def late_year_router(templates):
                     year_policies = YearPolicies(db, request, admin)
                     annual = db.scalars(select(LeaveType).where(LeaveType.tracks_balance.is_(True),
                         LeaveType.code == 'annual')).first()
-                    employees = db.scalars(select(Employee).where(
+                    # The preview reads a bounded page of employees, and says so when there are more: a silent cut
+                    # at 500 showed a short list that looked like the whole year (16 Dec 2026).
+                    matching_employees = select(Employee).where(
                         Employee.hire_date >= date(earning_year, 1, 1),
-                        Employee.hire_date <= date(earning_year, 12, 31),
-                        ).order_by(Employee.code).limit(500)).all()
+                        Employee.hire_date <= date(earning_year, 12, 31))
+                    employees_total = db.scalar(select(func.count()).select_from(matching_employees.subquery())) or 0
+                    employees = db.scalars(matching_employees.order_by(Employee.code)
+                                           .limit(LATE_YEAR_PREVIEW_LIMIT)).all()
                     for employee in employees:
                         row = dict(code=employee.code, name=employee_name(employee, getattr(request.state, 'language', 'ar') or 'ar'),
                             hire=employee.hire_date.strftime('%d/%m/%Y'), blocked=False)
@@ -200,8 +208,17 @@ def late_year_router(templates):
                             # The row says which rule blocked it; a cause with no sentence keeps the screen's own badge.
                             row.update(blocked=True, note=owner_message(exc)[1] or None)
                         rows.append(row)
+            truncated_message = None
+            if employees_total > len(rows):
+                # The sentence is translated here, where the numbers are known, so the page prints one string in its
+                # own language instead of three Arabic fragments around two figures (16 Dec 2026).
+                from app.i18n import translate_text
+                truncated_message = translate_text(
+                    'المعاينة بتعرض أول {shown} موظف من أصل {total}. اضبط السنة أو راجع الباقي على حدة.',
+                    getattr(request.state, 'language', 'ar') or 'ar',
+                ).replace('{shown}', str(len(rows))).replace('{total}', str(employees_total))
             context = dict(admin=admin.username, rows=rows, year=str(earning_year),
-                not_ready=not_ready)
+                not_ready=not_ready, truncated_message=truncated_message)
             response = templates.TemplateResponse(request=request,
                 name='leave_late_year.html', context=context)
             response.headers['Cache-Control'] = 'no-store'
