@@ -400,6 +400,21 @@ def _employee_value_taken(db, field: str, value: str, exclude_employee_id: int) 
         getattr(Employee, field) == value, Employee.id != exclude_employee_id).limit(1)) is not None
 
 
+def _local_naive(raw):
+    """A clock time the attendance record stores: Cairo local, and naive.
+
+    `datetime.fromisoformat` keeps an offset, so `2026-12-01T08:00:00+02:00` arrived aware and was compared and stored
+    beside the day records' own naive local times - the wrong instant for any value whose offset is not Cairo's
+    (review D17, 16 Dec 2026). An offset is converted to Cairo and then dropped; a value with no offset is local
+    already.
+    """
+    parsed = datetime.fromisoformat(str(raw))
+    if parsed.tzinfo is not None:
+        from app.models import CAIRO_TZ
+        parsed = parsed.astimezone(CAIRO_TZ).replace(tzinfo=None)
+    return parsed
+
+
 def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_confirmed=False,
                  identity: dict | None = None) -> ExecutionResult:
     validate_plan_values(plan)
@@ -414,8 +429,8 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
         if action == "create_manual_attendance":
             work_date = _parse_date(plan["work_date"], "تاريخ العمل")
             try:
-                clock_in = datetime.fromisoformat(str(plan["clock_in"]))
-                clock_out = datetime.fromisoformat(str(plan["clock_out"]))
+                clock_in = _local_naive(plan["clock_in"])
+                clock_out = _local_naive(plan["clock_out"])
             except (TypeError, ValueError) as exc:
                 raise ValueError("يجب إدخال وقت الدخول والخروج بصيغة تاريخ ووقت صحيحة.") from exc
             record = add_manual_attendance(
@@ -706,8 +721,8 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             record = db.get(AttendanceDailyRecord, int(plan["attendance_record_id"]))
             if record is None: raise ValueError("سجل الحضور غير موجود.")
             approve_attendance_day(db, record_id=record.id,
-                clock_in=__import__("datetime").datetime.fromisoformat(str(plan["clock_in"])),
-                clock_out=__import__("datetime").datetime.fromisoformat(str(plan["clock_out"])),
+                clock_in=_local_naive(plan["clock_in"]),
+                clock_out=_local_naive(plan["clock_out"]),
                 actor=actor, reason=reason)
             return ExecutionResult(action, {"record_id": record.id})
 

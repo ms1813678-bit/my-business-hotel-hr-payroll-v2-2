@@ -269,3 +269,18 @@ def test_d16_the_ai_edit_validates_the_national_id_and_takes_it_written_as_text(
 
     with pytest.raises(ValueError, match='الرقم القومي'):
         ai_agent.execute_plan({"action": "edit_employee", "employee_id": 1, "national_id": "123"}, "a", db=DB())
+
+def test_d17_a_clock_time_with_an_offset_is_stored_as_cairo_local():
+    """`fromisoformat` kept the offset, so an aware time was compared and stored beside naive local ones (16 Dec 2026)."""
+    from datetime import datetime as _dt
+
+    from app.ai_agent import _local_naive
+
+    # Cairo is +02 in December, so a Cairo offset arrives unchanged and loses only its tzinfo.
+    assert _local_naive("2026-12-01T08:00:00+02:00") == _dt(2026, 12, 1, 8, 0)
+    # A value written in another zone is the same instant, told in Cairo's clock - which is what the old expression
+    # got wrong: it kept the offset and compared an aware time to naive ones.
+    assert _dt.fromisoformat("2026-12-01T06:00:00+00:00") != _dt(2026, 12, 1, 8, 0)
+    assert _local_naive("2026-12-01T06:00:00+00:00") == _dt(2026, 12, 1, 8, 0)
+    # No offset means local already, and nothing moves.
+    assert _local_naive("2026-12-01T08:00:00") == _dt(2026, 12, 1, 8, 0)
