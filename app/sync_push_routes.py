@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -37,6 +37,7 @@ from app.sync_apply_writer import (MAIN_ONLY_EDIT_FIELDS, MAIN_ONLY_EDIT_MESSAGE
 from app.sync_change_log import SyncLogError, record_change, stamp_main_seq
 from app.sync_executor import APPLIED, PROTOCOL_VERSION, RETURNED_SESSION, apply_session
 from app.sync_pairing_routes import require_sync_device
+from app.sync_uid_mixin import SyncUidError
 
 MAX_ROWS = 1000  # writer default
 MAX_BODY_BYTES = 5 * 1024 * 1024  # writer default: larger requests are refused before they are parsed
@@ -205,13 +206,19 @@ def sync_push_router(main_device_id="main"):
                             rows=locals().get("rows"), main_epoch=locals().get("main_text"),
                             reason=exc.reason)
             return _json({"outcome": "refused", "reason": exc.reason, "origin_counter": exc.counter}, 422)
-        except ValueError:
-            db.rollback()  # broken chain, unknown uid, bad shape, unusable epoch: nothing is applied
+        except (SyncLogError, SyncUidError):
+            # The two classes the sync core raises for a session it cannot accept: broken chain, unknown uid, bad shape,
+            # unusable epoch. Nothing is applied. Only these: a bare ValueError is a fault in the code, and dressing a
+            # fault as "this session is not acceptable" tells the device to retry the same refusal for ever and hides the
+            # bug from every log (16 Dec 2026: an unpack of the wrong shape was reported this way).
+            db.rollback()
             _record_refusal(db, device=device, body=body, state=locals().get("state"),
                             rows=locals().get("rows"), main_epoch=locals().get("main_text"),
                             reason="session_not_acceptable")
             return _json({"outcome": "refused", "reason": "session_not_acceptable"}, 422)
-        except SQLAlchemyError:
+        except (IntegrityError, DataError):
+            # A value the device sent that the database itself rejected (unique, range, type). Any other database error
+            # is a fault in the code or in the connection and is left to surface as one.
             db.rollback()
             _record_refusal(db, device=device, body=body, state=locals().get("state"),
                             rows=locals().get("rows"), main_epoch=locals().get("main_text"),

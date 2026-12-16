@@ -55,7 +55,7 @@ import datetime as dt
 import json
 from typing import Any
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, tuple_
 from sqlalchemy.engine import Connection
 
 from app import sync_change_log, sync_device_export, sync_visibility
@@ -277,17 +277,38 @@ def _mint_rows(change: dict, counters: list[int], epoch: str | None) -> list[dic
     return rows
 
 
-def _session_rows(request: dict) -> tuple[list[dict], dict[int, int]]:
+def _mint_seed(connection: Connection, device_id: str) -> list[Any]:
+    """The next counter and the hash a device's chain continues from.
+
+    A session that arrives without its own rows is minted here, and minting must continue the
+    device's chain rather than restart at counter 1: a real device's next change continues its
+    own chain, so restarting would make every second session from one device look like a
+    counter reused with other content (ChainBroken), which is a harness artefact, not a product
+    decision (D5).
+    """
+    with _session(connection) as db:
+        last = db.scalars(select(SyncChangeLog)
+                          .where(SyncChangeLog.origin_device_id == device_id)
+                          .order_by(SyncChangeLog.origin_counter.desc()).limit(1)).first()
+    if last is None:
+        return [1, GENESIS_HASH]
+    return [int(last.origin_counter) + 1, last.row_hash]
+
+
+def _session_rows(connection: Connection, request: dict) -> tuple[list[dict], dict[int, int]]:
     """Flatten every contract change to product rows; map product counter -> contract seq."""
     rows: list[dict] = []
     counter_to_seq: dict[int, int] = {}
-    mint_counters: list[Any] = [1, GENESIS_HASH]
+    seeds: dict[str, list[Any]] = {}
     for change in request["changes"]:
         plog = change.get("plog")
         if isinstance(plog, dict) and isinstance(plog.get("rows"), list) and plog["rows"]:
             group = plog["rows"]
         else:
-            group = _mint_rows(change, mint_counters, request.get("epoch") or None)
+            device = change["device_id"]
+            if device not in seeds:
+                seeds[device] = _mint_seed(connection, device)
+            group = _mint_rows(change, seeds[device], request.get("epoch") or None)
         for row in group:
             rows.append(row)
             counter_to_seq[int(row["origin_counter"])] = int(change["seq"])
@@ -318,26 +339,35 @@ def _encode_current(connection: Connection, entity: str, uid: str, field: str) -
 
 
 def _plan_inputs(connection: Connection, rows: list[dict], base_main_seq: int):
-    """main_values / main_deleted / main_touched from the real log and live rows."""
+    """main_values / main_deleted / main_touched, read only for what the session can ask about.
+
+    Two bounded reads, not the whole stamped log (P1): the session's own records decide which
+    of them main has deleted, and the window after the device's base decides which main touched.
+    """
     main_values: dict = {}
     for row in rows:
         if row["op"] == "set":
             key = (row["entity"], row["uid"], row["field"])
             if key not in main_values:
                 main_values[key] = _encode_current(connection, *key)
-    with _session(connection) as db:
-        stamped = db.scalars(select(SyncChangeLog).where(SyncChangeLog.main_seq.is_not(None))
-                             .order_by(SyncChangeLog.main_seq)).all()
+    records = sorted({(row["entity"], row["uid"]) for row in rows})
     deleted: set = set()
     touched: set = set()
-    for entry in stamped:
-        rec = (entry.entity, entry.uid)
-        if entry.op == "create":
-            deleted.discard(rec)
-        elif entry.op == "delete":
-            deleted.add(rec)
-        if entry.main_seq > base_main_seq:
-            touched.add(rec)
+    with _session(connection) as db:
+        if records:
+            for entry in db.scalars(select(SyncChangeLog)
+                                    .where(SyncChangeLog.main_seq.is_not(None),
+                                           tuple_(SyncChangeLog.entity, SyncChangeLog.uid)
+                                           .in_(records))
+                                    .order_by(SyncChangeLog.main_seq)):
+                rec = (entry.entity, entry.uid)
+                if entry.op == "create":
+                    deleted.discard(rec)
+                elif entry.op == "delete":
+                    deleted.add(rec)
+        for entry in db.execute(select(SyncChangeLog.entity, SyncChangeLog.uid).distinct()
+                                .where(SyncChangeLog.main_seq > base_main_seq)):
+            touched.add((entry.entity, entry.uid))
     return main_values, deleted, touched
 
 
@@ -391,7 +421,7 @@ def apply_session(connection: Connection, request: dict, *, session_id: str,
         response["replayed"] = True
         return response
 
-    rows, counter_to_seq = _session_rows(request)
+    rows, counter_to_seq = _session_rows(connection, request)
     base_main_seq = int(request["base_counter"])
     main_values, main_deleted, main_touched = _plan_inputs(connection, rows, base_main_seq)
     with _session(connection) as db:

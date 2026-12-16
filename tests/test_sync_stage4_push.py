@@ -17,7 +17,7 @@ from app import sync_journal_hook as hook
 from app.db import get_db
 from app.main import app
 from app.models import (Department, Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict, SyncDeviceState,
-                        SyncReturnedSession, SystemSetting)
+                        SyncRefusedPush, SyncReturnedSession, SystemSetting)
 from app.sync_apply_writer import may_edit, precheck
 from app.sync_change_log import GENESIS_HASH, _encode, canonical_time, row_hash
 from app.sync_device_auth import hash_token
@@ -121,6 +121,30 @@ def count(env, model, *where):
 def leave(env, uid):
     with env.factory() as db:
         return db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == uid)).one_or_none()
+
+
+def test_a_fault_in_the_writer_is_a_server_error_not_a_refused_session(env, monkeypatch):
+    """A programming error must surface as a fault, not as "this session is not acceptable" (16 Dec 2026).
+
+    The old handler caught every ValueError, so a wrong unpack inside the writer reached the device as a refusal it
+    could only retry, and no log line said a bug had happened.
+    """
+    _d, u, rows = leave_session(env, env.asst)
+
+    def boom(*_a, **_k):
+        raise ValueError("a fault in the writer, not a bad session")
+
+    monkeypatch.setattr("app.sync_push_routes.apply_op", boom)
+    body = dict(protocol_version=1, device_epoch=None, device_last_synced_counter=0, rows=rows)
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post("/sync/push", json=body, headers={"X-Sync-Device": env.asst,
+                                                     "Authorization": "Bearer tok-" + env.asst})
+    assert r.status_code == 500, r.text
+    assert "reference" in r.json()                    # the generic sentence plus a log reference, never the message
+    assert "a fault in the writer" not in r.text
+    assert leave(env, u) is None                      # nothing applied
+    with env.factory() as db:
+        assert db.scalar(select(func.count()).select_from(SyncRefusedPush)) == 0
 
 
 def test_requires_a_device_token(env):
