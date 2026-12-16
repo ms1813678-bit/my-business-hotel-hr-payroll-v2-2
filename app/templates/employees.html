@@ -150,7 +150,11 @@
               <label>العنوان<input name="address" maxlength="2000" value="{{ e.address or '' }}"></label>
               <label>القسم<select name="department_id" required>{% for d in departments %}<option value="{{ d.id }}" {% if d.id == e.department_id %}selected{% endif %}>{{ dept_label(d, request.state.language) }}</option>{% endfor %}</select></label>
               <label>الفرع<select name="branch_id"><option value="">بدون فرع</option>{% for b in branches %}<option value="{{ b.id }}" {% if b.id == e.branch_id %}selected{% endif %}>{{ branch_label(b, request.state.language) }}</option>{% endfor %}</select></label>
-              <label>المسمى الوظيفي بالإنجليزية<input name="position" required maxlength="100" value="{{ e.position_en or e.position }}" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام." pattern="[A-Za-z0-9][A-Za-z0-9 &amp;'.,()/\-]*"></label>
+              {# No pattern on the edit form: a legacy record whose stored title is Arabic failed it, so the browser
+                 refused to submit the whole form and that employee could not be edited at all until someone fixed the
+                 title. The server still refuses a changed title that is not English, and a legacy value is not
+                 re-validated until it changes (review I7, 16 Dec 2026). #}
+              <label>المسمى الوظيفي بالإنجليزية<input name="position" required maxlength="100" value="{{ e.position_en or e.position }}" dir="ltr" data-no-translate title="اسم القسم والمسمى الوظيفي بالإنجليزية فقط: حروف لاتينية وأرقام."></label>
               <label>الراتب الأساسي<span class="field-hint">{{ field_hint('employees','basic_salary') }}</span><input name="basic_salary" type="number" min="0" step="0.01" required value="{{ e.basic_salary }}"></label>
               <label>ساعات العمل اليومية<span class="field-hint">{{ field_hint('employees','daily_hours') }}</span><input name="daily_hours" type="number" min="0.5" max="24" step="0.5" required value="{{ e.daily_hours }}"></label>
               <label>رقم البصمة<span class="field-hint">{{ field_hint('employees','fingerprint_id') }}</span><input name="fingerprint_id" maxlength="50" value="{{ e.fingerprint_id or '' }}"></label>

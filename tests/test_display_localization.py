@@ -227,3 +227,17 @@ def test_no_screen_lets_a_stored_date_reach_the_page():
     finally:
         templates_object.env.finalize = original
         templates_object.env.cache.clear()
+
+def test_the_employee_edit_form_does_not_block_a_legacy_arabic_job_title():
+    """The edit form's position field carried a Latin-only pattern, so a legacy record whose stored title is Arabic made
+    the browser refuse to submit the whole form and that employee could not be edited at all (review I7, 16 Dec 2026).
+    The server still refuses a changed title that is not English."""
+    from pathlib import Path as _Path
+
+    text = (_Path(__file__).resolve().parents[1] / 'app' / 'templates' / 'employees.html').read_text(encoding='utf-8')
+    edit_field = next(line for line in text.splitlines()
+                      if 'name="position"' in line and 'value="{{ e.position_en or e.position }}"' in line)
+    assert 'pattern=' not in edit_field, 'the edit form blocks a stored value it did not create'
+    create_field = next(line for line in text.splitlines()
+                        if 'name="position"' in line and 'value="{{ e.position_en or e.position }}"' not in line)
+    assert 'pattern=' in create_field, 'a new employee still has to carry an English title'
