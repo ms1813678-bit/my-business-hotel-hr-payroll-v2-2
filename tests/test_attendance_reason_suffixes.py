@@ -79,3 +79,37 @@ def test_a_note_drawn_without_its_values_is_a_sentence_never_a_template():
             shown = reason_text(code, language)
             assert "{" not in shown and "}" not in shown, (code, language, shown)
             assert shown == UNFILLED_REASON_TEXT[language], (code, language, shown)
+
+# Every sentence that carries a field names the values it needs here, so a new one cannot enter the catalogue without a
+# caller that fills it: without this, the page silently falls back to the general sentence instead of saying the date
+# and the guard's name (parent's call, 16 Dec 2026).
+FILLERS = {
+    "security_roster_month_mismatch": {"month": "2026-12", "date": "05/01/2027"},
+    "missing_date_for_guard": {"date": "02/12/2026", "employee": "Yasser"},
+    "missing_date_in_the_month": {"date": "05/12/2026"},
+}
+
+
+def test_every_sentence_with_a_field_has_a_registered_filler():
+    with_fields = {code for code, entry in REASONS.items() if any("{" in text for text in entry)}
+    assert set(FILLERS) == with_fields, (
+        "a sentence with a field and no filler would reach the owner as the general sentence",
+        sorted(with_fields - set(FILLERS)), sorted(set(FILLERS) - with_fields))
+
+
+def test_the_registered_filler_names_exactly_the_fields_the_sentence_needs():
+    for code, params in FILLERS.items():
+        fields = set()
+        for text in REASONS[code]:
+            fields |= set(re.findall(r"\{([a-z_][a-z0-9_]*)\}", text))
+        assert fields == set(params), (code, sorted(fields), sorted(params))
+
+
+@pytest.mark.parametrize("code", sorted(FILLERS))
+def test_a_registered_filler_fills_its_sentence_in_every_language(code):
+    for language in LANGUAGES:
+        shown = format_reason(code, language, **FILLERS[code])
+        assert "{" not in shown and "}" not in shown, (code, language, shown)
+        assert shown != UNFILLED_REASON_TEXT[language], (code, language, shown)
+        # The screens read an issue through issue_reason, so the same values must travel that way and read the same.
+        assert issue_reason({"code": code, "reason": code, "params": FILLERS[code]}, language) == shown
