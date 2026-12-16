@@ -968,3 +968,14 @@ def test_the_actions_total_row_keeps_the_plain_label_when_nothing_is_drafted():
         assert "الإجمالي" in values and "إجمالي الإجراءات المعروضة (يشمل المسودات)" not in values
     finally:
         db.close()
+
+
+def test_an_unrecorded_nationality_prints_as_not_recorded():
+    """An empty nationality used to print "مصري" on the report, a claim the record does not make (review, 16 Dec 2026)."""
+    from types import SimpleNamespace
+    from app.report_builder import _nationality_label
+
+    assert _nationality_label(SimpleNamespace(nationality=None)) == "غير مسجل"
+    assert _nationality_label(SimpleNamespace(nationality="")) == "غير مسجل"
+    assert _nationality_label(SimpleNamespace(nationality="egyptian")) == "مصري"
+    assert _nationality_label(SimpleNamespace(nationality="foreign")) == "أجنبي"

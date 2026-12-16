@@ -459,7 +459,12 @@ def _id_proof(employee: Employee) -> str:
 
 
 def _nationality_label(employee: Employee) -> str:
-    return "أجنبي" if (employee.nationality or "egyptian") == "foreign" else "مصري"
+    """The recorded nationality, or "غير مسجل". An empty value used to print "مصري", which is a claim the record does
+    not make: the migration that added the column filled it in for everyone, and the report repeated it (16 Dec 2026).
+    Behaviour that needs an answer (the ID proof) still reads an empty value as Egyptian."""
+    if not employee.nationality:
+        return "غير مسجل"
+    return "أجنبي" if employee.nationality == "foreign" else "مصري"
 
 
 def _employee_cell(employee: Employee, key: str):

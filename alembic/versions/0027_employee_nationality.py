@@ -20,8 +20,11 @@ def _inspector():
 def upgrade():
     existing_columns = {column["name"] for column in _inspector().get_columns("employees")}
     if "nationality" not in existing_columns:
+        # No backfill: the column starts empty and empty means "not recorded". The migration used to write 'egyptian'
+        # into every existing row, so the record claimed a nationality nobody entered (review, 16 Dec 2026). The reads
+        # that need an answer for payroll and for the ID proof already treat an empty value as Egyptian; the record
+        # itself stays honest, and the report prints "غير مسجل" until someone fills it in.
         op.add_column("employees", sa.Column("nationality", sa.String(10), nullable=True))
-        op.execute("UPDATE employees SET nationality = 'egyptian' WHERE nationality IS NULL")
     if "passport_number" not in existing_columns:
         op.add_column("employees", sa.Column("passport_number", sa.String(20), nullable=True))
     existing_uniques = {item["name"] for item in _inspector().get_unique_constraints("employees")}
