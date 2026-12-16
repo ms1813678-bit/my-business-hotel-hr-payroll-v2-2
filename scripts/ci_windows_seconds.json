@@ -566,6 +566,8 @@
   "tests/test_meridian_evidence_time.py": 1,
   "tests/test_migration_0152_downgrade_pg.py": 13,
   "tests/test_migration_0153_0154_downgrade_pg.py": 20,
+  "tests/test_employee_nationality_0027_migration_pg.py": 60,
+  "tests/test_migrations_0122_0126_downgrade_pg.py": 120,
   "tests/test_migration_logging.py": 2,
   "tests/test_money_imports.py": 3,
   "tests/test_money_input.py": 1,

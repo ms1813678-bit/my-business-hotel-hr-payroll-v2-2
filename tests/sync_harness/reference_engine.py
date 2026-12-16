@@ -591,6 +591,10 @@ def pull_items(connection: Connection, *, role: str, since_counter: int) -> list
                 items.append({"counter": 0, "op": "create", "entity": entity,
                               "uid": row["sync_uid"], "field": "", "new": payload,
                               "main_time": None, "main_device": "main"})
+    if since_counter <= 0:
+        return items
+    # A full-state pull is the whole picture as it stands now; replaying the change log after it sent every
+    # record a second time (review I9, 16 Dec 2026).
     log = connection.execute(
         text("""SELECT counter, op, entity, uid, field, new_value, received_at, device_id
                 FROM harness_sync_change WHERE status = 'applied' AND counter > :since
