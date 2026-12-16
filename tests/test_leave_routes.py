@@ -628,13 +628,53 @@ def test_the_leave_screen_names_the_month_a_retroactive_entry_was_about(leave_cl
     label = ACTION_LABELS["leave_retroactive_dates_conflict"]
     assert label in i18n.EN and label in i18n.ZH, "the audit row's label must read in all three languages"
 
-def test_the_leave_page_reads_only_the_audit_lines_of_the_rows_it_shows():
+def test_the_leave_page_asks_the_database_only_for_the_audit_lines_of_the_rows_it_shows(leave_client):
     """The three audit lookups behind the page's notes read every row of their action with no bound, so the page grew
-    with the ledger. They now carry the ids of the rows on the page (reviewer, 16 Dec 2026)."""
-    from pathlib import Path
+    with the ledger. This watches the statements the page actually sends (reviewer, 16 Dec 2026: the source-text pin
+    passed on a condition that read the whole ledger again, so it is behaviour now)."""
+    from sqlalchemy import event
 
-    source = Path('app/main.py').read_text(encoding='utf-8')
-    assert 'page_record_ids = [str(record.id) for record in records]' in source
-    assert 'AuditLog.entity_id.in_(page_record_ids)' in source, 'the audit lookups are unbounded again'
-    assert 'AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)' not in source
-    assert 'AuditLog.action == "leave_retroactive_dates_conflict").order_by(AuditLog.id)' not in source
+    client = leave_client
+    login(client)
+    with client.test_session_factory() as db:
+        record = LeaveRecord(
+            employee_id=client.test_employee_id, leave_type_id=client.test_annual_id,
+            start_date=date(2026, 12, 1), end_date=date(2026, 12, 2), calendar_days=2,
+            charged_days=Decimal("2"), reason="Synthetic overdraft", status="draft",
+            created_by="leave-admin",
+        )
+        db.add(record)
+        db.commit()
+        db.refresh(record)
+        on_page = str(record.id)
+        db.add_all([
+            AuditLog(actor="leave-admin", action="leave_overdraft_approved", entity_type="leave_record",
+                     entity_id=on_page, reason="Approved above the available days."),
+            AuditLog(actor="leave-admin", action="leave_overdraft_approved", entity_type="leave_record",
+                     entity_id="987654", reason="A record this page does not show."),
+        ])
+        db.commit()
+    engine = client.test_session_factory.kw["bind"]
+    seen = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if "audit_log" in statement.lower():
+            seen.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        page = client.get("/leave")
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert page.status_code == 200
+    assert seen, "the page reads the audit lines behind its notes"
+    for statement, parameters in seen:
+        flat = " ".join(statement.lower().split())
+        assert "from audit_log" in flat, flat
+        assert "entity_id in" in flat, "an audit lookup reads the whole ledger again: " + flat
+        # The reviewer's mutation kept the IN clause and OR'd it with "id IS NOT NULL", which reads every row again.
+        assert " or " not in flat and "is not null" not in flat, "the lookup is not bounded: " + flat
+        asked = [str(value) for value in (parameters or ())]
+        assert "987654" not in asked, "the page asked for an audit row it does not show: " + flat
+        numeric = {value for value in asked if value.isdigit()}
+        assert numeric <= {on_page}, f"asked for ids the page does not show: {numeric} vs {on_page}"

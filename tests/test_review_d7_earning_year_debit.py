@@ -109,9 +109,13 @@ def test_the_preview_says_when_it_shows_only_part_of_the_year(prior_year, monkey
         page = client.get('/leave/late-year-preservation', params={'year': '2025'})
         assert page.status_code == 200, page.text[:300]
         # A year that has not finished yet renders the page with no rows: the page-size count is read there too, and
-        # reading it before it was set answered 500 (shard 1/3, 16 Dec 2026).
-        not_ready = client.get('/leave/late-year-preservation')
+        # reading it before it was set answered 500 (shard 1/3, 16 Dec 2026). The year is asked for explicitly: with no
+        # `year` the page reads last year, which is already over, so the request took the ready path and this assertion
+        # passed against the broken code (reviewer, 16 Dec 2026). A year still ahead cannot take that path.
+        ahead = str(date.today().year + 1)
+        not_ready = client.get('/leave/late-year-preservation', params={'year': ahead})
         assert not_ready.status_code == 200, not_ready.text[:300]
+        assert 'يُقيم حفظ أواخر السنة بعد نهاية سنة الاستحقاق.' in not_ready.text
     try:
         assert 'المعاينة بتعرض أول 1 موظف من أصل' in page.text, page.text[:600]
     finally:
