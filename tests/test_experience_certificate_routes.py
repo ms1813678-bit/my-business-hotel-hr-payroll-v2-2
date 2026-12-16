@@ -156,3 +156,30 @@ def test_the_issue_button_is_usable_without_javascript(people):
     assert buttons, "the review page carries no issue button"
     for button in buttons:
         assert 'disabled' not in button, button
+
+
+
+def test_the_issue_form_refuses_a_stray_field_a_repeated_key_and_a_plain_no(people):
+    """The guard is not only "confirmed is present": the screen sends exactly three keys, once each, confirmed=yes.
+
+    A second employee id beside the one the screen sent, or a repeated key, is a field the operator never saw. Both are
+    refused before anything is issued; a repeated key is refused earlier still, by the form-token guard, and a stray
+    field by this route. The clean form still issues, and exactly one certificate is logged.
+    """
+    client, ids = people
+    login(client)
+    csrf = token(client.get("/forms/experience-certificate?employee_id=%s" % ids["long"]))
+    assert _issue(client, ids["long"], confirmed="no").status_code == 400
+    assert client.post("/forms/experience-certificate/issue", data=[
+        ("csrf_token", csrf), ("employee_id", str(ids["long"])), ("employee_id", str(ids["short"])),
+        ("confirmed", "yes")]).status_code == 403
+    assert client.post("/forms/experience-certificate/issue", data=[
+        ("csrf_token", csrf), ("employee_id", str(ids["long"])), ("confirmed", "yes"),
+        ("confirmed", "yes")]).status_code == 403
+    assert client.post("/forms/experience-certificate/issue", data={
+        "csrf_token": csrf, "employee_id": str(ids["long"]), "confirmed": "yes", "extra": "1"}).status_code == 400
+    with client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="experience_certificate_issued").count() == 0
+    assert _issue(client, ids["long"]).status_code == 200
+    with client.factory() as db:
+        assert db.query(AuditLog).filter_by(action="experience_certificate_issued").count() == 1

@@ -78,7 +78,7 @@
   "tests/test_attendance_day_off_noise.py": 1,
   "tests/test_attendance_day_off_punches.py": 1,
   "tests/test_attendance_duplicate_and_overnight.py": 1,
-  "tests/test_attendance_evidence_concurrency.py": 1,
+  "tests/test_attendance_evidence_concurrency_pg.py": 30,
   "tests/test_attendance_evidence_review.py": 48,
   "tests/test_attendance_excel_only.py": 1,
   "tests/test_attendance_fingerprint_identity.py": 1,

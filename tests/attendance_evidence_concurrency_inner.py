@@ -12,7 +12,8 @@ from app.restore_lock import read_restore_epoch
 from app.attendance_evidence_review import prepare_evidence_review,consume_evidence_review
 from tests.test_shift_day_http import seed
 
-pytestmark=pytest.mark.skipif(os.getenv('MANUAL_ATTENDANCE_CONCURRENCY')!='1',reason='Dedicated disposable database required')
+# Runs only under tests/test_attendance_evidence_concurrency_pg.py, which gives it a database of its own.
+# It used to skip itself unless MANUAL_ATTENDANCE_CONCURRENCY=1, so nothing ever ran it (16 Dec 2026).
 
 
 def test_two_connection_same_key_changed_request_and_consume():
