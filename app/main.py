@@ -3210,25 +3210,29 @@ def leave_page(request: Request, page: int = 1, admin: AdminAccount = Depends(re
                     negative_after.add(r.id)
         # Which confirmed deductions HR approved above the available days, and why. The screen keeps the reason next to the
         # deduction, so an overdraft never looks like an ordinary charge.
-        overdraft_reasons = {}
-        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
-                AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)).all():
-            if str(entity_id).isdigit():
-                overdraft_reasons[int(entity_id)] = reason
+        # Only the rows this page shows are annotated, and only their audit lines are read. Reading every row of these
+        # three actions with no bound was fine on a young ledger and is a growing cost on one that lives for years
+        # (reviewer, 16 Dec 2026).
+        page_record_ids = [str(record.id) for record in records]
+        page_reasons = {}
+        for action in ("leave_overdraft_approved", "leave_retroactive_dates_conflict",
+                       "leave_retroactive_cross_month_review"):
+            page_reasons[action] = {}
+            if not page_record_ids:
+                continue
+            for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
+                    AuditLog.action == action,
+                    AuditLog.entity_type == "leave_record",
+                    AuditLog.entity_id.in_(page_record_ids)).order_by(AuditLog.id)).all():
+                if str(entity_id).isdigit():
+                    page_reasons[action][int(entity_id)] = reason
         # A retroactive entry whose moved dates collide with another leave stays on its own dates and is shown as a
         # conflict to review: it is never slid and never refused (16 Dec 2026).
-        retroactive_conflicts = {}
-        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
-                AuditLog.action == "leave_retroactive_dates_conflict").order_by(AuditLog.id)).all():
-            if str(entity_id).isdigit():
-                retroactive_conflicts[int(entity_id)] = reason
+        overdraft_reasons = page_reasons["leave_overdraft_approved"]
+        retroactive_conflicts = page_reasons["leave_retroactive_dates_conflict"]
         # A leave that ran across a month boundary and was moved into one month as a block of the same length charges
         # days it was not about; it is kept and shown for review (16 Dec 2026, docs/OPEN_ITEMS.md).
-        cross_month_reviews = {}
-        for entity_id, reason in db.execute(select(AuditLog.entity_id, AuditLog.reason).where(
-                AuditLog.action == "leave_retroactive_cross_month_review").order_by(AuditLog.id)).all():
-            if str(entity_id).isdigit():
-                cross_month_reviews[int(entity_id)] = reason
+        cross_month_reviews = page_reasons["leave_retroactive_cross_month_review"]
         from app.leave_sick_counter_view import sick_counter_by_employee
         sick_year = today_cairo()
         sick_counter = sick_counter_by_employee(db, [e.id for e in employees], sick_year)

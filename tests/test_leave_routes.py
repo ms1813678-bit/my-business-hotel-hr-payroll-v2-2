@@ -627,3 +627,14 @@ def test_the_leave_screen_names_the_month_a_retroactive_entry_was_about(leave_cl
     from app.audit_display import ACTION_LABELS
     label = ACTION_LABELS["leave_retroactive_dates_conflict"]
     assert label in i18n.EN and label in i18n.ZH, "the audit row's label must read in all three languages"
+
+def test_the_leave_page_reads_only_the_audit_lines_of_the_rows_it_shows():
+    """The three audit lookups behind the page's notes read every row of their action with no bound, so the page grew
+    with the ledger. They now carry the ids of the rows on the page (reviewer, 16 Dec 2026)."""
+    from pathlib import Path
+
+    source = Path('app/main.py').read_text(encoding='utf-8')
+    assert 'page_record_ids = [str(record.id) for record in records]' in source
+    assert 'AuditLog.entity_id.in_(page_record_ids)' in source, 'the audit lookups are unbounded again'
+    assert 'AuditLog.action == "leave_overdraft_approved").order_by(AuditLog.id)' not in source
+    assert 'AuditLog.action == "leave_retroactive_dates_conflict").order_by(AuditLog.id)' not in source
