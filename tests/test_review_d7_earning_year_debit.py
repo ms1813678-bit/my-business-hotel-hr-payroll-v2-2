@@ -9,6 +9,7 @@ numbers move by exactly that day.
 """
 import re
 from datetime import date
+from uuid import uuid4
 from decimal import Decimal
 
 import pytest
@@ -60,7 +61,9 @@ def test_earning_year_debit_reaches_the_preserved_remainder(prior_year, monkeypa
 
         proposal = ExactAdjustment(employee_id=employee_id, leave_type_id=annual_id,
             days_delta=Decimal('-1'), reason='Synthetic earning-year debit for review D7',
-            operation_key='review-d7-earning-year-debit', earning_year=2025,
+            # A key of its own per run: the ledger refuses a second row with the same operation key, so a fixed
+            # one made this test pass once per database and fail on every re-run in the same one (16 Dec 2026).
+            operation_key=f'review-d7-earning-year-debit-{uuid4().hex[:12]}', earning_year=2025,
             released_on=date(2025, 12, 31))
         with SessionLocal() as session:
             reviewed = adjustment_evidence_digest(session, proposal)
