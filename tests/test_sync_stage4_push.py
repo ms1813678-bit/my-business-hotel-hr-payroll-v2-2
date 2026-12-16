@@ -16,8 +16,8 @@ from sqlalchemy.orm import sessionmaker
 from app import sync_journal_hook as hook
 from app.db import get_db
 from app.main import app
-from app.models import (Department, Employee, LeaveRecord, LeaveType, SyncChangeLog, SyncConflict, SyncDeviceState,
-                        SyncRefusedPush, SyncReturnedSession, SystemSetting)
+from app.models import (Department, Employee, LeaveRecord, LeaveType, PayrollRun, SyncChangeLog, SyncConflict,
+                        SyncDeviceState, SyncRefusedPush, SyncReturnedSession, SystemSetting)
 from app.sync_apply_writer import may_edit, precheck
 from app.sync_change_log import GENESIS_HASH, _encode, canonical_time, row_hash
 from app.sync_device_auth import hash_token
@@ -44,6 +44,11 @@ def env(monkeypatch):
     tag = uuid.uuid4().hex[:6]
     env = SimpleNamespace(factory=factory, asst="asst-" + tag, fin="fin-" + tag, adm="adm-" + tag, tag=tag)
     with factory() as db:
+        # An approved or closed payroll run another file left in this session decides which month a device's leave entry
+        # is placed in, so three tests in this file failed on state they never created (16 Dec 2026). The delete lives
+        # in the fixture's own transaction and is rolled back with it, so nothing another file wrote is lost.
+        from sqlalchemy import delete
+        db.execute(delete(PayrollRun))
         for dev, role in ((env.asst, "assistant_manager"), (env.fin, "finance"), (env.adm, "system_admin")):
             db.add(SyncDeviceState(device_id=dev, role=role, credential_hash=hash_token("tok-" + dev)))
         dept = Department(name="dept-" + tag)
