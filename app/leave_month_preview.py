@@ -96,7 +96,14 @@ def preview_month_balances(*, evidence: RegisterEvidenceSummary, annual_tier: in
         # Same day-exact shape as the month earning: tier * (employed - deductible) / (12 * days_in_month) per run.
         if unpaid_dates is None or not unpaid_dates <= employed or len(unpaid_dates) != evidence.codes['U']:
             raise ValueError('Unpaid date coverage does not reconcile.')
-        if (annual_segments[0][1], annual_segments[-1][2]) != (1, days_in_month):
+        # The first and last day being right does not prove coverage: a gap between two runs left those days out of the
+        # accrual while the month still printed a balance on the days that were counted (16 Dec 2026).
+        if not annual_segments or (annual_segments[0][1], annual_segments[-1][2]) != (1, days_in_month):
+            raise ValueError('Tier day runs must cover the whole month.')
+        for previous, following in zip(annual_segments, annual_segments[1:]):
+            if following[1] != previous[2] + 1:
+                raise ValueError('Tier day runs must cover the whole month.')
+        if any(last_day < first_day for _tier, first_day, last_day in annual_segments):
             raise ValueError('Tier day runs must cover the whole month.')
         annual = Decimal(0)
         for tier, first_day, last_day in annual_segments:

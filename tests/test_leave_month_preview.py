@@ -171,3 +171,29 @@ def test_every_screen_that_shows_a_month_passes_the_disability_flag():
                 assert 'disability_category' in window, f'{path.name} shows a month without the disability flag'
             start = at + 1
     assert call_sites >= 2
+
+@pytest.mark.parametrize('segments', [
+    ((15, 1, 10), (21, 20, 31)),      # a hole in the middle: days 11 to 19 would earn nothing
+    ((15, 1, 15), (21, 10, 31)),      # two runs that overlap
+    ((21, 2, 31),),                   # the month does not start on day 1
+    ((15, 1, 30),),                   # the month does not end on its last day
+    ((15, 5, 3),),                    # a run that ends before it starts
+    (),                               # no runs at all
+])
+def test_tier_runs_must_cover_every_day_of_the_month(segments):
+    """The edges alone do not prove coverage: the month may not print a balance built on days that were left out."""
+    args = arguments()
+    args['annual_segments'] = segments
+    args['unpaid_dates'] = {date(2026, 1, 5)}
+    with pytest.raises(ValueError, match='Tier day runs must cover the whole month'):
+        preview_month_balances(**args)
+
+
+def test_a_complete_split_of_the_month_still_earns():
+    """The guard refuses gaps without refusing a real split: two adjacent runs earn from their own tiers."""
+    args = arguments()
+    args['annual_segments'] = ((15, 1, 10), (21, 11, 31))
+    args['unpaid_dates'] = {date(2026, 1, 5)}
+    result = preview_month_balances(**args)
+    # The second run earns from its own tier, so the month lands between a whole month of 15 and a whole month of 21.
+    assert Decimal(15) * 31 / (12 * 31) < result.annual_accrued < Decimal(21) * 31 / (12 * 31)
