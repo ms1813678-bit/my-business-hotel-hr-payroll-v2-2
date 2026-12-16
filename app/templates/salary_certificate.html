@@ -30,11 +30,12 @@
 {% if difference %}<p class="notice error" role="alert">{{ difference }}</p>{% endif %}
 <p id="certificate-difference" class="badge badge-warning" role="status" hidden><span>تنبيه: المبلغ المكتوب يختلف عن المبلغ المحسوب من الرواتب المقفلة. راجعه قبل الطباعة.</span></p>
 <label style="display:flex;align-items:center;gap:12px"><input style="width:auto" id="issue-confirmed" type="checkbox" name="confirmed" value="yes" required>راجعت بيانات الموظف والشهر المصدر وإجمالي الراتب، وأؤكد إصدار الشهادة.</label>
-<button disabled class="issue-button" type="submit" name="output" value="print">تأكيد الإصدار والمعاينة</button>
-<button disabled class="issue-button" type="submit" name="output" value="docx">تنزيل ملف Word</button>
+<button class="issue-button" type="submit" name="output" value="print">تأكيد الإصدار والمعاينة</button>
+<button class="issue-button" type="submit" name="output" value="docx">تنزيل ملف Word</button>
 </form></section>
 {% endif %}
-<script>const confirmIssue=document.getElementById('issue-confirmed');if(confirmIssue){confirmIssue.addEventListener('change',function(){document.querySelectorAll('.issue-button').forEach(function(button){button.disabled=!confirmIssue.checked;});});}
+{# The confirmation is the required checkbox above and the server's own check: a disabled button that only JavaScript
+   could enable left the certificate impossible to issue with no JavaScript at all (review D5, 16 Dec 2026). #}
 // Decision 2: warn, never block, when the typed total differs from the closed-payroll figure. Both sides are
 // compared as the whole pounds the page prints, so a computed total of 8,000.75 beside a typed 8,001 is the
 // same figure and raises nothing on first open (review of 8 Dec 2026).

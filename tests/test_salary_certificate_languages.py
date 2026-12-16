@@ -209,3 +209,15 @@ def test_the_chinese_sheet_never_puts_an_honorific_before_the_name():
     # The name after 兹证明， is the one the record holds, with no honorific in front of it and no generated spelling.
     assert "兹证明，موظف تجريبي（" in chinese, chinese
     assert "Test Employee" not in chinese, chinese
+
+def test_the_issue_buttons_work_without_javascript():
+    """The issue buttons started disabled and only JavaScript could enable them, so with no JavaScript the certificate
+    could not be issued at all (review D5, 16 Dec 2026). The required checkbox and the server's own check remain."""
+    from pathlib import Path as _Path
+
+    root = _Path(__file__).resolve().parents[1] / 'app' / 'templates'
+    for name in ('experience_certificate.html', 'salary_certificate.html'):
+        text = (root / name).read_text(encoding='utf-8')
+        assert 'class="issue-button"' in text, name
+        assert 'disabled class="issue-button"' not in text, f'{name}: the issue button is disabled without JavaScript'
+        assert "name=\"confirmed\" value=\"yes\" required" in text, f'{name}: the confirmation must stay required'

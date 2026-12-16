@@ -243,3 +243,27 @@ def test_hash_valid_malformed_receipt_rows_refuse_schema(context,change):
     receipt.evidence_json=json.dumps(rows)
     receipt.evidence_sha256=sha256(receipt.evidence_json.encode()).hexdigest();db.flush()
     with pytest.raises(ValueError): prepare_return(db,export_id=row.id,payload=payload,current_source_digest='a'*64,**auth)
+
+def test_a_stored_contract_with_an_unreadable_date_is_refused_not_a_crash():
+    """Unpacking a bad pair or reading a date that is not a date raised `ValueError` out of the decoder - it was not in
+    the caught list - and the page answered 500 (review I6, 16 Dec 2026)."""
+    import json
+
+    from app.department_contract import decode_selection
+
+    good = {'selection_ids': ['a' * 64], 'department_id': 1, 'month_start': '2026-05-01',
+            'current_insurance_years': [], 'age_evaluation_dates': []}
+    for broken in (
+        dict(good, month_start='not-a-date'),
+        dict(good, current_insurance_years=[(1, 'not-a-date', None)]),
+        dict(good, current_insurance_years=[(1,)]),
+        dict(good, current_insurance_years=['nope']),
+        dict(good, age_evaluation_dates=[('2026-05-01', 'not-a-date')]),
+        dict(good, age_evaluation_dates=[('2026-05-01',)]),
+    ):
+        try:
+            decode_selection(json.dumps(broken))
+        except ValueError as exc:
+            assert 'contract' in str(exc).lower() or 'required' in str(exc).lower(), str(exc)
+        else:
+            raise AssertionError(f'decoded a contract it should have refused: {broken}')

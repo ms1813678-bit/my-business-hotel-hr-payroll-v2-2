@@ -9,8 +9,9 @@
 <section class="notice"><form method="post" action="/forms/experience-certificate/issue">
 <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="employee_id" value="{{ selected }}">
 <label style="display:flex;align-items:center;gap:12px"><input style="width:auto" id="issue-confirmed" type="checkbox" name="confirmed" value="yes" required>راجعت بيانات الموظف وفترات الخدمة، وأؤكد إصدار الشهادة.</label>
-<button disabled class="issue-button" type="submit">تأكيد الإصدار والمعاينة</button>
+<button class="issue-button" type="submit">تأكيد الإصدار والمعاينة</button>
 </form></section>
 {% endif %}
-<script>const confirmIssue=document.getElementById('issue-confirmed');if(confirmIssue){confirmIssue.addEventListener('change',function(){document.querySelectorAll('.issue-button').forEach(function(button){button.disabled=!confirmIssue.checked;});});}</script>
+{# The confirmation is the required checkbox above and the server's own check: a disabled button that only JavaScript
+   could enable left the certificate impossible to issue with no JavaScript at all (review D5, 16 Dec 2026). #}
 {% endblock %}

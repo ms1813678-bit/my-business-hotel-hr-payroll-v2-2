@@ -145,3 +145,20 @@ def test_list_placeholders_across_parts_and_runs():
 def test_list_placeholders_rejects_non_docx():
     with pytest.raises(TemplateFillError):
         list_placeholders(b"plain bytes")
+
+def test_a_part_that_is_not_utf8_is_refused_in_words_not_a_crash():
+    """`decode("utf-8")` on a part in another encoding raised UnicodeDecodeError, which is not a TemplateFillError, so
+    the archive answered 500 (review D14, 16 Dec 2026)."""
+    from io import BytesIO
+    from zipfile import ZipFile, ZIP_DEFLATED
+
+    import pytest as _pytest
+
+    from app.form_engine import TemplateFillError, list_placeholders
+
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "<w:t>ok</w:t>".encode("utf-8"))
+        archive.writestr("word/header1.xml", "نص عربي".encode("cp1256"))    # a legacy Arabic encoding
+    with _pytest.raises(TemplateFillError):
+        list_placeholders(buffer.getvalue())

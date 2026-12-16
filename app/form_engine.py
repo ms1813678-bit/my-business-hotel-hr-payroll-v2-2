@@ -76,9 +76,21 @@ def list_placeholders(template_bytes: bytes) -> set[str]:
     with archive:
         for info in archive.infolist():
             if _FILLABLE_PART.match(info.filename):
-                part_xml = archive.read(info.filename).decode("utf-8")
+                part_xml = _decode_part(archive.read(info.filename))
                 names |= _placeholder_names(part_xml)
     return names
+
+
+def _decode_part(data: bytes) -> str:
+    """The XML of one archive part, refused in words when it is not UTF-8.
+
+    `decode("utf-8")` on a part written in another encoding raised UnicodeDecodeError, which is not a TemplateFillError,
+    so an archive that is not UTF-8 answered 500 instead of saying the file cannot be read (review D14, 16 Dec 2026).
+    """
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise TemplateFillError("الملف ليس مستند Word صالحًا (docx).") from exc
 
 
 def _fill_part(part_xml: str, values: dict[str, str]) -> str:
@@ -173,7 +185,7 @@ def fill_template(template_bytes: bytes, values: dict[str, str]) -> bytes:
         for info in source.infolist():
             data = source.read(info.filename)
             if _FILLABLE_PART.match(info.filename):
-                part_xml = data.decode("utf-8")
+                part_xml = _decode_part(data)
                 data = _fill_part(part_xml, values).encode("utf-8")
             target.writestr(info, data)
     return output.getvalue()

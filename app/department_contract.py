@@ -33,20 +33,38 @@ def decode_selection(text):
         if type(ids) is not list or not 1<=len(ids)<=300 or len(set(ids))!=len(ids) or any(
                 not isinstance(i,str) or len(i)!=64 or any(c not in '0123456789abcdef' for c in i) for i in ids):
             raise ValueError('Exact confirmed source references required.')
+        # A stored contract whose dates or pairs are not what the shape says raised out of here - `ValueError` from
+        # unpacking or from `date.fromisoformat` was not caught - and the page answered 500 (review I6, 16 Dec 2026).
+        # Each shape is read defensively and refused with the sentence that already existed for it.
         insurance={}
-        for i,m,value in raw['current_insurance_years']:
-            if type(i) is not int or i<1 or (i,date.fromisoformat(m)) in insurance:
+        for item in raw['current_insurance_years']:
+            try:
+                i,m,value=item
+                month=date.fromisoformat(m)
+            except (TypeError,ValueError) as exc:
+                raise ValueError('Unique month insurance evidence required.') from exc
+            if type(i) is not int or i<1 or (i,month) in insurance:
                 raise ValueError('Unique month insurance evidence required.')
             amount=Decimal(value) if value is not None and isinstance(value,str) and len(value)<=100 and re.fullmatch(r'\d+(?:\.\d+)?',value) else None
             if value is not None and (amount is None or not amount.is_finite() or amount<0):
                 raise ValueError('Exact nonnegative insurance evidence required.')
-            insurance[i,date.fromisoformat(m)]=amount
+            insurance[i,month]=amount
         ages={}
-        for month,evaluated in raw['age_evaluation_dates']:
-            if date.fromisoformat(month) in ages:
+        for item in raw['age_evaluation_dates']:
+            try:
+                month_text,evaluated_text=item
+                month=date.fromisoformat(month_text)
+                evaluated=date.fromisoformat(evaluated_text)
+            except (TypeError,ValueError) as exc:
+                raise ValueError('Unique age evaluation schedule required.') from exc
+            if month in ages:
                 raise ValueError('Unique age evaluation schedule required.')
-            ages[date.fromisoformat(month)]=date.fromisoformat(evaluated)
-        result=dict(selection_ids=tuple(ids),department_id=raw['department_id'],month_start=date.fromisoformat(raw['month_start']),
+            ages[month]=evaluated
+        try:
+            month_start=date.fromisoformat(raw['month_start'])
+        except (TypeError,ValueError) as exc:
+            raise ValueError('Exact source contract required.') from exc
+        result=dict(selection_ids=tuple(ids),department_id=raw['department_id'],month_start=month_start,
             current_insurance_years=insurance,age_evaluation_dates=ages)
         if encode_selection(**result)!=text:
             raise ValueError('Canonical source contract required.')
