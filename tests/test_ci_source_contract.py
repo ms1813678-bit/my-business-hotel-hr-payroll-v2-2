@@ -1304,7 +1304,12 @@ def test_a_retry_killed_at_its_cap_is_a_named_session_failure(monkeypatch, tmp_p
 
 def _scratch_database(name):
     import psycopg
-    base = 'postgresql://postgres@127.0.0.1:55432/'
+
+    # The server this run talks to, from the environment: a fixed 55432 is this laptop's port, and the Windows job has a
+    # server there that wants a password, so both of these checks failed there for the address alone (16 Dec 2026).
+    from tests.test_migration_logging import _postgres_server
+
+    base = _postgres_server()
     with psycopg.connect(base + 'postgres', autocommit=True) as db:
         db.execute(f'DROP DATABASE IF EXISTS {name}')
         db.execute(f'CREATE DATABASE {name}')
@@ -1364,7 +1369,9 @@ def test_the_migration_connection_carries_the_lock_and_statement_timeouts():
     assert int(lock.group(1)) == 30000 and int(statement.group(1)) == 300000
     assert 'connect_args=MIGRATION_CONNECT_ARGS' in source, 'the engine does not carry the timeouts'
     options = f"-c lock_timeout={lock.group(1)} -c statement_timeout={statement.group(1)}"
-    with psycopg.connect('postgresql://postgres@127.0.0.1:55432/postgres', options=options) as db:
+    from tests.test_migration_logging import _postgres_server
+
+    with psycopg.connect(_postgres_server() + 'postgres', options=options) as db:
         assert db.execute('SHOW lock_timeout').fetchone()[0] == '30s'
         assert db.execute('SHOW statement_timeout').fetchone()[0] == '5min'
 

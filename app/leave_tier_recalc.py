@@ -76,6 +76,10 @@ def _recompute(db, receipt, kinds, identity):
     if plan.get('tier_rule') != MARKER:
         return {**base, 'state': 'unaffected'}
     segments = plan['tier_segments']
+    if not segments:
+        # A day-exact receipt with no runs cannot be recomputed: reading segments[0] raised IndexError and the page
+        # answered 500 instead of saying the receipt cannot be recomputed (review I12, 16 Dec 2026).
+        return {**base, 'state': 'blocked', 'reason': 'cannot_recompute'}
     found = dict(base, switch_day=switch_day(segments), tier_from=segments[0][0], tier_to=segments[-1][0],
                  evidence=review['reviewed_digest'])
     old = _effective(db, receipt.employee_id, receipt.month_start.isoformat(), 'A', kinds)
