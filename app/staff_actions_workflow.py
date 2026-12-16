@@ -313,14 +313,43 @@ def record_employee_acknowledgement(
     ))
 
 
+def _decimal_input(value, message: str) -> Decimal:
+    """A typed figure as a Decimal, or the refusal the screen shows. Never a NaN, never an infinity.
+
+    `Decimal(str(days))` alone let a non-finite figure through, because every comparison against a NaN is False, and a
+    word raised an InvalidOperation that became a 500. The money path already parsed this way; the day count and the
+    salary the suggestion prices did not (review, 16 Dec 2026).
+    """
+    try:
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, TypeError, AttributeError) as error:
+        raise ValueError(message) from error
+    if not number.is_finite():
+        raise ValueError(message)
+    return number
+
+
+def _bounded_days(days, days_in_month: int) -> Decimal:
+    """A day count the adjustment itself accepts: a finite number, positive, in half days, inside the month.
+
+    The suggested amount was computed from whatever figure the screen sent, so it offered an amount for 1.005 days or
+    for 1000 days in a 31-day month, and the entry could then never be saved (review, 16 Dec 2026). One rule, used by
+    the suggestion and by the save.
+    """
+    counted = _decimal_input(days, "The number of days must be a number.")
+    if counted <= 0 or counted > days_in_month or (counted * 2) != (counted * 2).to_integral_value():
+        raise ValueError("The number of days must be positive, in half days, and within the month.")
+    return counted
+
+
 def suggested_adjustment_amount(basic_salary, days, attendance_month: date) -> Decimal:
     """Days x basic salary / days of that month (Mo, 28 Nov 2026 10:26:41, read in meaning; HR may edit)."""
     days_in_month = calendar.monthrange(attendance_month.year, attendance_month.month)[1]
-    try:
-        counted = Decimal(str(days))
-    except (InvalidOperation, ValueError, TypeError) as error:
-        raise ValueError("The number of days must be a number.") from error
-    return money(Decimal(str(basic_salary)) * counted / Decimal(days_in_month))
+    counted = _bounded_days(days, days_in_month)
+    # The same bounded parse the save uses for a typed amount: no silent rounding of a third decimal, no figure the
+    # money columns cannot hold.
+    salary = _decimal_input(basic_salary, "The basic salary must be a number.")
+    return money(salary * counted / Decimal(days_in_month))
 
 
 def basic_salary_timeline(db: Session, employee: Employee) -> dict:
@@ -424,15 +453,10 @@ def create_attendance_adjustment(
         if amount is not None and str(amount).strip() != "":
             raise ValueError("A refund by date takes its amount from payroll; do not enter an amount.")
         refund_amount, days = stored_absence_refund(db, employee_id, attendance_month, day_dates)
-    try:
-        days = Decimal(str(days))
-    except (InvalidOperation, ValueError, TypeError) as error:
-        # An entry that is not a number is a refusal the screen can show, not an InvalidOperation that becomes a 500
-        # (review, 16 Dec 2026).
-        raise ValueError("The number of days must be a number.") from error
+    # An entry that is not a number is a refusal the screen can show, not an InvalidOperation that becomes a 500
+    # (review, 16 Dec 2026). The same rule as the suggestion above, so the two can never disagree.
     days_in_month = calendar.monthrange(attendance_month.year, attendance_month.month)[1]
-    if days <= 0 or days > days_in_month or (days * 2) != (days * 2).to_integral_value():
-        raise ValueError("The number of days must be positive, in half days, and within the month.")
+    days = _bounded_days(days, days_in_month)
     if not reason.strip():
         raise ValueError("A title and reason are required.")
     employee = db.scalar(select(Employee).where(Employee.id == employee_id))

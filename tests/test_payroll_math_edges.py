@@ -83,3 +83,20 @@ def test_overtime_rate_is_linear_in_basic_salary():
     base = overtime_hourly_rate(D("6000"), D("8"))
     bumped = overtime_hourly_rate(D("6000") + D("800"), D("8"))
     assert base + D("800") / (D(30) * D(8)) == bumped
+
+
+def test_the_hourly_rate_refuses_a_figure_that_is_not_finite():
+    """`basic_salary < 0 or daily_hours <= 0` is False for NaN, so the rate came back NaN and travelled on as money.
+    overtime_hourly_rate already refused it; the plain rate did not (review, 16 Dec 2026)."""
+    import pytest
+
+    from app.payroll_math import hourly_rate
+
+    for bad in (Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")):
+        with pytest.raises(ValueError):
+            hourly_rate(bad, Decimal("8"))
+        with pytest.raises(ValueError):
+            hourly_rate(Decimal("6000"), bad)
+    with pytest.raises(ValueError):
+        hourly_rate("6000", Decimal("8"))
+    assert hourly_rate(Decimal("6000"), Decimal("8")) == Decimal("25")

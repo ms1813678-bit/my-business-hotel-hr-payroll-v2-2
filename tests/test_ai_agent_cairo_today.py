@@ -122,3 +122,50 @@ def test_transfer_default_effective_date_is_the_cairo_day(db, monkeypatch):
     db.flush()
     change = db.scalar(select(EmployeeChange).where(EmployeeChange.field_name == "department_id"))
     assert change.effective_date == real_date(2026, 12, 1)
+
+
+def test_one_national_id_rule_for_the_create_path_and_the_edit_path():
+    """The create path checked every national id and the edit path checked only an Egyptian employee's, each with its
+    own copy of the rule (review D16, 16 Dec 2026). One function now answers for both."""
+    refusal = ai._national_id_refusal
+
+    assert refusal("egyptian", "123"), "an Egyptian employee's id must be a valid Egyptian one"
+    assert refusal(None, "123"), "an unrecorded nationality is read as Egyptian, as the edit path already did"
+    assert refusal("egyptian", "29001010101134") is None
+    assert refusal("foreign", "A12345678") is None, "a foreign employee's identity line is the passport"
+    assert refusal("egyptian", "123", current="123") is None, "a legacy value that is not being changed is left alone"
+
+
+def _create(db, **over):
+    plan = {"action": "create_employee", "full_name": "Synthetic New Hire", "position": "Receptionist",
+            "department_id": db.dept_id, "hire_date": "2026-01-05", "basic_salary": "6000", "daily_hours": "8",
+            "reason": "synthetic create"}
+    plan.update(over)
+    return ai.execute_plan(plan, "tester", db=db)
+
+
+def test_a_foreign_employee_created_here_keeps_the_nationality_and_the_passport(db):
+    """The create path never wrote the nationality, so a foreign employee came out as NULL - read as Egyptian - and the
+    certificate printed the national-id line instead of the passport (review D16, 16 Dec 2026)."""
+    from app.report_builder import _id_proof, _nationality_label
+
+    _create(db, nationality="foreign", passport_number="A12345678")
+    employee = db.scalar(select(Employee).where(Employee.full_name == "Synthetic New Hire"))
+    assert employee.nationality == "foreign"
+    assert employee.passport_number == "A12345678" and employee.national_id is None
+    assert _nationality_label(employee) == "أجنبي"
+    assert _id_proof(employee) == "باسبور A12345678", "the certificate must print the passport line"
+
+
+def test_a_plan_without_a_nationality_still_refuses_a_bad_national_id(db):
+    with pytest.raises(ValueError):
+        _create(db, national_id="123")
+
+
+def test_the_create_path_and_the_edit_path_refuse_the_same_national_id(db):
+    """One value, both paths: a 3-digit id is refused whether the employee is being created or edited."""
+    with pytest.raises(ValueError):
+        _create(db, national_id="123")
+    with pytest.raises(ValueError):
+        ai.execute_plan({"action": "update_employee", "employee_id": db.employee_id,
+                         "fields": {"national_id": "123"}, "reason": "synthetic"}, "tester", db=db)

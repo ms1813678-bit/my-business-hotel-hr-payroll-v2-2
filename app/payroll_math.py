@@ -68,6 +68,15 @@ def money_text(value) -> str:
 
 
 def hourly_rate(basic_salary: Decimal, daily_hours: Decimal) -> Decimal:
+    # `NaN < 0` and `NaN <= 0` are both False, so a NaN satisfied the two checks below, was divided, and came back as a
+    # NaN rate that travelled on as money (review, 16 Dec 2026). Converted first, then checked.
+    try:
+        basic_salary = Decimal(str(basic_salary).strip())
+        daily_hours = Decimal(str(daily_hours).strip())
+    except (InvalidOperation, ValueError, TypeError, AttributeError) as error:
+        raise ValueError("Salary and daily hours must be numbers.") from error
+    if not basic_salary.is_finite() or not daily_hours.is_finite():
+        raise ValueError("Salary and daily hours must be finite figures.")
     if basic_salary < 0 or daily_hours <= 0:
         raise ValueError("Salary must be non-negative and daily hours must be positive.")
     return basic_salary / (daily_hours * Decimal(30))

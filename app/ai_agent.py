@@ -202,6 +202,21 @@ def _loopback_only(url: str) -> bool:
     return host in {"127.0.0.1", "localhost", "::1"}
 
 
+def _national_id_refusal(nationality: str | None, national_id, current=None) -> str | None:
+    """The one rule for a national id, for the create path and the edit path alike.
+
+    An Egyptian employee's id must be a valid Egyptian one. A foreign employee's identity line is the passport, so the
+    national-id column is not checked against the Egyptian format. A legacy value that is not being changed is left
+    alone, so an old record can still be edited. The two paths each carried their own copy of this and could drift
+    (review D16, 16 Dec 2026).
+    """
+    if national_id is None or (current is not None and national_id == current):
+        return None
+    if (nationality or "egyptian") != "egyptian":
+        return None
+    return None if is_valid_egyptian_national_id(national_id) else NATIONAL_ID_ERROR
+
+
 def _parse_date(value: Any, field: str) -> date:
     try:
         return date.fromisoformat(str(value))
@@ -275,7 +290,7 @@ def _json_plan(question: str, context: dict[str, Any], language: str = "ar") -> 
         "record_id, balance_days, transaction_type, advance_id, amount, advance_type, "
         "installment_count, staff_action_id, kind, category, title, is_financial, payroll_month, "
         "attendance_record_id, clock_in, clock_out, work_date, month_id, payroll_run_id, reason, "
-        "start_date, end_date, charged_days, full_name, national_id, phone, address, position, "
+        "start_date, end_date, charged_days, full_name, national_id, nationality, passport_number, phone, address, position, "
         "department_id, branch_id, hire_date, basic_salary, daily_hours, fingerprint_id, effective_date, request_date, payroll_month, coverage_confirmed. "
         + _SUMMARY_INSTRUCTIONS.get(language, _SUMMARY_INSTRUCTIONS["ar"])
         + f"الأمر: {question}\nالبيانات المحلية: {json.dumps(context, ensure_ascii=False, separators=(',', ':'))}"
@@ -461,17 +476,33 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
             branch = db.get(Branch, branch_id) if branch_id is not None else None
             if branch_id is not None and (branch is None or not branch.active or branch.department_id != department_id):
                 raise ValueError("الفرع غير تابع للقسم.")
+            # The nationality the plan names, stored on the record. It was never written before, so an employee created
+            # here came out with an empty nationality and every reader treated them as Egyptian: a foreign employee got
+            # a certificate carrying the national-id line (review D16, 16 Dec 2026).
+            nationality = str(plan.get("nationality") or "egyptian").strip().lower()
+            if nationality not in {"egyptian", "foreign"}:
+                raise ValueError("الجنسية يجب أن تكون egyptian أو foreign.")
             national_id = str(plan.get("national_id") or "").strip() or None
-            if national_id and not is_valid_egyptian_national_id(national_id):
-                raise ValueError(NATIONAL_ID_ERROR)
+            passport_number = str(plan.get("passport_number") or "").strip() or None
+            if nationality == "foreign" and passport_number is None and national_id:
+                # The plan carries one identity document. For a foreign employee that document is the passport, so it is
+                # stored in the column the certificate and the card read for it.
+                passport_number, national_id = national_id, None
+            if nationality == "foreign" and passport_number is None:
+                raise ValueError("الموظف الأجنبي يحتاج رقم جواز السفر.")
+            refusal = _national_id_refusal(nationality, national_id)
+            if refusal:
+                raise ValueError(refusal)
             fingerprint_id = canonical_id(plan.get("fingerprint_id")) or None
-            for column_name, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id)):
+            for column_name, value in (("national_id", national_id), ("fingerprint_id", fingerprint_id),
+                                       ("passport_number", passport_number)):
                 if value and db.scalar(select(Employee.id).where(getattr(Employee, column_name) == value).limit(1)):
                     raise ValueError(f"{column_name} مستخدم بالفعل.")
             if fingerprint_clash(db, fingerprint_id) is not None:
                 raise ValueError("fingerprint_id" + " مستخدم بالفعل.")
             employee = Employee(code=allocate_employee_code(db), full_name=full_name,
-                national_id=national_id, phone=str(plan.get("phone") or "").strip() or None,
+                national_id=national_id, nationality=nationality, passport_number=passport_number,
+                phone=str(plan.get("phone") or "").strip() or None,
                 address=str(plan.get("address") or "").strip() or None,
                 department_id=department_id, branch_id=branch_id, position=position,
                 hire_date=hire_date, basic_salary=basic_salary, daily_hours=daily_hours,
@@ -522,13 +553,9 @@ def execute_plan(plan: dict[str, Any], actor: str, *, db=None, human_coverage_co
                         raise ValueError("بيانات الراتب أو ساعات العمل غير صحيحة.")
                     if field == "national_id":
                         new_value = str(new_value).strip() or None
-                        if (
-                            new_value is not None
-                            and new_value != employee.national_id
-                            and (employee.nationality or "egyptian") == "egyptian"
-                            and not is_valid_egyptian_national_id(new_value)
-                        ):
-                            raise ValueError(NATIONAL_ID_ERROR)
+                        refusal = _national_id_refusal(employee.nationality, new_value, employee.national_id)
+                        if refusal:
+                            raise ValueError(refusal)
                     old_value = getattr(employee, field)
                     if (field in {"national_id", "fingerprint_id"} and new_value is not None and old_value != new_value
                             and _employee_value_taken(db, field, new_value, employee.id)):
