@@ -663,6 +663,11 @@ def resolve_conflict(connection: Connection, *, conflict_id: int, decision: str,
                                           uid=row["uid"], field="", old=None, new=None, actor=actor)
         elif row["field"]:
             current = store.row_for_uid(connection, row["entity"], row["uid"])
+            if current is None:
+                # An edit that arrived after the record was deleted has no undelete rule. Updating a missing row changed
+                # nothing while the conflict was recorded as accepted, so the run reported success for a value nobody
+                # kept (review D2, 16 Dec 2026). The product raises for this reason instead of accepting it.
+                raise EngineError("no undelete rule: the record is deleted, so there is no row to accept the value into")
             before = None if current is None else store.row_payload(
                 connection, row["entity"], current, sync_visibility.ROLE_ADMIN).get(row["field"])
             store.update_field(connection, row["entity"], row["uid"], row["field"], value)

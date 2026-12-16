@@ -433,6 +433,34 @@ def s_edit_vs_edit_delete_accepted(ctx: Context, checks: Checks) -> None:
     assert_converged(ctx, checks, label="delete accepted")
 
 
+def s_accepting_an_edit_on_a_deleted_record_is_refused(ctx: Context, checks: Checks) -> None:
+    """An edit that arrives after the record was deleted has no undelete rule, so accepting it must be refused rather
+    than reported as accepted with nothing kept (review D2, 16 Dec 2026)."""
+    from .client import HttpError
+
+    converge(ctx)
+    ctx.client("B").local_change(op="set", entity="employees", uid=E3, field="full_name",
+                                 value="Edited After Delete")
+    ctx.client("A").local_change(op="delete", entity="employees", uid=E3)
+    summary = sync(ctx, "B")
+    checks.eq("the edit is held against the delete",
+              [c["kind"] for c in summary["conflicts"]], ["edit_vs_delete"])
+    conflict = ctx.conflicts()[0]
+    try:
+        ctx.client("A").resolve_conflict(conflict["id"], "accept")
+        refused = False
+    except HttpError:
+        refused = True
+    checks.check("accepting it is refused", refused)
+    checks.eq("the conflict is still pending", ctx.conflicts()[0]["status"], "pending")
+    checks.check("the record is still deleted",
+                 ctx.value("A", ROLE_ADMIN, "employees", E3, "code") is None)
+    if ctx.conflicts()[0]["status"] == "pending":
+        ctx.client("A").resolve_conflict(conflict["id"], "reject")
+        converge(ctx)
+        checks.eq("a rejected edit leaves the record deleted", ctx.conflicts()[0]["status"], "rejected")
+
+
 def s_offline_reconnect(ctx: Context, checks: Checks) -> None:
     """The main device is off and a device restarts; both sides converge after reconnect."""
     converge(ctx)
@@ -895,6 +923,8 @@ SCENARIOS = (
     ("delete_vs_edit", s_delete_vs_edit),
     ("create_on_deleted_uid", s_create_on_deleted_uid),
     ("edit_vs_edit_delete_accepted", s_edit_vs_edit_delete_accepted),
+    ("accepting_an_edit_on_a_deleted_record_is_refused",
+     s_accepting_an_edit_on_a_deleted_record_is_refused),
     ("offline_reconnect", s_offline_reconnect),
     ("interrupted_before_send", s_interrupted_before_send),
     ("interrupted_during_receive", s_interrupted_during_receive),
