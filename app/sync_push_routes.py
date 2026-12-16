@@ -130,9 +130,10 @@ def sync_push_router(main_device_id="main"):
             rows = [r.model_dump() for r in body.rows]
             refusal = precheck(state.role, rows)
             if refusal is not None:
+                # A row-level refusal: the answer names the row and its counter, so the device fixes it and re-sends.
+                # It is not the stopped-device case, so nothing is put on the administrator's screen
+                # (test_other_refusals_write_no_record, 16 Dec 2026).
                 db.rollback()
-                _record_refusal(db, device=device, body=body, state=state, rows=rows,
-                                main_epoch=None, reason=refusal.get("reason"))
                 return _json({"outcome": "refused", **refusal}, 422)
             from app.sync_repair import repair_required
             if repair_required(db):

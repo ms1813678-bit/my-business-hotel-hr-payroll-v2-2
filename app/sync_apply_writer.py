@@ -306,7 +306,7 @@ def _place_leave_record_from_device(db, values: dict, counter: int) -> tuple[dic
     start, end = values.get("start_date"), values.get("end_date")
     employee_id = values.get("employee_id")
     if not isinstance(start, date) or not isinstance(end, date) or employee_id is None:
-        return values
+        return values, []   # the same pair every other path returns: a single dict here is an unpack fault
     target_month, retroactive_for_month = place_month(db, start)
     if retroactive_for_month is None:
         return values, []
