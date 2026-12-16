@@ -4,7 +4,10 @@ from io import BytesIO
 import re
 import unicodedata
 
+from zipfile import BadZipFile
+
 from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
 
 def _norm(value):
@@ -238,7 +241,9 @@ def parse_security_roster_xlsx(file_bytes, employee_aliases, sheet_name=None):
 
     try:
         workbook = load_workbook(BytesIO(file_bytes), read_only=True, data_only=True)
-    except Exception as exc:
+    except (BadZipFile, InvalidFileException, EOFError, OSError, KeyError, ValueError) as exc:
+        # Only what a file the operator chose can cause. Anything else is a fault in this code and must surface as one:
+        # a bare Exception here told the operator their file was unreadable when the bug was ours (16 Dec 2026).
         raise ValueError("invalid_or_unsupported_excel_workbook") from exc
 
     try:

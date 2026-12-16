@@ -327,3 +327,19 @@ def test_the_three_new_notes_read_in_every_language_and_name_what_they_say():
     wrong_month = reason_text("security_roster_month_mismatch:2026-12:01/01/2027", "ar")
     assert "2026-12" in wrong_month and "01/01/2027" in wrong_month
     assert "مُصدَّر" not in wrong_month, wrong_month
+
+
+def test_a_file_that_is_not_a_workbook_is_still_reported_as_the_operators_file():
+    with pytest.raises(ValueError) as raised:
+        parse_security_roster_xlsx(b"not a workbook at all", {"guard one": 1, "guard two": 2})
+    assert "invalid_or_unsupported_excel_workbook" in str(raised.value)
+
+
+def test_a_fault_inside_the_reader_is_not_reported_as_the_operators_file(monkeypatch):
+    """A bug in this code must surface as one, not as "your file is unreadable" (16 Dec 2026)."""
+    def boom(*_args, **_kwargs):
+        raise TypeError("a fault in the reader, not in the file")
+
+    monkeypatch.setattr("app.security_roster_import.load_workbook", boom)
+    with pytest.raises(TypeError):
+        parse_security_roster_xlsx(b"anything", {"guard one": 1, "guard two": 2})
