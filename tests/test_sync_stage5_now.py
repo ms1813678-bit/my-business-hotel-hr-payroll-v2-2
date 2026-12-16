@@ -374,6 +374,8 @@ def test_each_answer_has_its_own_message_and_the_unreachable_one_is_red(page, ki
 
 
 def test_english_and_chinese_pages_have_no_arabic_left(page):
+    page.stub.kind, page.stub.last_reason = "refused", "national_id_not_valid"
+    page.stub.last_record = ("employees", "national_id")     # the record label is printed too, not only the sentence
     with TestClient(app) as c:
         _login(c, "n-admin")
         c.post("/sync/now", data={"csrf_token": _token(c)})
@@ -385,6 +387,7 @@ def test_english_and_chinese_pages_have_no_arabic_left(page):
             body = text.split("<main", 1)[-1].split("</main>", 1)[0]
             assert not re.search(r"[\u0600-\u06FF]", re.sub(r"<[^>]+>", " ", body)), lang
     assert "Sync now" in en and "Last successful sync" in en and "Changes not sent yet" in en
+    assert "Employee - National ID" in en and "员工 - 国民身份证号" in zh      # the label, in the page's language
     assert "立即同步" in zh and "上次成功同步" in zh and "尚未发送的更改" in zh
 
 
@@ -572,3 +575,24 @@ def test_a_refusal_carries_the_row_main_named(env, tmp_path):
     assert runner.last_reason == "national_id_not_valid"
     assert runner.last_detail == "الرقم القومي غير صحيح."
     assert runner.last_record == ("employees", "national_id")
+
+
+def test_a_401_reaches_the_page_as_a_device_that_needs_pairing(page):
+    """main refuses the device itself (401). That is the one case where the person must be told to pair it again."""
+    page.stub.last_kind, page.stub.last_reason = "refused", "unauthorized"
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.get("/sync/now").text
+    assert "ليعير" not in text and "ليعيد ربطه" in text
+    assert "لم تكتمل المزامنة" not in text
+
+
+def test_a_401_is_a_refusal_with_its_reason_not_a_plain_attention(env, tmp_path):
+    write_state(tmp_path, env.adm)
+    spy = Spy(canned=lambda m, p: (401, {"detail": "unauthorized"}) if p == "/sync/push" else None)
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="n")
+        db.commit()
+    runner = _runner(env, tmp_path, spy)
+    assert runner.run_once() == "refused" and runner.last_ok is None
+    assert runner.last_reason == "unauthorized"

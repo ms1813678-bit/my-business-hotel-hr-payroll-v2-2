@@ -164,7 +164,9 @@ def refusal_sentence(reason, language, detail=None):
     """
     index = {"ar": 0, "en": 1, "zh": 2}.get(language or "ar", 0)
     if index == 0 and isinstance(detail, str) and detail.strip():
-        return detail.strip()[:MAX_DETAIL]
+        # The server's own sentence is the exact rule, but it is written as a complaint about a value; in a notice it has to
+        # read as a refused send with a step to take (16 Dec 2026).
+        return f"رُفض آخر إرسال: {detail.strip()[:MAX_DETAIL]} صحّح القيمة من الجهاز وأعد الإرسال."
     texts = REFUSAL_SENTENCES.get(str(reason or "").strip())
     return (texts or REFUSAL_GENERIC)[index]
 
@@ -184,8 +186,8 @@ def sync_now_router(templates, runner: SyncRunner):
             refusal_sentence=(refusal_sentence(snap.get("last_reason"), getattr(request.state, "language", "ar"),
                                                detail=snap.get("last_detail"))
                               if last_kind == "refused" else None),
-            refusal_record=(record_label(*snap["last_record"]) if last_kind == "refused" and snap.get("last_record")
-                            else None),
+            refusal_record=(record_label(*snap["last_record"], getattr(request.state, "language", "ar"))
+                            if last_kind == "refused" and snap.get("last_record") else None),
             pressed=message if message in ("applied", "partial", "refused", "network", "attention", "setup", "busy")
             else None))
         response.headers["Cache-Control"] = "no-store"

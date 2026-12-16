@@ -22,8 +22,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.models import AuditLog, SyncChangeLog
-from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, REFUSED, RETURNED, DeviceClientError,
-                                    urllib_transport)
+from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, REFUSED, RETURNED, UNAUTHORIZED,
+                                    DeviceClientError, urllib_transport)
 from app.sync_device_cli import Setup, _check_settings, _load_all, _save, _state_path, _transport, sync_cycle
 
 CAIRO = ZoneInfo("Africa/Cairo")
@@ -120,10 +120,11 @@ class SyncRunner:
             return "attention"
         push = results.get("push") or {}
         pull = results.get("pull") or {}
-        if push.get("kind") in (REFUSED, BLOCKED, RETURNED):
+        if push.get("kind") in (REFUSED, BLOCKED, RETURNED, UNAUTHORIZED):
             # Main refused this session (422), stopped it (409: restore guard, repair in progress, a value the database
-            # rejected) or returned it as a change this device may not make. All three need a person, and all three now
-            # carry the reason: a generic "tell the manager" told nobody what was wrong (16 Dec 2026).
+            # rejected), returned it as a change this device may not make, or refused the device itself (401, it has to
+            # be paired again). All of them need a person, and all of them now carry the reason: a generic "tell the
+            # manager" told nobody what was wrong (16 Dec 2026).
             self.last_reason = push.get("reason")
             self.last_detail = push.get("detail")
             record = push.get("record")
