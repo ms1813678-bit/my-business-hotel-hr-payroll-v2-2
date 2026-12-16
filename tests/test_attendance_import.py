@@ -437,7 +437,7 @@ def test_an_employee_block_with_no_data_row_is_reported_without_raw_evidence():
 def test_a_serial_date_with_no_legacy_reader_installed_is_refused_not_read_as_no_date(monkeypatch):
     """A missing xlrd used to turn every serial date cell into None, so a whole day left the import silently.
 
-    Mo's rule: a day that disappears from the import must never do it quietly (16 Dec 2026).
+    A day that disappears from the import must never do it quietly (16 Dec 2026).
     """
     monkeypatch.setitem(sys.modules, "xlrd", None)
     with pytest.raises(ValueError, match="legacy_xls_support_not_installed"):

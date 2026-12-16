@@ -378,6 +378,7 @@ PINNED_REFUSAL_CODES = frozenset({
     'review_required',
     'review_state',
     'run',
+    'salary_history_inconsistent',
     'service',
     'size',
     'source',

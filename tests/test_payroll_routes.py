@@ -216,6 +216,17 @@ def login(client):
     assert response.status_code == 303
 
 
+def test_the_payroll_page_prints_a_midmonth_hours_refusal_in_the_page_language(payroll_client):
+    """The page prints the sentence the code carries, so a code the template never listed still reaches the manager."""
+    client = payroll_client
+    login(client)
+    response = client.get("/payroll", params={"error": "midmonth_hours", "employee": "Synthetic Payroll Employee",
+                                              "emp_code": "MY-TEST-PAY-0001", "date": "15/10/2026"})
+    assert response.status_code == 200
+    assert "تغيير في ساعات العمل اليومية" in response.text
+    assert "تعذر إكمال العملية" not in response.text      # not the generic unexpected-error sentence
+
+
 def create_test_payroll_run(client):
     """Create the approved-attendance payroll fixture used by route tests."""
     token = csrf(client.get("/payroll"))

@@ -190,6 +190,13 @@ _REASONS["لا يمكن تعديل بدلات مسير معتمد أو مقفو�
 _REASONS["لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً."] = ("لا يمكن تعديل البدلات: الشهر يرحّل مبلغاً إلى شهر لاحق موجود. اعتمد الشهر كما هو، أو عدّل الترحيل أولاً.", "The allowances cannot be edited: the month carries an amount into a later month that already exists. Approve the month as it is, or change the carry first.", "无法修改补贴：本月有金额结转到已存在的后续月份。请按现状批准本月，或先修改结转。")
 _REASONS["أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى."] = ("أدخل مبلغ بدل صحيحا، غير سالب، بمنزلتين عشريتين كحد أقصى.", "Enter a valid allowance amount: not negative, at most two decimal places.", "请输入有效的补贴金额：不能为负数，最多两位小数。")
 
+_REASONS["الجنسية يجب أن تكون egyptian أو foreign."] = (
+    "الجنسية يجب أن تكون egyptian أو foreign.", "The nationality must be egyptian or foreign.",
+    "国籍必须为埃及籍或外籍。")
+_REASONS["الموظف الأجنبي يحتاج رقم جواز السفر."] = (
+    "الموظف الأجنبي يحتاج رقم جواز السفر.", "A foreign employee needs a passport number.",
+    "外籍员工需要护照号码。")
+
 _REASONS[ERROR_MESSAGE] = (
     None, "The national ID must be 14 digits: a century digit, a valid birth date and a known governorate code.",
     "国民身份证号必须为14位：世纪位、有效的出生日期和已知的省份代码。")

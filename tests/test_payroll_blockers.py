@@ -32,9 +32,11 @@ def test_absence_not_whole_carries_the_figure_that_was_typed():
     assert query["entered"] == ["1.5"]
 
 
-def test_both_codes_have_a_branch_on_the_page_that_shows_them():
+def test_the_run_page_has_a_branch_for_the_two_absence_refusals():
+    """The payroll page no longer lists codes: it prints the sentence the code carries. The run page still branches, so
+    the branch is what is pinned here, and the payroll page's own behaviour is proven by rendering it
+    (tests/test_payroll_routes.py::test_the_payroll_page_prints_a_midmonth_hours_refusal_in_the_page_language)."""
     templates = Path("app/templates")
-    assert 'error == "midmonth_hours"' in (templates / "payroll.html").read_text(encoding="utf-8")
     assert 'error == "absence_over_limit"' in (templates / "payroll_run.html").read_text(encoding="utf-8")
     assert 'error == "absence_not_whole"' in (templates / "payroll_run.html").read_text(encoding="utf-8")
 
@@ -99,8 +101,7 @@ def test_a_limit_of_zero_is_written_as_zero_not_as_nothing():
     stopped (16 Dec 2026)."""
     from app.payroll_blockers import refusal_message
 
-    codes = [code for code in dir(__import__('app.payroll_blockers', fromlist=['x'])._REFUSALS)]
-    assert codes, 'no refusals to check'
-    code = next(iter(__import__('app.payroll_blockers', fromlist=['x'])._REFUSALS))
-    message = refusal_message(code, {'limit': 0, 'entered': 5, 'employee': 'X', 'date': '2026-12-01'}, 'ar')
+    # The code is named, not taken from whatever the table happens to hold first: the first code carries no {limit},
+    # so the assertion passed or failed on dictionary order rather than on the zero (16 Dec 2026).
+    message = refusal_message('absence_over_limit', {'limit': 0, 'employee': 'X'}, 'ar')
     assert '0' in message, message
