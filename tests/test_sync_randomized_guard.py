@@ -236,3 +236,26 @@ def test_hidden_restore_and_create_scenarios(seed):
         assert d.deleted == main.deleted
     for (e, u, f), v in main.values.items():
         assert f in ALL_FIELDS
+
+
+def test_a_kind_with_no_undelete_rule_is_never_accepted():
+    """The randomized scenario's closing loop accepted whatever conflict it held, while the guard a few lines above it
+    refused exactly the kinds the product raises on, so the two halves of one rule disagreed (review D1, 16 Dec 2026).
+    `decision_for` is the one rule both call; this drives it with a chooser that always says accept."""
+    from tests.sync_harness.scenarios import ACCEPTABLE_KINDS, decision_for
+
+    always_accept = lambda: "accept"  # noqa: E731 - a stand-in for the random chooser
+    assert decision_for("create_on_deleted", always_accept) == "reject"
+    assert decision_for("edit_vs_delete", always_accept) == "reject"
+    for kind in ACCEPTABLE_KINDS:
+        assert decision_for(kind, always_accept) == "accept"
+    assert set(ACCEPTABLE_KINDS) == {"same_field", "delete_vs_edit"}
+    # And the table is the product's own rule, not the harness's opinion of it.
+    from app.sync_rules import ACCEPT, resolve_conflict
+
+    base = dict(entity="employees", uid="u", field="status", old_value="a", new_value="b",
+                origin_device_id="d", origin_counter=1, record_snapshot=None)
+    assert resolve_conflict(dict(base, reason="same_field_changed", kind="set"), ACCEPT)
+    assert resolve_conflict(dict(base, reason="delete_against_edit", kind="delete"), ACCEPT)
+    with pytest.raises(Exception):
+        resolve_conflict(dict(base, reason="create_on_deleted", kind=None), ACCEPT)

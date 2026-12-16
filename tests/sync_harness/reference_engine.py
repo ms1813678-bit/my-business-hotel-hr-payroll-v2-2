@@ -416,6 +416,13 @@ def _apply_create(connection: Connection, change: dict, *, role: str, session_id
         return {"result": "rejected", "reason": "field_not_visible"}
     if store.row_for_uid(connection, entity, uid) is not None:
         return {"result": "rejected", "reason": "duplicate_uid"}
+    if _has_tombstone(connection, entity, uid):
+        # A create for a uid the main device already deleted came from a device that never saw the delete (a restore, or
+        # a re-used uid). Applying it silently brought the record back with no trace, so the oracle accepted what the
+        # product holds as a conflict and the randomized runs could not see the difference (review D3, 16 Dec 2026).
+        # The product's reason for this is 'create_on_deleted' and it has no undelete rule.
+        return _make_conflict(connection, change, kind="create_on_deleted", main_value=None,
+                              main_time=None, main_device=None, session_id=session_id)
     if entity == "employees" and isinstance(payload.get("code"), str):
         if store.code_in_use(connection, payload["code"]):
             new_code = store.next_employee_code(connection, payload["code"])

@@ -305,6 +305,17 @@ def _make_status_conflict(ctx: Context) -> tuple[dict, int]:
     return summary, conflict["id"]
 
 
+# The conflict kinds the product's decision layer has an accept rule for (SYNC_DESIGN section 8). Every other kind has
+# no undelete rule, so accepting it raises there. One table, used by the guard below and by the randomized loop that used
+# to pick accept for any kind it happened to hold (review D1, 16 Dec 2026).
+ACCEPTABLE_KINDS = ("same_field", "delete_vs_edit")
+
+
+def decision_for(kind: str, choose) -> str:
+    """The decision to send for a conflict of this kind: `choose()` is only consulted where an accept rule exists."""
+    return choose() if kind in ACCEPTABLE_KINDS else "reject"
+
+
 def s_same_field_conflict_accept(ctx: Context, checks: Checks) -> None:
     """Same field on two devices is a conflict; accepting the device's value wins (rule 3)."""
     summary, conflict_id = _make_status_conflict(ctx)
@@ -373,6 +384,32 @@ def s_delete_vs_edit(ctx: Context, checks: Checks) -> None:
               False)
     converge(ctx)
     assert_converged(ctx, checks, label="delete rejected")
+
+
+def s_create_on_deleted_uid(ctx: Context, checks: Checks) -> None:
+    """A create for a uid the main device already deleted is a conflict, never a silent resurrection (review D3,
+    16 Dec 2026). The product calls it create_on_deleted and has no undelete rule, so the oracle has to say the same."""
+    converge(ctx)
+    ctx.client("B").local_change(op="delete", entity="employees", uid=E3)
+    sync(ctx, "B")
+    checks.check("the record is deleted on the main device",
+                 ctx.value("A", ROLE_ADMIN, "employees", E3, "code") is None)
+    payload = {"code": "MY-0003", "department_uid": DEPT_OPS, "hire_date": "2026-03-01",
+               "status": "active", "nationality": "egyptian", "full_name": "Synthetic Revived"}
+    ctx.client("B").local_change(op="create", entity="employees", uid=E3, value=payload)
+    summary = sync(ctx, "B")
+    checks.eq("the create is held as a conflict, not applied",
+              [c["kind"] for c in summary["conflicts"]], ["create_on_deleted"])
+    checks.check("the deleted record is not resurrected",
+                 ctx.value("A", ROLE_ADMIN, "employees", E3, "code") is None)
+    pending = ctx.pending_conflicts()
+    checks.eq("it waits for a decision", len(pending), 1)
+    if pending:
+        ctx.client("A").resolve_conflict(pending[0]["id"], "reject")
+        sync(ctx, "B")
+        checks.check("a rejected create leaves the record deleted",
+                     ctx.value("A", ROLE_ADMIN, "employees", E3, "code") is None)
+    converge(ctx)
 
 
 def s_edit_vs_edit_delete_accepted(ctx: Context, checks: Checks) -> None:
@@ -777,9 +814,8 @@ def s_randomized(ctx: Context, checks: Checks) -> None:
                 # Accept exists only where a rule defines it (SYNC_DESIGN section 8):
                 # same_field and delete_vs_edit. edit_on_deleted / create_on_deleted
                 # have no undelete rule, and the product decision layer raises.
-                decision = rng.choice(["accept", "reject"]) \
-                    if conflict["kind"] in ("same_field", "delete_vs_edit") else "reject"
-                ctx.client("A").resolve_conflict(conflict["id"], decision)
+                ctx.client("A").resolve_conflict(
+                    conflict["id"], decision_for(conflict["kind"], lambda: rng.choice(["accept", "reject"])))
         elif choice < 0.92:
             target = rng.choice(["B", "C"])
             ctx.supervisor.restart(target)
@@ -794,7 +830,10 @@ def s_randomized(ctx: Context, checks: Checks) -> None:
         for n in ("B","C"):
             print("TRACE", n, ctx.state(n)["outbox"])
     for conflict in ctx.pending_conflicts():
-        ctx.client("A").resolve_conflict(conflict["id"], rng.choice(["accept", "reject"]))
+        # The same rule as the guard above: the tail used to accept whatever it held, which the product raises on for a
+        # kind with no undelete rule.
+        ctx.client("A").resolve_conflict(
+            conflict["id"], decision_for(conflict["kind"], lambda: rng.choice(["accept", "reject"])))
     converge(ctx, rounds=3)
 
     assert_converged(ctx, checks, label=f"random seed {ctx.seed}")
@@ -854,6 +893,7 @@ SCENARIOS = (
     ("same_field_conflict_accept", s_same_field_conflict_accept),
     ("same_field_conflict_reject", s_same_field_conflict_reject),
     ("delete_vs_edit", s_delete_vs_edit),
+    ("create_on_deleted_uid", s_create_on_deleted_uid),
     ("edit_vs_edit_delete_accepted", s_edit_vs_edit_delete_accepted),
     ("offline_reconnect", s_offline_reconnect),
     ("interrupted_before_send", s_interrupted_before_send),
