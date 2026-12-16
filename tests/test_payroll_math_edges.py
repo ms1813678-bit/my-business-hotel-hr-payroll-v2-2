@@ -98,5 +98,7 @@ def test_the_hourly_rate_refuses_a_figure_that_is_not_finite():
         with pytest.raises(ValueError):
             hourly_rate(Decimal("6000"), bad)
     with pytest.raises(ValueError):
-        hourly_rate("6000", Decimal("8"))
+        hourly_rate("not a figure", Decimal("8"))
+    # The figures are converted first, so numeric text is accepted exactly as a Decimal is.
     assert hourly_rate(Decimal("6000"), Decimal("8")) == Decimal("25")
+    assert hourly_rate("6000", "8") == Decimal("25")
