@@ -254,6 +254,40 @@ def bump_restore_epoch(engine: Engine) -> str:
 # ---------------------------------------------------------------- scenarios
 
 
+def s_a_delete_carries_the_record_it_deleted(ctx: Context, checks: Checks) -> None:
+    """A delete that does not carry the record it deleted cannot be told from a stale one: the main device has nothing
+    to compare against the record it holds (review D4, 16 Dec 2026). Read from the session the device actually sends."""
+    converge(ctx)
+    ctx.client("B").local_change(op="delete", entity="employees", uid=E3)
+    summary = sync(ctx, "B")
+    deletes = [change for change in summary["request"].get("changes", []) if change.get("op") == "delete"]
+    checks.check("the session carries the delete", bool(deletes))
+    # The product row for the delete is what main reads: it must carry the record the device deleted.
+    product_rows = [row for change in deletes for row in change.get("plog", {}).get("rows", [])
+                    if row.get("op") == "delete"]
+    checks.check("the product row for the delete is in the session", bool(product_rows))
+    checks.eq("the delete carries the record it deleted",
+              all(bool(row.get("old_value")) for row in product_rows), True)
+
+
+def s_an_initial_pull_sends_each_record_once(ctx: Context, checks: Checks) -> None:
+    """A device that has never pulled gets the state once. The full snapshot was followed by a replay of the whole
+    change log, so every record that had a change in the log travelled twice (review I9, 16 Dec 2026). Read from the
+    pull the oracle builds for a device at counter 0, on the live main database."""
+    from . import reference_engine
+
+    converge(ctx)
+    # One applied change in the log, so a pull that replays the log has something to replay.
+    ctx.client("B").local_change(op="set", entity="employees", uid=E1, field="full_name",
+                                 value="Renamed Before The Pull")
+    sync(ctx, "B")
+    with ctx.engine("A").connect() as connection:
+        items = reference_engine.pull_items(connection, role=ROLE_ASSISTANT, since_counter=0)
+    sent = [(item.get("entity"), item.get("uid")) for item in items]
+    checks.check("the first pull carries something", bool(sent))
+    checks.eq("no record is sent twice in a first pull", len(sent), len(set(sent)))
+
+
 def s_two_way_edits(ctx: Context, checks: Checks) -> None:
     """Different records edited on two devices merge silently (rule 1)."""
     converge(ctx)
@@ -916,6 +950,7 @@ def _check_no_silent_overwrite(ctx: Context, checks: Checks) -> None:
 
 
 SCENARIOS = (
+    ("an_initial_pull_sends_each_record_once", s_an_initial_pull_sends_each_record_once),
     ("two_way_edits", s_two_way_edits),
     ("different_fields_same_record", s_different_fields_same_record),
     ("same_field_conflict_accept", s_same_field_conflict_accept),

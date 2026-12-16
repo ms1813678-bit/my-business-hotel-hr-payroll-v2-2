@@ -719,6 +719,18 @@ def pull_items(connection: Connection, *, role: str, since_counter: int,
                 items.append({"counter": 0, "op": "create", "entity": entity,
                               "uid": row["sync_uid"], "field": "", "new": payload,
                               "main_time": None, "main_device": "main"})
+    # A full-state pull is the whole picture as it stands now; replaying the change log after it sent every record a
+    # second time (review I9, 16 Dec 2026).
+    if since_counter <= 0:
+        # Same rule as the reference engine: the snapshot carries the tombstones, so a device that still holds a record
+        # main deleted lets go of it without replaying the whole log (I9).
+        with _session(connection) as db:
+            deleted = db.execute(text(
+                "SELECT entity, uid FROM sync_change_log WHERE op = 'delete'")).all()
+        for entity, uid in deleted:
+            items.append({"counter": 0, "op": "delete", "entity": entity, "uid": uid,
+                          "field": "", "new": None, "main_time": None, "main_device": "main"})
+        return items
     with _session(connection) as db:
         rows = export_changes(db, since_counter)
     visible = {r["main_seq"] for r in filter_rows(rows, role)}
