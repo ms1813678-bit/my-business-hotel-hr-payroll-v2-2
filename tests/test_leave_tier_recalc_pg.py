@@ -184,3 +184,20 @@ def test_a_single_segment_receipt_has_no_switch_day_and_does_not_raise():
     from app.leave_tier_recalc import switch_day
     assert switch_day([(30, 1, 31)]) is None
     assert switch_day([(15, 1, 14), (21, 15, 31)]) == 15
+
+def test_a_day_exact_receipt_with_no_runs_is_blocked_not_a_crash(monkeypatch):
+    """`segments[0]` on an empty list raised IndexError and the page answered 500 (review I12, 16 Dec 2026)."""
+    import json
+    from types import SimpleNamespace
+
+    import app.leave_tier_recalc as recalc
+
+    receipt = SimpleNamespace(employee_id=1, month_start=date(2026, 5, 1), selection_id='s' * 64, result_digest='d',
+                              source_json=json.dumps({'evaluated_on': '2026-06-01',
+                                                      'current_insurance_years': [], 'age_evaluation_dates': []}))
+    monkeypatch.setattr(recalc, '_gates', lambda db, employee_id, month_start: None)
+    monkeypatch.setattr(recalc, 'review_month_earning',
+                        lambda *args, **kwargs: {'plan': {'tier_rule': recalc.MARKER, 'tier_segments': []}})
+    row = recalc._recompute(None, receipt, {}, {})
+    assert row['state'] == 'blocked', row
+    assert row['reason'] == 'cannot_recompute', row
