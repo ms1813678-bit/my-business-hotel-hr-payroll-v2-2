@@ -1,9 +1,11 @@
+import sys
 from datetime import date, datetime, time
 from io import BytesIO
 
 from openpyxl import Workbook
 import pytest
 
+from app import attendance_import
 from app.attendance_import import parse_attendance_workbook
 
 
@@ -312,7 +314,7 @@ def test_csv_trailing_empty_columns_do_not_count_toward_the_column_cap():
 
 def test_corrupt_xlsx_is_refused_with_a_controlled_error_not_a_zip_crash():
     """Finding 9 addition: a corrupt .xlsx used to raise BadZipFile and become a 500."""
-    from app.attendance_import import parse_attendance_workbook
+    from app import attendance_import  # noqa: F401
     with pytest.raises(ValueError) as raised:
         parse_attendance_workbook(b"PK\x03\x04broken", "broken.xlsx", "program_report", ALIASES)
     assert "invalid_or_unsupported_excel_workbook" in str(raised.value)
@@ -430,3 +432,18 @@ def test_an_employee_block_with_no_data_row_is_reported_without_raw_evidence():
     missing = [issue for issue in parsed["issues"] if issue["reason"] == "missing_employee_data_row"]
     assert missing and missing[0]["row"] == 7, parsed["issues"]
     assert missing[0]["employee_id"] == 2, missing[0]
+
+
+def test_a_serial_date_with_no_legacy_reader_installed_is_refused_not_read_as_no_date(monkeypatch):
+    """A missing xlrd used to turn every serial date cell into None, so a whole day left the import silently.
+
+    Mo's rule: a day that disappears from the import must never do it quietly (16 Dec 2026).
+    """
+    monkeypatch.setitem(sys.modules, "xlrd", None)
+    with pytest.raises(ValueError, match="legacy_xls_support_not_installed"):
+        attendance_import._date_value(45000)
+
+
+def test_a_serial_the_sheet_cannot_mean_is_one_unreadable_cell_not_a_stopped_import():
+    assert attendance_import._date_value(0) is None          # no serial date at all
+    assert attendance_import._date_value(10 ** 9) is None     # a serial past any real date: xlrd refuses it

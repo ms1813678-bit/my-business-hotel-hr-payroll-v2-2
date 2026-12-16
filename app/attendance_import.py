@@ -93,8 +93,15 @@ def _date_value(value, datemode=0):
     if isinstance(value, (int, float)) and value > 0:
         try:
             import xlrd
+        except ImportError as exc:
+            # A serial date needs the legacy reader. Swallowing this returned None, so every date cell of the sheet read
+            # as "no date" and a whole day left the import with nothing said (16 Dec 2026).
+            raise ValueError("legacy_xls_support_not_installed") from exc
+        try:
             return xlrd.xldate_as_datetime(value, datemode).date()
-        except Exception:
+        except (xlrd.XLDateError, ValueError, OverflowError):
+            # A serial the sheet holds that is not a date (negative, ambiguous, too large) is one unreadable cell, and
+            # the caller already flags a cell it cannot read.
             return None
     if isinstance(value, str):
         raw = value.strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
