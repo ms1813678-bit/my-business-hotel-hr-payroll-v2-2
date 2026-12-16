@@ -570,6 +570,7 @@
     "tests/test_meridian_evidence_time.py": 1,
     "tests/test_migration_0152_downgrade_pg.py": 4,
     "tests/test_migration_0153_0154_downgrade_pg.py": 8,
+    "tests/test_migrations_0122_0126_downgrade_pg.py": 40,
     "tests/test_migration_logging.py": 8,
     "tests/test_money_imports.py": 3,
     "tests/test_money_input.py": 1,

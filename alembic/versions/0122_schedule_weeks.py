@@ -76,6 +76,17 @@ END $$ LANGUAGE plpgsql""")
 
 
 def downgrade():
+    # A downgrade used to drop both tables whatever they held, so every recorded schedule week and cell went with it and
+    # nothing said so (review, 16 Dec 2026). The step back refuses while there is anything to lose.
+    bind = op.get_bind()
+    weeks = bind.execute(sa.text('SELECT count(*) FROM schedule_weeks')).scalar_one()
+    cells = bind.execute(sa.text('SELECT count(*) FROM schedule_cells')).scalar_one()
+    if weeks or cells:
+        raise RuntimeError(
+            f'Refusing downgrade 0122_schedule_weeks: {weeks} schedule week(s) and {cells} schedule cell(s) are '
+            'recorded, and this step back drops both tables. Export the schedules first, or restore the backup taken '
+            'before this migration.'
+        )
     if op.get_bind().dialect.name == 'postgresql':
         op.execute("DROP TRIGGER IF EXISTS trg_schedule_week_keeps_cells ON schedule_weeks")
         op.execute("DROP TRIGGER IF EXISTS trg_schedule_cell_in_week ON schedule_cells")
