@@ -36,10 +36,7 @@ REASON_TEXT = {
 }
 GENERIC_TEXT = ("رفض الرئيسي تعديلات هذا الجهاز، ولم تُطبَّق. أدخلها يدويا من الشاشة، أو أصلح السبب "
                 "وأعد الإرسال من الجهاز.")
-KIND_LABELS = {"employees": "موظف", "departments": "قسم", "leave_types": "نوع إجازة", "leave_records": "طلب إجازة",
-               "salary_change_notices": "تعديل راتب"}
-FIELD_LABELS = {"full_name": "الاسم", "start_date": "تاريخ البداية", "end_date": "تاريخ النهاية", "status": "الحالة",
-                "name": "الاسم", "name_ar": "الاسم", "nationality": "الجنسية", "department_id": "القسم", "position": "الوظيفة"}
+from app.sync_labels import FIELD_LABELS, KIND_LABELS  # noqa: E402  (shared with the device page, 16 Dec 2026)
 _NAME_SOURCES = {"employees": (Employee, "full_name"), "departments": (Department, "name"), "leave_types": (LeaveType, "name_ar")}
 
 

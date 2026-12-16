@@ -22,7 +22,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.models import AuditLog, SyncChangeLog
-from app.sync_device_client import APPLIED, REFUSED, DeviceClientError, NETWORK, urllib_transport
+from app.sync_device_client import (APPLIED, BLOCKED, NETWORK, REFUSED, RETURNED, DeviceClientError,
+                                    urllib_transport)
 from app.sync_device_cli import Setup, _check_settings, _load_all, _save, _state_path, _transport, sync_cycle
 
 CAIRO = ZoneInfo("Africa/Cairo")
@@ -77,6 +78,8 @@ class SyncRunner:
         self._lock = threading.Lock()
         self.last_kind = None        # applied, partial, refused, network, attention, setup, busy
         self.last_reason = None      # why a refused push was refused (a code), for the page to name
+        self.last_detail = None      # main's own sentence for that refusal, when it sent one
+        self.last_record = None      # (entity, field) of the row main named, when it named one
         self.last_ok = None          # aware datetime of the last applied sync
         self.last_at = None
         self.last_slot = latest_slot(self.clock())   # a start at 10:12 does not run the 10:00 slot
@@ -97,7 +100,7 @@ class SyncRunner:
             if kind == "applied":
                 self.last_ok = self.last_at
             if kind != "refused":
-                self.last_reason = None
+                self.last_reason = self.last_detail = self.last_record = None
             return kind
         finally:
             self._lock.release()
@@ -117,10 +120,14 @@ class SyncRunner:
             return "attention"
         push = results.get("push") or {}
         pull = results.get("pull") or {}
-        if push.get("kind") == REFUSED:
-            # Main refused this session row by row. The person at the device has to see which rule refused it, not a
-            # sentence that only says "tell the manager" (16 Dec 2026).
+        if push.get("kind") in (REFUSED, BLOCKED, RETURNED):
+            # Main refused this session (422), stopped it (409: restore guard, repair in progress, a value the database
+            # rejected) or returned it as a change this device may not make. All three need a person, and all three now
+            # carry the reason: a generic "tell the manager" told nobody what was wrong (16 Dec 2026).
             self.last_reason = push.get("reason")
+            self.last_detail = push.get("detail")
+            record = push.get("record")
+            self.last_record = tuple(record) if isinstance(record, (list, tuple)) and len(record) == 2 else None
             return "refused"
         if code == 0:
             return "applied"
@@ -175,6 +182,7 @@ class SyncRunner:
     def snapshot(self):
         now = self.clock()
         return dict(last_ok=self.last_ok, last_kind=self.last_kind, last_reason=self.last_reason,
+                    last_detail=self.last_detail, last_record=self.last_record,
                     last_at=self.last_at, unsent=self.unsent(), next_run=next_slot(now))
 
 

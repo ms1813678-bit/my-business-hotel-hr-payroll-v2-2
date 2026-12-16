@@ -255,6 +255,7 @@ class StubRunner:
     def __init__(self, kind="applied", reason=None):
         self.kind, self.pressed = kind, 0
         self.last_kind, self.last_reason = None, reason
+        self.last_detail, self.last_record = None, None
 
     def run_once(self):
         self.pressed += 1
@@ -263,7 +264,8 @@ class StubRunner:
 
     def snapshot(self):
         return dict(last_ok=datetime(2026, 12, 3, 9, 30, tzinfo=CAIRO) if self.pressed else None, last_kind=self.last_kind,
-                    last_reason=self.last_reason, last_at=None, unsent=4, next_run=cairo(10, 0))
+                    last_reason=self.last_reason, last_detail=self.last_detail, last_record=self.last_record,
+                    last_at=None, unsent=4, next_run=cairo(10, 0))
 
 
 @pytest.fixture()
@@ -494,12 +496,44 @@ def test_the_page_names_the_rule_that_refused_the_push(page):
     assert "لم تكتمل المزامنة. أبلغ مدير الموارد البشرية." not in text
 
 
-def test_a_refusal_reason_with_no_sentence_still_names_it(page):
+def test_a_refusal_reason_with_no_sentence_falls_back_without_printing_the_code(page):
+    """The page speaks one language: a stored code is not a sentence, and printing it broke the page-purity rule."""
     page.stub.kind, page.stub.last_reason = "refused", "something_new_from_main"
     with TestClient(app) as c:
         _login(c, "n-admin")
         text = c.post("/sync/now", data={"csrf_token": _token(c)}).text
-    assert "something_new_from_main" in text and "رُفض آخر إرسال" in text
+    assert "رُفض آخر إرسال ولم تُطبَّق التعديلات" in text
+    assert "something_new_from_main" not in text
+
+
+def test_the_page_shows_a_refusal_on_a_plain_visit_without_pressing(page):
+    """The automatic sync runs by itself; the person opens the page and must see the refusal without pressing anything."""
+    page.stub.last_kind, page.stub.last_reason = "refused", "epoch_mismatch"
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.get("/sync/now").text
+    assert "استرجاع نسخة احتياطية" in text
+    assert "لم تكتمل المزامنة. أبلغ مدير الموارد البشرية." not in text
+
+
+def test_a_stopped_session_409_reaches_the_page_with_its_reason(page):
+    """A 409 (restore guard, repair in progress, a value the database rejected) used to read as the generic sentence."""
+    page.stub.last_kind, page.stub.last_reason = "refused", "repair_required"
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.get("/sync/now").text
+    assert "وضع إصلاح" in text and "لم تكتمل المزامنة" not in text
+
+
+def test_mains_own_sentence_wins_and_the_row_it_named_is_shown(page):
+    page.stub.last_kind, page.stub.last_reason = "refused", "national_id_not_valid"
+    page.stub.last_detail = "الرقم القومي غير صحيح: راجع تاريخ الميلاد."
+    page.stub.last_record = ("employees", "national_id")
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.get("/sync/now").text
+    assert "راجع تاريخ الميلاد" in text                 # main's own sentence, not one written here
+    assert "موظف - الرقم القومي" in text                 # and the row it named, in words
 
 
 def test_a_successful_sync_shows_no_refusal(page):
@@ -508,3 +542,33 @@ def test_a_successful_sync_shows_no_refusal(page):
         _login(c, "n-admin")
         text = c.post("/sync/now", data={"csrf_token": _token(c)}).text
     assert "تمت المزامنة." in text and "رُفض" not in text
+
+
+def test_a_409_stop_carries_its_reason_like_a_422_refusal(env, tmp_path):
+    """main answers a stopped session with 409 (restore guard, repair in progress). That is a refusal the person has to
+    see, not a generic "attention"."""
+    write_state(tmp_path, env.adm)
+    spy = Spy(canned=lambda m, p: (409, {"outcome": "refused", "reason": "repair_required"}) if p == "/sync/push" else None)
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="n")
+        db.commit()
+    runner = _runner(env, tmp_path, spy)
+    assert runner.run_once() == "refused" and runner.last_ok is None
+    assert runner.last_reason == "repair_required"
+    assert all(c[1] != "/sync/pull" for c in spy.calls)
+
+
+def test_a_refusal_carries_the_row_main_named(env, tmp_path):
+    """The 422 names the row it refused; the device has that row in the session it sent, so the page can name the record."""
+    write_state(tmp_path, env.adm)
+    answer = (422, {"outcome": "refused", "reason": "national_id_not_valid", "origin_counter": 1,
+                    "detail": "الرقم القومي غير صحيح."})
+    spy = Spy(canned=lambda m, p: answer if p == "/sync/push" else None)
+    with env.factory() as db:
+        record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="national_id", old=None, new="123")
+        db.commit()
+    runner = _runner(env, tmp_path, spy)
+    assert runner.run_once() == "refused"
+    assert runner.last_reason == "national_id_not_valid"
+    assert runner.last_detail == "الرقم القومي غير صحيح."
+    assert runner.last_record == ("employees", "national_id")

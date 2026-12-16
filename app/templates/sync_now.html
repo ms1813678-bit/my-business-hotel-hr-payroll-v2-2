@@ -5,7 +5,7 @@
 {% elif pressed == 'partial' %}<section class="notice" style="border-color:#b45309;color:#b45309"><p>تمت المزامنة جزئيًا: أُرسلت البيانات لكن تعذّر استلام التحديثات.</p></section>
 {% elif pressed == 'network' %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>الجهاز الرئيسي غير متاح الآن. لم يتغير شيء، وستعاد المحاولة في الموعد التالي.</p></section>
 {% elif pressed == 'busy' %}<section class="notice"><p>مزامنة أخرى قيد التنفيذ الآن.</p></section>
-{% elif last_kind == 'refused' and refusal_sentence %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>{{ refusal_sentence }}</p></section>
+{% elif last_kind == 'refused' and refusal_sentence %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>{{ refusal_sentence }}{% if refusal_record %} <span class="muted">({{ refusal_record }})</span>{% endif %}</p></section>
 {% elif pressed in ('attention', 'setup') %}<section class="notice" style="border-color:#b91c1c;color:#b91c1c"><p>لم تكتمل المزامنة. أبلغ مدير الموارد البشرية.</p></section>
 {% endif %}
 <section class="notice">

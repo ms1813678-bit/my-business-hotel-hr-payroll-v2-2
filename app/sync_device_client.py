@@ -99,6 +99,10 @@ class PushResult:
     sent_rows: int = 0
     last_counter: int | None = None
     conflicts: int = 0
+    # What main said in its own words when it named one, and which row it named: the device page prints main's sentence
+    # when it has one (it is the most exact answer) and otherwise a sentence of its own (16 Dec 2026).
+    detail: str | None = None
+    record: tuple[str, str] | None = None
 
 
 class PinMismatch(OSError):
@@ -318,13 +322,23 @@ def send_push(transport, state: DeviceState, body: dict) -> PushResult:
         # restore decision may change it (rule 9, later patch), so a restored main cannot be followed silently.
         found = answer.get("conflicts")
         return PushResult(APPLIED, None, len(rows), last, len(found) if isinstance(found, list) else int(found or 0))
+    detail = answer.get("detail") if isinstance(answer.get("detail"), str) else None
+    record = None
+    counter = answer.get("origin_counter")
+    if type(counter) is int:
+        for row in rows:
+            if row.get("origin_counter") == counter:
+                record = (row.get("entity"), row.get("field"))
+                break
     if status == 401:
-        return PushResult(UNAUTHORIZED, "unauthorized", len(rows))
+        return PushResult(UNAUTHORIZED, "unauthorized", len(rows), detail=detail, record=record)
     if status == 200 and outcome == RETURNED:
-        return PushResult(RETURNED, reason, len(rows))
+        return PushResult(RETURNED, reason, len(rows), detail=detail, record=record)
     if status == 409 or outcome == "blocked":
-        return PushResult(BLOCKED, reason, len(rows))
-    return PushResult(REFUSED, reason or "not_acceptable", len(rows))
+        # A 409 is a refusal by main too (a restore guard, a repair in progress, a value the database rejected): the
+        # person at the device has to see why just as much as for a 422 (16 Dec 2026).
+        return PushResult(BLOCKED, reason, len(rows), detail=detail, record=record)
+    return PushResult(REFUSED, reason or "not_acceptable", len(rows), detail=detail, record=record)
 
 
 def note_push(state: DeviceState, res: PushResult) -> None:
