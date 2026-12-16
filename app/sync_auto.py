@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.models import AuditLog, SyncChangeLog
-from app.sync_device_client import APPLIED, DeviceClientError, NETWORK, urllib_transport
+from app.sync_device_client import APPLIED, REFUSED, DeviceClientError, NETWORK, urllib_transport
 from app.sync_device_cli import Setup, _check_settings, _load_all, _save, _state_path, _transport, sync_cycle
 
 CAIRO = ZoneInfo("Africa/Cairo")
@@ -75,13 +75,15 @@ class SyncRunner:
         self.settings, self.env, self.session_factory, self.transport_factory = settings, env, session_factory, transport_factory
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
-        self.last_kind = None        # applied, network, attention, setup
+        self.last_kind = None        # applied, partial, refused, network, attention, setup, busy
+        self.last_reason = None      # why a refused push was refused (a code), for the page to name
         self.last_ok = None          # aware datetime of the last applied sync
         self.last_at = None
         self.last_slot = latest_slot(self.clock())   # a start at 10:12 does not run the 10:00 slot
 
     def run_once(self):
-        """One sync. Returns 'applied', 'partial', 'network', 'attention', 'setup' or 'busy'. Never raises, never prints.
+        """One sync. Returns 'applied', 'partial', 'refused', 'network', 'attention', 'setup' or 'busy'. Never raises,
+        never prints.
 
         A pull that applies counts as a sync: the pull only runs after the push applied, so that is the 'applied' answer,
         which is the one that moves the last-successful-sync time. 'partial' is the case decision 16 names: the data was
@@ -94,6 +96,8 @@ class SyncRunner:
             self.last_kind, self.last_at = kind, self.clock()
             if kind == "applied":
                 self.last_ok = self.last_at
+            if kind != "refused":
+                self.last_reason = None
             return kind
         finally:
             self._lock.release()
@@ -111,10 +115,15 @@ class SyncRunner:
             return "setup"
         except Exception:   # a local database or file problem: one fixed answer, no text
             return "attention"
-        if code == 0:
-            return "applied"
         push = results.get("push") or {}
         pull = results.get("pull") or {}
+        if push.get("kind") == REFUSED:
+            # Main refused this session row by row. The person at the device has to see which rule refused it, not a
+            # sentence that only says "tell the manager" (16 Dec 2026).
+            self.last_reason = push.get("reason")
+            return "refused"
+        if code == 0:
+            return "applied"
         if push.get("kind") == APPLIED and pull and pull.get("kind") != APPLIED:
             # Decision 16: what went up arrived, what was due down did not. Its own answer, not a plain failure.
             return "partial"
@@ -165,8 +174,8 @@ class SyncRunner:
 
     def snapshot(self):
         now = self.clock()
-        return dict(last_ok=self.last_ok, last_kind=self.last_kind, last_at=self.last_at, unsent=self.unsent(),
-                    next_run=next_slot(now))
+        return dict(last_ok=self.last_ok, last_kind=self.last_kind, last_reason=self.last_reason,
+                    last_at=self.last_at, unsent=self.unsent(), next_run=next_slot(now))
 
 
 TICK_SECONDS = 60

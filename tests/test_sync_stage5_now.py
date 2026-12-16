@@ -195,14 +195,16 @@ def test_a_good_run_pushes_pulls_records_the_time_and_empties_the_unsent_count(e
     assert snap["next_run"] == cairo(10, 30) and snap["last_kind"] == "applied"
 
 
-def test_a_refused_push_is_attention_and_does_not_pull(env, tmp_path):
+def test_a_refused_push_is_its_own_answer_with_its_reason_and_does_not_pull(env, tmp_path):
     write_state(tmp_path, env.adm)
     spy = Spy(canned=lambda m, p: (403, {}) if p == "/sync/push" else None)
     with env.factory() as db:
         record_change(db, device_id=env.adm, entity="employees", uid=env.emp_uid, field="full_name", old="Ann", new="n")
         db.commit()
     runner = _runner(env, tmp_path, spy)
-    assert runner.run_once() == "attention" and runner.last_ok is None
+    assert runner.run_once() == "refused" and runner.last_ok is None
+    assert runner.last_reason == "not_acceptable"       # the code main gave, kept for the page to name
+    assert runner.snapshot()["last_reason"] == "not_acceptable"
     assert all(c[1] != "/sync/pull" for c in spy.calls)
 
 
@@ -250,9 +252,9 @@ def test_a_local_error_is_one_fixed_word_and_never_raises(env, tmp_path):
 # ---- the page --------------------------------------------------------------------------------------------------------
 
 class StubRunner:
-    def __init__(self, kind="applied"):
+    def __init__(self, kind="applied", reason=None):
         self.kind, self.pressed = kind, 0
-        self.last_kind = None
+        self.last_kind, self.last_reason = None, reason
 
     def run_once(self):
         self.pressed += 1
@@ -261,7 +263,7 @@ class StubRunner:
 
     def snapshot(self):
         return dict(last_ok=datetime(2026, 12, 3, 9, 30, tzinfo=CAIRO) if self.pressed else None, last_kind=self.last_kind,
-                    last_at=None, unsent=4, next_run=cairo(10, 0))
+                    last_reason=self.last_reason, last_at=None, unsent=4, next_run=cairo(10, 0))
 
 
 @pytest.fixture()
@@ -480,3 +482,29 @@ def test_decision_16_a_sent_push_with_a_failed_pull_is_partial_and_not_a_success
     assert runner.run_once() == "partial"
     assert [c[1] for c in spy.calls][:2] == ["/sync/push", "/sync/pull"]
     assert runner.last_kind == "partial" and runner.last_ok is None   # not counted as a successful sync
+
+
+def test_the_page_names_the_rule_that_refused_the_push(page):
+    """A refused push used to read as one generic sentence: the person at the device could not tell what was wrong."""
+    page.stub.kind, page.stub.last_reason = "refused", "employee_edit_not_allowed"
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.post("/sync/now", data={"csrf_token": _token(c)}).text
+    assert "يُعدَّل من الجهاز الرئيسي فقط" in text
+    assert "لم تكتمل المزامنة. أبلغ مدير الموارد البشرية." not in text
+
+
+def test_a_refusal_reason_with_no_sentence_still_names_it(page):
+    page.stub.kind, page.stub.last_reason = "refused", "something_new_from_main"
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.post("/sync/now", data={"csrf_token": _token(c)}).text
+    assert "something_new_from_main" in text and "رُفض آخر إرسال" in text
+
+
+def test_a_successful_sync_shows_no_refusal(page):
+    page.stub.kind, page.stub.last_reason = "applied", None
+    with TestClient(app) as c:
+        _login(c, "n-admin")
+        text = c.post("/sync/now", data={"csrf_token": _token(c)}).text
+    assert "تمت المزامنة." in text and "رُفض" not in text

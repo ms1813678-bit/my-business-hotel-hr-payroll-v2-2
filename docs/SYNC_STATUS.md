@@ -14,7 +14,10 @@ Read next to docs/SYNC_DESIGN.md. Written against base 89058d5 plus the device-l
 - Ids that sync (Q3: national_id and fingerprint_id to all roles) and the main-only fields (Q4: position, department, daily hours) are enforced by main.
 
 ## Not built
-- Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Instinct-side record of refused pushes is a separate patch and its list screen needs a mockup.
+- Device handling after a restore: `rebaseline` is built (docs/SYNC_DESIGN.md, "Rebaseline after a restore"). Not built: rolling the device's own data back after discarded edits (needs a copy of main's backup, new device id). Instinct-side record of refused pushes is a separate patch and its list screen needs a mockup. A row-level refusal
+  now shows on the device itself (`/sync/now` names the rule that refused the last session, 16 Dec 2026); the
+  refused-push list on main is still not built, and recording a row-level refusal there is a known item for the next
+  release.
 - Screens that still need Mo's mockup: conflict list, incomplete-employee alert and completion, returned-session clear, refused-push list, restore-refusal notice, received_at display, a sync-now button.
 - LAN access setting and pinned-key TLS provisioning. The LAN listener itself serves the sync routes over TLS only (`python -m app.sync_lan_server`, `SYNC_TLS_DIR`), so a device never speaks plain http to it; what is missing is the setting screen and the pinned-key provisioning, so use it on a trusted network with fake data only.
 - A timer. Sync is a command.
