@@ -559,6 +559,14 @@ def test_the_leave_sheet_says_which_month_a_retroactive_entry_was_about():
             ])
             db.commit()
             content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31))
+            arabic_content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31), language="ar")
+            chinese_content = build_hr_workbook(db, date(2026, 10, 1), date(2026, 10, 31), language="zh")
+        # The same wording the leave screen prints, in each report's own language.
+        for payload, header in ((arabic_content, "بأثر رجعي عن شهر"), (chinese_content, "追溯至月份")):
+            other = load_workbook(BytesIO(payload))
+            found = any(header in [cell.value for cell in row]
+                        for worksheet in other.worksheets for row in worksheet.iter_rows(max_row=5))
+            assert found, header
         workbook = load_workbook(BytesIO(content))
         sheet = workbook["Leave"]
         header_row = next(row for row in range(1, 6)
@@ -572,3 +580,29 @@ def test_the_leave_sheet_says_which_month_a_retroactive_entry_was_about():
         assert by_reason["Ordinary"] in (None, ""), by_reason
     finally:
         engine.dispose()
+
+def test_every_report_header_reads_in_the_three_languages():
+    """A header written in English showed up inside an Arabic and a Chinese report because nothing checked it. Every
+    column title the export writes must be in the label map, with its Arabic and Chinese wording (16 Dec 2026)."""
+    import ast
+    from pathlib import Path as _Path
+
+    from app.reports import _LEGACY_LABELS
+
+    source = _Path('app/reports.py').read_text(encoding='utf-8')
+    headers, titles = set(), set()
+    for node in ast.walk(ast.parse(source)):
+        if not (isinstance(node, ast.Call) and getattr(node.func, 'id', None) == 'sheet'):
+            continue
+        if len(node.args) >= 1 and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            titles.add(node.args[0].value)
+        if len(node.args) >= 2:
+            for element in ast.walk(node.args[1]):
+                if isinstance(element, ast.Constant) and isinstance(element.value, str) and element.value:
+                    headers.add(element.value)
+    assert headers and titles, 'the scan found no sheet() calls, so it proves nothing'
+    missing = sorted(text for text in headers | titles if text not in _LEGACY_LABELS)
+    assert not missing, f'report labels with no Arabic and Chinese wording: {missing}'
+    thin = sorted(text for text in headers | titles
+                  if not all(isinstance(part, str) and part.strip() for part in _LEGACY_LABELS[text]))
+    assert not thin, f'report labels with an empty translation: {thin}'

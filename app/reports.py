@@ -578,6 +578,8 @@ _LEGACY_LABELS = {
     "Attendance": ("الحضور", "考勤"),
     "Leave": ("الإجازات", "请假"),
     "Leave balances": ("أرصدة الإجازات", "休假余额"),
+    # The same wording the leave screen prints, so the report and the screen say one thing (16 Dec 2026).
+    "Retroactive for month": ("بأثر رجعي عن شهر", "追溯至月份"),
     "Sanctions rewards": ("الجزاءات والمكافآت", "奖惩"),
     "Advances": ("السلف", "预支款"),
     "Payroll": ("الرواتب", "工资"),
