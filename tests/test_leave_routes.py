@@ -619,3 +619,11 @@ def test_the_leave_screen_names_the_month_a_retroactive_entry_was_about(leave_cl
     assert "بأثر رجعي عن شهر" in page.text
     assert "11/2026" in page.text or "نوفمبر" in page.text, "the month it was about is on the page"
     assert "تتعارض مع إجازة أخرى" in page.text
+    # The warning the owner reads has its own wording in the other two languages, and the audit row behind it has a
+    # label on the audit screen rather than printing its code.
+    from app import i18n
+    warning = "التواريخ بعد التحريك لشهر الوجهة تتعارض مع إجازة أخرى. السجل محفوظ بتواريخه الأصلية ويحتاج مراجعة."
+    assert warning in i18n.EN and warning in i18n.ZH, "the warning must read in all three languages"
+    from app.audit_display import ACTION_LABELS
+    label = ACTION_LABELS["leave_retroactive_dates_conflict"]
+    assert label in i18n.EN and label in i18n.ZH, "the audit row's label must read in all three languages"
