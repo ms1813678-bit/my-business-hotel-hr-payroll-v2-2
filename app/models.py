@@ -2174,8 +2174,9 @@ class SyncRefusedPush(Base):
     __tablename__ = "sync_refused_pushes"
     __table_args__ = (
         UniqueConstraint("device_id", "reason", "device_epoch", "max_origin_counter", name="uq_sync_refused_pushes_retry"),
-        CheckConstraint("reason IN ('device_epoch_newer', 'device_counter_ahead', 'device_epoch_older_decision_needed', "
-                        "'epoch_mismatch')", name="ck_sync_refused_pushes_reason"),
+        # Migration 0149 widened this to any non-empty reason: a push refused for a rule the session broke has a reason
+        # of its own, and the narrow list refused to store it (review, 16 Dec 2026).
+        CheckConstraint("length(btrim(reason)) > 0", name="ck_sync_refused_pushes_reason"),
         CheckConstraint("status IN ('open', 'reviewed')", name="ck_sync_refused_pushes_status"),
         CheckConstraint("(status = 'open') = (reviewed_by IS NULL AND reviewed_at IS NULL)", name="ck_sync_refused_pushes_reviewed"),
         Index("ix_sync_refused_pushes_open", "status", "refused_at"),

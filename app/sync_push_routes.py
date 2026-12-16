@@ -97,6 +97,17 @@ async def _capped_body(request: Request) -> bytes:
     return b"".join(chunks)
 
 
+def _record_refusal(db, *, device, body, state, rows, main_epoch, reason) -> None:
+    """Record a refused push, whatever refused it, so the device is visible on /sync/refused and not simply stuck.
+
+    The recording never raises: a logging fault must not change the answer the device gets (app/sync_refused_pushes.py).
+    """
+    record_refused_push(db, device_id=device.device_id,
+                        role=(getattr(state, "role", "") if state is not None else ""),
+                        reason=reason, device_epoch=getattr(body, "device_epoch", None),
+                        main_epoch=main_epoch or "", rows=rows or [])
+
+
 def sync_push_router(main_device_id="main"):
     router = APIRouter()
 
@@ -119,10 +130,14 @@ def sync_push_router(main_device_id="main"):
             refusal = precheck(state.role, rows)
             if refusal is not None:
                 db.rollback()
+                _record_refusal(db, device=device, body=body, state=state, rows=rows,
+                                main_epoch=None, reason=refusal.get("reason"))
                 return _json({"outcome": "refused", **refusal}, 422)
             from app.sync_repair import repair_required
             if repair_required(db):
                 db.rollback()
+                _record_refusal(db, device=device, body=body, state=state, rows=rows,
+                                main_epoch=None, reason="repair_required")
                 return _json({"outcome": "refused", "reason": "repair_required"}, 409)
             main_text = read_restore_epoch(db)
             main_epoch, device_epoch = epoch_number(main_text), epoch_number(body.device_epoch)
@@ -150,6 +165,8 @@ def sync_push_router(main_device_id="main"):
             if result.outcome == APPLIED:
                 if pending_incomplete(db):
                     db.rollback()
+                    _record_refusal(db, device=device, body=body, state=state, rows=rows,
+                                    main_epoch=main_text, reason="incomplete_record")
                     return _json({"outcome": "refused", "reason": "incomplete_record"}, 422)
                 validate_touched(db, rows, device_id=state.device_id)
                 corrections = take_corrections(db)
@@ -182,12 +199,23 @@ def sync_push_router(main_device_id="main"):
             return _json({"outcome": result.outcome, "reason": result.reason}, 409)
         except OpRefused as exc:
             db.rollback()
+            # The refusal is recorded here too: a device refused for a rule its session broke retried the same refusal
+            # for ever with nothing on the administrator's screen (review, 16 Dec 2026).
+            _record_refusal(db, device=device, body=body, state=locals().get("state"),
+                            rows=locals().get("rows"), main_epoch=locals().get("main_text"),
+                            reason=exc.reason)
             return _json({"outcome": "refused", "reason": exc.reason, "origin_counter": exc.counter}, 422)
         except ValueError:
             db.rollback()  # broken chain, unknown uid, bad shape, unusable epoch: nothing is applied
+            _record_refusal(db, device=device, body=body, state=locals().get("state"),
+                            rows=locals().get("rows"), main_epoch=locals().get("main_text"),
+                            reason="session_not_acceptable")
             return _json({"outcome": "refused", "reason": "session_not_acceptable"}, 422)
         except SQLAlchemyError:
             db.rollback()
+            _record_refusal(db, device=device, body=body, state=locals().get("state"),
+                            rows=locals().get("rows"), main_epoch=locals().get("main_text"),
+                            reason="database_rejected_a_value")
             return _json({"outcome": "refused", "reason": "database_rejected_a_value"}, 409)
 
     return router

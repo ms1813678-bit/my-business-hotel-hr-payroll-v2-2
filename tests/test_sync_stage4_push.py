@@ -1143,3 +1143,30 @@ def test_a_conflicted_field_converges_on_pull_and_the_conflict_stays_recorded(en
     assert answers, got["rows"]
     from app.sync_change_log import value_of
     assert value_of(answers[-1]["value"], "leave_records", u, "charged_days") == Decimal(2)   # what main holds
+
+
+def test_a_refused_push_is_recorded_so_the_device_is_not_stuck(env):
+    """A push refused for a rule the session broke answered 422 with no record: the device retried the same refusal for
+    ever, its counter stayed at zero, and /sync/refused showed nothing (review, 16 Dec 2026). Both exception branches
+    are driven here."""
+    from app.models import SyncRefusedPush
+
+    # 1. A session the record guard refuses: an employee create that leaves a required field out.
+    d, uid = Dev(env.asst), str(uuid.uuid4())
+    rows = [d.row("create", "employees", uid), d.row("set", "employees", uid, "code", None, "E" + env.tag)]
+    r = push(env, env.asst, rows)
+    assert r.status_code == 422, r.text
+    assert r.json()["reason"] == "incomplete_record", r.json()
+    assert count(env, SyncRefusedPush, SyncRefusedPush.device_id == env.asst) == 1, "the refusal is not recorded"
+
+    # 2. A session the chain check refuses: a tampered row hash.
+    d2, uid2 = Dev(env.asst), str(uuid.uuid4())
+    rows2 = [d2.row("create", "leave_records", uid2, tamper=True)]
+    r2 = push(env, env.asst, rows2)
+    assert r2.status_code == 422, r2.text
+    assert r2.json()["reason"] == "session_not_acceptable", r2.json()
+    reasons = set()
+    with env.factory() as db:
+        reasons = {row.reason for row in db.scalars(select(SyncRefusedPush)).all()}
+    assert "session_not_acceptable" in reasons, reasons
+    assert "incomplete_record" in reasons, reasons
