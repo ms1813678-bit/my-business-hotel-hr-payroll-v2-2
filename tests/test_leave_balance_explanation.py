@@ -108,3 +108,23 @@ def test_the_page_itself_says_which_month_a_linked_retroactive_record_was_about(
     # The other two languages are pinned where they are read from: the catalog entries in test_leave_routes.
     plain = render('ar', {})
     assert 'بأثر رجعي عن شهر' not in plain, 'an ordinary entry carries no label'
+
+def test_a_row_with_an_unknown_scenario_renders_instead_of_breaking_the_page():
+    """`earned_scenario < 0` on a None value is a template error and the page answered 500 (review D9, 16 Dec 2026)."""
+    from types import SimpleNamespace
+
+    from app.main import templates
+
+    row = SimpleNamespace(code='A', selected_opening=None, earned=None, released_earned=None, held_earned=None,
+                          registered_usage=None, earned_scenario=None, released_scenario=None,
+                          legacy_ledger_separate=None, nonconflicting_raw_usage=None, unresolved_reasons=(),
+                          overlap_candidates=(), ledger_row_ids=())
+    result = SimpleNamespace(rows=(row,), all_overlap_candidates=(), earned_through=None,
+                             release_evaluated_on=None, source_digest='x')
+    page = templates.env.get_template('leave_balance_explanation.html').render(
+        request=SimpleNamespace(state=SimpleNamespace(language='ar'), url=SimpleNamespace(path='/x')),
+        admin='a', csrf_token='t', selection_id='s' * 64, month='', months=[],
+        employee=SimpleNamespace(code='E1', full_name='X'), result=result, submitted={},
+        retroactive_months={}, issue_labels={})
+    assert 'غير معروف' in page, 'an unknown figure says so instead of breaking the page'
+    assert 'توجد قيمة سالبة' not in page, 'no negative-value sentence for a value that is not known'

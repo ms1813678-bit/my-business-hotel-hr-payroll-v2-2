@@ -22,3 +22,13 @@ def test_en_zh_are_pure_and_say_basic_only():
     assert OLD not in i18n.EN and OLD not in i18n.ZH
     label = 'مكافأة الأداء المحفوظة لهذا الشهر (للعرض فقط)'
     assert 'display only' in i18n.EN[label] and '仅供显示' in i18n.ZH[label]
+
+def test_the_variance_comparison_guards_against_an_unknown_value():
+    """`variance_hours > 0` on a None value is a template error and the page answered 500 (review D10, 16 Dec 2026).
+
+    The comparison now asks whether the figure is known before comparing it. (A full render of this page needs the
+    payroll context the route builds; the leave explanation's own page test covers the same shape end to end.)
+    """
+    text = (ROOT / 'app' / 'templates' / 'overtime_day_preview.html').read_text(encoding='utf-8')
+    assert 'result.day_preview.variance_hours is not none and result.day_preview.variance_hours > 0' in text
+    assert '{% elif result.day_preview.variance_hours > 0 %}' not in text, 'the bare comparison is back'
