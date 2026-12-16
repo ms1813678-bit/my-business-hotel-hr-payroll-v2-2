@@ -54,6 +54,7 @@ def late_year_router(templates):
             # The descriptor refuses evaluation before Dec 31 of the earning year.
             not_ready = today < date(earning_year, 12, 31)
             rows = []
+            employees_total = 0
             with SessionLocal() as db, db.no_autoflush:
                 if not not_ready:
                     year_policies = YearPolicies(db, request, admin)

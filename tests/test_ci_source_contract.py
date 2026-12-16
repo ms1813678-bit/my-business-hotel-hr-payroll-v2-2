@@ -1446,6 +1446,9 @@ def test_a_session_whose_child_returns_a_non_zero_code_is_a_named_failure(monkey
     text = printed.out + printed.err
     assert 'CI session failed: contract_probe_ci 1/' in text, text
     assert 'tests/test_absence_weight_accrual.py' in text, 'the failing file must be named'
+    # The failing session prints its own pytest output, so the next reader has the assertion and not just the count.
+    assert 'pytest output (last 40 lines)' in text, text
+    assert 'AssertionError: 1 != 2' in text, text
 
 
 def test_a_session_whose_own_totals_count_a_failure_is_a_named_failure(monkeypatch, tmp_path, capsys):

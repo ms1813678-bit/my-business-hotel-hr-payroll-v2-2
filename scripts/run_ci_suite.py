@@ -1121,6 +1121,11 @@ def main(root=None):
                         detail=f'files still failing alone: {", ".join(still_failing)}'
                     exc=RuntimeError(f'session {name}:{number} failed ({detail})')
                     suite_failures.append((name,number,exc))
+                    # The failing output is printed here, not only at the cap and in the retry: a session that failed
+                    # with a plain exit code left the job saying `1 failed` and nothing about which assertion, and the
+                    # next run of the same tree had already overwritten its log (16 Dec 2026).
+                    print(f'  session {number}/{total} failed; pytest output (last 40 lines):',flush=True)
+                    print('\n'.join(written.splitlines()[-40:]),flush=True)
                     print(f'CI session failed: {name} {number}/{total} ({exc})',file=sys.stderr,flush=True)
                     continue
                 print(session_totals_line(name,number,total,len(group),written),flush=True)
