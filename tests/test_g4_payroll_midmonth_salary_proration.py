@@ -56,3 +56,12 @@ def test_stale_flag_when_change_entered_after_run_creation(payroll_client):
         it = db.scalar(select(PayrollItem)); it.base_salary = Decimal("10548.39")
     page = c.get(r.headers["location"])
     assert "الكشف مبني على اللقطة القديمة" not in page.text
+
+
+def test_the_inconsistent_history_refusal_prints_its_own_sentence(payroll_client):
+    """The refusal used to reach the screen as the unmapped code '1', so the manager read "call the technician" instead
+    of being told to reconcile the change history (review item 4, 16 Dec 2026)."""
+    c = payroll_client; login(c)
+    page = c.get("/payroll?error=salary_history_inconsistent&year=2026&month=10")
+    assert "غير متسق" in page.text
+    assert "كلّم مسؤول التشغيل" not in page.text

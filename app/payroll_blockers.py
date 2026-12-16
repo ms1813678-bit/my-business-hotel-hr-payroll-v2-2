@@ -44,9 +44,29 @@ class AbsenceNotWholeDays(PayrollBlocked):
     code = "absence_not_whole"
 
 
+class EmployeeHistoryInconsistent(PayrollBlocked):
+    """The employee's stored value and their latest recorded change disagree, so the month's opening rate is unknown.
+
+    Before this code existed the refusal reached the payroll screen as the unmapped code '1', which reads "call the
+    technician" instead of telling the manager to reconcile the change history (review item 4, 16 Dec 2026).
+    """
+
+    code = "salary_history_inconsistent"
+
+
 # The owner approved both sentences in all three languages (Mo, 7 Dec 2026). They are built here, not in
 # the template, so a page carries one language only and no authored Arabic sits in a template waiting to be translated.
 _REFUSALS = {
+    "salary_history_inconsistent": {
+        "ar": ("لا يمكن إنشاء مسير الرواتب: سجل تغييرات الراتب للموظف {employee} ({emp_code}) غير متسق — القيمة "
+               "المسجلة في ملفه مش مطابقة لآخر تغيير مسجّل. راجع سجل التغييرات (تاريخ السريان والقيمة القديمة "
+               "والجديدة) وصحّحه، وبعدين ابني الكشف تاني."),
+        "en": ("The payroll run cannot be created: {employee} ({emp_code}) has an inconsistent salary change history - "
+               "the value stored in the employee record does not match the latest recorded change. Review the change "
+               "history (effective date, old and new value), correct it, then build the sheet again."),
+        "zh": ("无法创建工资批次：{employee}（{emp_code}）的薪资变更记录不一致——员工档案中的金额与最新记录的变更不符。"
+               "请检查变更记录（生效日期、旧值与新值）并修正后重新生成工资表。"),
+    },
     "midmonth_hours": {
         "ar": ("لا يمكن إنشاء مسير الرواتب: الموظف {employee} ({emp_code}) لديه تغيير في ساعات العمل اليومية ساري "
                "من {date}. انقل تاريخ التغيير إلى أول الشهر، أو سجّل التغيير من الشهر التالي."),

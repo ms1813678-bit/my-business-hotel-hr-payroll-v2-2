@@ -271,6 +271,8 @@ _DEVICE = {
 # Nine codes raised in app/main.py reached the error page as the code itself in all three languages. Each sentence says
 # what the owner has to do next, in the tone of the tables above.
 _RAW_CODES = {
+    'salary_history_inconsistent': (
+        'salary_history_inconsistent', 'سجل تغييرات الراتب غير متسق: القيمة اللي في ملف الموظف مش مطابقة لآخر تغيير مسجّل، فمش ممكن نحدد راتبه في أول الشهر. راجع سجل التغييرات (تاريخ السريان والقيمة القديمة والجديدة) وصحّحه، وبعدين ابني الكشف تاني.'),
     'invalid_report_export': (
         'report', 'تعذر حفظ التقرير: الصيغة المطلوبة لازم تكون Excel أو PDF، أو إن الملف طالع فاضي. أعد توليد التقرير من الشاشة وحاول تاني.'),
     'security_department_not_configured': (

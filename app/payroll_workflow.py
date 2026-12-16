@@ -205,9 +205,11 @@ def _employee_snapshot_on_date(
         for change in by_field.get(field_name, []):
             expected = _coerce_employee_history_value(field_name, change.new_value)
             if value != expected:
-                raise ValueError(
+                from app.payroll_blockers import EmployeeHistoryInconsistent
+                raise EmployeeHistoryInconsistent(
                     f"Employee #{employee.id} has inconsistent effective-date history for "
-                    f"{field_name}; reconcile the employee change history before payroll."
+                    f"{field_name}; reconcile the employee change history before payroll.",
+                    employee=employee.full_name, emp_code=employee.code,
                 )
             if change.effective_date > effective_date:
                 value = _coerce_employee_history_value(field_name, change.old_value)
