@@ -719,10 +719,6 @@ def pull_items(connection: Connection, *, role: str, since_counter: int,
                 items.append({"counter": 0, "op": "create", "entity": entity,
                               "uid": row["sync_uid"], "field": "", "new": payload,
                               "main_time": None, "main_device": "main"})
-    # A full-state pull is the whole picture as it stands now; replaying the change log after it sent every record a
-    # second time (review I9, 16 Dec 2026).
-    if since_counter <= 0:
-        return items
     with _session(connection) as db:
         rows = export_changes(db, since_counter)
     visible = {r["main_seq"] for r in filter_rows(rows, role)}
