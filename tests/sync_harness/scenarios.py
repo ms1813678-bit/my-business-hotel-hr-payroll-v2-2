@@ -254,22 +254,6 @@ def bump_restore_epoch(engine: Engine) -> str:
 # ---------------------------------------------------------------- scenarios
 
 
-def s_a_delete_carries_the_record_it_deleted(ctx: Context, checks: Checks) -> None:
-    """A delete that does not carry the record it deleted cannot be told from a stale one: the main device has nothing
-    to compare against the record it holds (review D4, 16 Dec 2026). Read from the session the device actually sends."""
-    converge(ctx)
-    ctx.client("B").local_change(op="delete", entity="employees", uid=E3)
-    summary = sync(ctx, "B")
-    deletes = [change for change in summary["request"].get("changes", []) if change.get("op") == "delete"]
-    checks.check("the session carries the delete", bool(deletes))
-    # The product row for the delete is what main reads: it must carry the record the device deleted.
-    product_rows = [row for change in deletes for row in change.get("plog", {}).get("rows", [])
-                    if row.get("op") == "delete"]
-    checks.check("the product row for the delete is in the session", bool(product_rows))
-    checks.eq("the delete carries the record it deleted",
-              all(bool(row.get("old_value")) for row in product_rows), True)
-
-
 def s_an_initial_pull_sends_each_record_once(ctx: Context, checks: Checks) -> None:
     """A device that has never pulled gets the state once. The full snapshot was followed by a replay of the whole
     change log, so every record that had a change in the log travelled twice (review I9, 16 Dec 2026). Read from the

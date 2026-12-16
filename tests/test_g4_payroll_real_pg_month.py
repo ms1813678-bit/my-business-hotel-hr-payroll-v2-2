@@ -69,17 +69,19 @@ def test_pg_two_employee_month_hand_oracle_and_edit_flow(pgapp):
 
 
 def test_pg_mid_month_salary_change_is_prorated_not_blocked(pgapp):
-    """The same scenario as the SQLite proration test, on real PG: Oct 2026, 6000 until the 15th and 7000 from the
-    16th => (6000*15 + 7000*16)/31 = 6516.13, with the basis still the rate at the period start. This used to pin the
-    opposite (run refused); the source prorates, so the old pin was wrong and contradicted
-    tests/test_g4_payroll_midmonth_salary_proration.py (review item 4, 16 Dec 2026)."""
+    """The SQLite proration test's own fixture and figures, on real PG: Oct 2026, 9000 until the 15th and 12000 from
+    the 16th => (9000*15 + 12000*16)/31 = 10548.39, with the basis still the rate at the period start.
+
+    This used to pin the opposite (run refused); the source prorates, so the old pin was wrong and contradicted
+    tests/test_g4_payroll_midmonth_salary_proration.py (review item 4, 16 Dec 2026). It carried its own numbers, so the
+    two tests could drift apart again without either one noticing; it now asserts the same figure as the SQLite test."""
     from app.models import Employee, EmployeeChange, PayrollItem, PayrollRun
     c = pgapp; _login(c)
     with c.factory() as db:
         e1 = db.scalar(select(Employee))
-        e1.basic_salary = D("7000.00")
-        db.add(EmployeeChange(employee_id=e1.id, field_name="basic_salary", old_value="6000.00",
-                              new_value="7000.00", effective_date=date(2026, 10, 16), reason="synthetic"))
+        e1.basic_salary = D("12000.00")
+        db.add(EmployeeChange(employee_id=e1.id, field_name="basic_salary", old_value="9000.00",
+                              new_value="12000.00", effective_date=date(2026, 10, 16), reason="synthetic"))
         db.commit()
     tok = _csrf(c.get("/payroll"))
     r = c.post("/payroll", data={"csrf_token": tok, "year": "2026", "month": "10"}, follow_redirects=False)
@@ -87,8 +89,8 @@ def test_pg_mid_month_salary_change_is_prorated_not_blocked(pgapp):
     with c.factory() as db:
         assert db.scalar(select(PayrollRun)) is not None
         item = db.scalar(select(PayrollItem))
-        assert item.base_salary == D("6516.13")
-        assert item.salary_basis == D("6000.00")
+        assert item.base_salary == D("10548.39")
+        assert item.salary_basis == D("9000.00")
 
 
 def test_pg_inconsistent_salary_history_is_refused_with_a_named_code(pgapp):
