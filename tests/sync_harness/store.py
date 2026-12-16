@@ -389,14 +389,16 @@ def meta_set(connection: Connection, key: str, value: str) -> None:
 
 
 def next_counter(connection: Connection) -> int:
-    """the broadcast counter: every applied change gets the next value."""
-    current = int(meta_get(connection, "counter") or 1)
+    """the broadcast counter: every applied change gets the next value, the first one 1."""
+    # It read the empty value as 1 and returned current + 1, so the first change carried 2 while current_counter said 1:
+    # a device holding counter 1 believed it had seen a change that does not exist (review D7, 16 Dec 2026).
+    current = int(meta_get(connection, "counter") or 0)
     meta_set(connection, "counter", str(current + 1))
     return current + 1
 
 
 def current_counter(connection: Connection) -> int:
-    return int(meta_get(connection, "counter") or 1)
+    return int(meta_get(connection, "counter") or 0)
 
 
 def rows(connection: Connection, statement) -> Iterable:

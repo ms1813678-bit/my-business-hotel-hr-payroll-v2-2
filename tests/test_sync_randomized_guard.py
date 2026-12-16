@@ -259,3 +259,20 @@ def test_a_kind_with_no_undelete_rule_is_never_accepted():
     assert resolve_conflict(dict(base, reason="delete_against_edit", kind="delete"), ACCEPT)
     with pytest.raises(Exception):
         resolve_conflict(dict(base, reason="create_on_deleted", kind=None), ACCEPT)
+
+
+def test_the_broadcast_counter_starts_at_one_for_the_first_change():
+    """The counter read an empty value as 1 and returned current + 1, so the first change carried 2 while
+    current_counter reported 1, and a device holding counter 1 believed it had seen a change that does not exist
+    (review D7, 16 Dec 2026)."""
+    from sqlalchemy import create_engine, text
+
+    from tests.sync_harness import store
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text(store.HARNESS_TABLES_SQL[0]))
+        assert store.current_counter(connection) == 0, "nothing applied yet is counter 0"
+        assert store.next_counter(connection) == 1
+        assert store.current_counter(connection) == 1
+        assert store.next_counter(connection) == 2
