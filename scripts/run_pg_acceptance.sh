@@ -76,9 +76,11 @@ run "month review HTTP" synthetic_cycle_month_review "MANUAL_MONTH_REVIEW_HTTP=1
 KEEP=1 run "receipt archive (on the approval race database)" synthetic_cycle_approval_race "MANUAL_RECEIPT_ARCHIVE=1" tests/test_reconciliation_receipt_archive.py
 
 run "shift day HTTP" synthetic_attendance_shift "MANUAL_SHIFT_HTTP=1" tests/test_shift_day_http.py
-# The concurrency test seeds with the shift HTTP fixture, so it needs its own fresh database.
+# The concurrency test seeds with the shift HTTP fixture, so it needs its own fresh database. It runs as the inner
+# module: the wrapper tests/test_attendance_evidence_concurrency_pg.py creates a database of its own, which is what the
+# shards need, and here the group's fresh database is already the isolation it asks for (16 Dec 2026).
 run "attendance evidence concurrency" synthetic_attendance_concurrency \
-  "MANUAL_SHIFT_HTTP=1 MANUAL_ATTENDANCE_CONCURRENCY=1" tests/test_attendance_evidence_concurrency.py
+  "MANUAL_SHIFT_HTTP=1" tests/attendance_evidence_concurrency_inner.py
 run "attendance operational HTTP" synthetic_attendance_http "MANUAL_ATTENDANCE_HTTP=1" tests/test_attendance_operational_http.py
 ALLOW_DESELECT=1 run "manual opening full path" synthetic_fullpath_main "MANUAL_FULLPATH_ACCEPTANCE=1" tests/test_manual_opening_fullpath.py \
   --deselect tests/test_manual_opening_fullpath.py::test_ot_day_real_main_no_award_or_source_write
