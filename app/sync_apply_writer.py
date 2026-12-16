@@ -51,7 +51,6 @@ FAILED_INSERTS_KEY = "sync_apply_failed_inserts"   # (entity, uid) whose insert 
 INCOMPLETE = "incomplete"   # 4c: status of an employee created on a device and not yet completed on main
 CREATED_KEY = "sync_apply_created_employees"   # employees this session inserted: later rows of the same session may finish them
 CORRECTIONS_KEY = "sync_apply_corrections"   # (entity, uid, field, device value, main value): main answers with its own row
-LEAVE_PLACEMENT_NOTES_KEY = "sync_leave_placement_notes"   # (action, reason) notes a placed leave record carries
 LEAVE_AUTHORSHIP_FIELDS = {"confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at", "cancellation_reason"}
 NOTICES = "salary_change_notices"
 # Mo, 30 Nov 2026 (option 1): a finance device sends a salary edit as ONE notice record (employee, new salary, effective date,
@@ -290,7 +289,7 @@ def _insert_incomplete_employee(db, op, uid, values):
         db.info.setdefault(CORRECTIONS_KEY, []).append(("employees", uid, "code", wanted, result.code))
 
 
-def _place_leave_record_from_device(db, values: dict, counter: int) -> dict:
+def _place_leave_record_from_device(db, values: dict, counter: int) -> tuple[dict, list[tuple[str, str]]]:
     """Place a device's leave record the way the leave screen places one (Mo's rule of 27 Nov 2026).
 
     The apply path used to write the device's own dates as they came, so a record for a month past its cutoff was stored
@@ -310,7 +309,7 @@ def _place_leave_record_from_device(db, values: dict, counter: int) -> dict:
         return values
     target_month, retroactive_for_month = place_month(db, start)
     if retroactive_for_month is None:
-        return values
+        return values, []
     crossed_month = (start.month, start.year) != (end.month, end.year)
     original_start, original_end = start, end
     moved_start, moved_end = same_days_in_month(start, end, target_month)
@@ -327,20 +326,23 @@ def _place_leave_record_from_device(db, values: dict, counter: int) -> dict:
     values["retroactive_for_month"] = retroactive_for_month
     # The two notes the screen writes are written here too, on the same rule: a moved record the reader cannot see is
     # the same defect as a lost one.
-    pending_notes = db.info.setdefault(LEAVE_PLACEMENT_NOTES_KEY, [])
+    notes: list[tuple[str, str]] = []
     if clash is not None:
-        pending_notes.append(("leave_retroactive_dates_conflict",
+        notes.append(("leave_retroactive_dates_conflict",
                               f"The entry for {retroactive_for_month.strftime('%m/%Y')} would move to "
                               f"{moved_start.strftime('%d/%m/%Y')} - {moved_end.strftime('%d/%m/%Y')} and overlaps "
                               f"leave record {clash}; it stays on its own dates and needs review."))
     elif crossed_month:
-        pending_notes.append(("leave_retroactive_cross_month_review",
+        notes.append(("leave_retroactive_cross_month_review",
                               f"The leave ran from {original_start.strftime('%d/%m/%Y')} to "
                               f"{original_end.strftime('%d/%m/%Y')} across a month boundary and now sits on "
                               f"{values['start_date'].strftime('%d/%m/%Y')} - "
                               f"{values['end_date'].strftime('%d/%m/%Y')} with the same length; the days it charges "
                               f"changed and need review."))
-    return values
+    # The notes travel back with the values instead of through db.info: session state outlives the record that wrote it,
+    # so a record whose flush failed left its note behind and the next record in the same session took it as its own
+    # (review, 16 Dec 2026).
+    return values, notes
 
 
 def _apply_salary_notice(db, op, uid, values):
@@ -423,7 +425,7 @@ def apply_op(db, op, as_decided=False):
             if entity == "leave_records":   # authorship is main's: the device's created_by/created_at are replaced
                 stamp = (values.get("created_by"), values.pop("created_at", None))
                 values["created_by"] = "sync:" + op.origin_device_id
-                values = _place_leave_record_from_device(db, values, op.origin_counter)
+                values, placement_notes = _place_leave_record_from_device(db, values, op.origin_counter)
             if entity == NOTICES:
                 _apply_salary_notice(db, op, uid, values)
             obj = model(sync_uid=uid, **values)
@@ -436,7 +438,7 @@ def apply_op(db, op, as_decided=False):
                 raise
             del pending[key]
             if entity == "leave_records":
-                for action, reason in db.info.pop(LEAVE_PLACEMENT_NOTES_KEY, []):
+                for action, reason in placement_notes:
                     db.add(AuditLog(actor="sync:" + op.origin_device_id, action=action,
                                     entity_type="leave_record", entity_id=str(obj.id), reason=reason))
             if stamp is not None:

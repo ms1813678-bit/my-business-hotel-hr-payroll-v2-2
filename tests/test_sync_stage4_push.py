@@ -102,8 +102,8 @@ def push(env, device, rows, **over):
                                                         "Authorization": "Bearer tok-" + device})
 
 
-def leave_session(env, device, status="draft", days=2, reason="r", charged=None, start=date(2026, 3, 1)):
-    d, u = Dev(device), str(uuid.uuid4())
+def leave_session(env, device, status="draft", days=2, reason="r", charged=None, start=date(2026, 3, 1), dev=None):
+    d, u = (dev if dev is not None else Dev(device)), str(uuid.uuid4())
     rows = [d.row("create", "leave_records", u)]
     for f, v in (("employee_uid", env.emp_uid), ("leave_type_uid", env.lt_uid), ("start_date", start),
                  ("end_date", start + timedelta(days=days - 1)), ("calendar_days", days),
@@ -358,9 +358,13 @@ def test_pull_after_push_gives_the_change_to_other_devices_but_not_back(env):
     register_sync_pull_routes(app, enabled=True, main_device_id="main-hook")
     try:
         d, u, rows = leave_session(env, env.asst)
-        with env.factory() as db:
-            base = db.scalar(select(func.max(SyncChangeLog.main_seq))) or 0   # committed rows of other tests may exist
         assert push(env, env.asst, rows).json()["outcome"] == "applied"
+        with env.factory() as db:
+            # Read the sequence of THIS record's own stamped row instead of the global maximum: the global maximum is a
+            # number another test can move between reading it and pulling, and this test then fails on a window it did
+            # not create (reviewer saw it once in a four-way run, 16 Dec 2026).
+            first = db.scalar(select(func.min(SyncChangeLog.main_seq)).where(SyncChangeLog.uid == u)) or 0
+            base = max(0, first - 1)
         with TestClient(app) as c:
             fin = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.fin, "Authorization": "Bearer tok-" + env.fin}).json()
             own = c.get(f"/sync/pull?since={base}", headers={"X-Sync-Device": env.asst, "Authorization": "Bearer tok-" + env.asst}).json()
@@ -1212,3 +1216,39 @@ def test_an_approved_run_moves_a_device_leave_instead_of_refusing_it(env):
     record = leave(env, u)
     assert record.retroactive_for_month == date(2026, 12, 1), record.retroactive_for_month
     assert record.start_date == date(2027, 1, 10), record.start_date
+
+
+def _notes(env, uid):
+    from app.models import AuditLog
+    with env.factory() as db:
+        record = db.scalars(select(LeaveRecord).where(LeaveRecord.sync_uid == uid)).one_or_none()
+        if record is None:
+            return None
+        return sorted(db.scalars(select(AuditLog.action).where(
+            AuditLog.entity_type == "leave_record", AuditLog.entity_id == str(record.id),
+            AuditLog.action.in_(("leave_retroactive_dates_conflict", "leave_retroactive_cross_month_review")))).all())
+
+
+def test_a_leave_record_in_the_open_month_is_applied_with_no_review_note(env):
+    """The placement step returns its notes with the values now; the path where nothing moves must still hand back a
+    pair. It returned the values alone and every open-month leave push was refused with
+    "too many values to unpack (expected 2)" - invisible while another test had left a closed month behind it, which is
+    how it read as a flaky test (16 Dec 2026)."""
+    d, u, rows = leave_session(env, env.asst, start=date(2026, 12, 10))
+    response = push(env, env.asst, rows)
+    assert response.status_code == 200 and response.json()["outcome"] == "applied", response.text
+    assert _notes(env, u) == [], "a record that did not move carries no review note"
+
+
+def test_a_review_note_stays_with_the_record_it_belongs_to(env):
+    """Two records in one session: the one that collides carries the conflict note and the other carries nothing. The
+    notes used to live in db.info, session state that outlived the record that wrote it (review, 16 Dec 2026)."""
+    session = Dev(env.asst)   # one chain for every push of this device, as a real device has
+    _d, u, rows = leave_session(env, env.asst, start=date(2026, 12, 10), dev=session)
+    assert push(env, env.asst, rows).json()["outcome"] == "applied"
+    _d2, colliding, rows_colliding = leave_session(env, env.asst, start=date(2026, 9, 10), dev=session)
+    _d3, clean, rows_clean = leave_session(env, env.asst, start=date(2026, 9, 20), dev=session)
+    response = push(env, env.asst, rows_colliding + rows_clean)
+    assert response.status_code == 200 and response.json()["outcome"] == "applied", response.text
+    assert _notes(env, colliding) == ["leave_retroactive_dates_conflict"]
+    assert _notes(env, clean) == [], "a note belongs to the record that earned it"
